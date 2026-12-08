@@ -1,0 +1,104 @@
+# Rob West
+
+A western faction game for Roblox. Pick a side (Warriors, Settlers or Outlaws),
+gather your faction's resource, and trade or fight for the other two so you can
+build up your base.
+
+This is the **first playable slice**: everything is made of simple placeholder
+blocks so the game loop can be tested before real art goes in.
+
+## What's in this slice
+
+| Feature | How it works right now |
+| --- | --- |
+| **Map** | Three faction areas around a central no-man's-land, with a neutral Trading Post town in the middle (no fighting there). Warrior Lands to the north, Settler Valley to the south-west, Outlaw Badlands to the south-east. |
+| **Picking a faction** | A menu appears when you join. A faction that already has 2 more players than the smallest one is greyed out. The smallest faction gets +25% gathering. |
+| **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). |
+| **Gunpowder** (Outlaws) | Hold **E** on a supply wagon to raid it. |
+| **Game** (Warriors) | Deer wander the Warrior Lands. Shoot or stab them. |
+| **Rich nodes** | No-man's-land has a gold vein near the Settlers, a buffalo herd near the Warriors, and powder depots. They give double. |
+| **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 10 Game and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
+| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone takes 20% of their resources. |
+| **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
+| **Server** | StreamingEnabled is on. |
+
+Not in this slice yet (planned next): resource collectors, dynamite and the
+Nitro Express train, horses, lawmen and wanted levels, bots, NPC traders,
+saving progress between sessions, and base tiers 3 to 8.
+
+All the numbers (damage, costs, how many nodes, etc.) are in
+[`src/shared/Config.luau`](src/shared/Config.luau), so they're easy to tweak.
+
+## How to try it in Roblox Studio
+
+You only need to do steps 1 to 3 once.
+
+### 1. Get the code onto your computer
+1. Install **GitHub Desktop** from <https://desktop.github.com> and sign in.
+2. Choose **File > Clone repository**, pick **RGHAMMA/Rob-West**, and click **Clone**.
+3. If this work hasn't been merged yet, use the **Current branch** menu at the top
+   and pick `claude/project-thread-5wa89d`.
+
+### 2. Install Rojo (the tool that copies the code into Studio)
+1. Install **Visual Studio Code** from <https://code.visualstudio.com>.
+2. In VS Code, click the **Extensions** icon on the left (four squares), search for
+   **Rojo**, and install **"Rojo - Roblox Studio Sync"**.
+3. In VS Code choose **File > Open Folder** and open the `Rob-West` folder.
+4. Click **Rojo** in the bottom status bar (or press Ctrl+Shift+P / Cmd+Shift+P
+   and type `Rojo: Open menu`). If it offers to install Rojo, say yes.
+5. In that menu click **Install Roblox Studio plugin**.
+
+### 3. Open Roblox Studio
+1. Open Roblox Studio and start a new **Baseplate** place.
+   (The game removes the grey baseplate and the default spawn by itself.)
+2. Save it somewhere, for example as `RobWest.rbxl`.
+
+### 4. Every time you want to test
+1. In VS Code open the Rojo menu and click **default.project.json** to start syncing.
+2. In Studio, open the **Plugins** tab, click **Rojo**, then **Connect**.
+   The scripts now appear in Studio and update live when the code changes.
+3. Press **Play** (F5).
+
+### Testing trading or fighting with two players
+In Studio, open the **Test** tab, set the player count to **2** next to
+**Clients and Servers**, and click **Start**. Two game windows open. Pick
+different factions and walk them up to each other.
+
+When you press Play in Studio you start with 20 of each resource, so you can try
+the tier 2 upgrade and trading straight away. In a real server everyone starts at 0.
+(Change this in `Config.StudioStartingResources`.)
+
+### Setting the server size to 45
+Server size isn't stored in the code. After you publish the place, go to the
+Creator Dashboard, open the experience, then **Places > (your place) > Configure
+place** (or **Server fill** settings) and set **Server size** to 45.
+
+## How the code is laid out
+
+```
+default.project.json   Tells Rojo where each folder goes in Studio
+src/shared/            ReplicatedStorage.Shared   (used by server and client)
+  Config.luau            all tunable numbers
+  Zones.luau             which area a position is in
+  Rules.luau             faction population balancing
+src/server/            ServerScriptService.Server
+  Main.server.luau       starts everything, handles joining and respawning
+  MapBuilder.luau        builds the placeholder map
+  FactionService.luau    teams and the faction choice
+  ResourceService.luau   gold rocks, powder wagons, deer and buffalo
+  BaseService.luau       placing and upgrading bases
+  CombatService.luau     knife, bow and six-shooter hits
+  TradeService.luau      player-to-player trading
+  WeaponService.luau     builds the weapon tools
+  Inventory.luau         Gold / Game / Gunpowder per player
+src/client/            StarterPlayerScripts.Client
+  Main.client.luau       starts the interface
+  Hud.luau               resource bar, area name, base button, messages
+  FactionPicker.luau     the faction menu
+  TradeUi.luau           trade prompts and trade window
+  WeaponController.luau  sends attacks to the server
+  Effects.luau           bullet and arrow tracers, hit marker
+```
+
+The server does all the checking (damage, costs, trades), so a hacked
+client can't give itself resources.

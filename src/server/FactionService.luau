@@ -1,0 +1,67 @@
+--[[
+	FactionService: creates the teams and handles picking a faction on join.
+	Population balancing: you can't join a faction that's already
+	Config.Balance.MaxFactionLead players bigger than the smallest one.
+	(Switching factions later is an open question in the design doc, so it's locked for now.)
+]]
+
+local Teams = game:GetService("Teams")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
+local Notify = require(script.Parent.Notify)
+local WeaponService = require(script.Parent.WeaponService)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local FactionService = {}
+
+local choosingTeam: Team
+local teams: { [string]: Team } = {}
+
+function FactionService.GetFaction(player: Player): string?
+	return player:GetAttribute("Faction")
+end
+
+function FactionService.Init()
+	choosingTeam = Instance.new("Team")
+	choosingTeam.Name = Config.ChoosingTeam.Name
+	choosingTeam.TeamColor = BrickColor.new(Config.ChoosingTeam.TeamColor)
+	choosingTeam.AutoAssignable = true
+	choosingTeam.Parent = Teams
+
+	for _, name in Config.FactionOrder do
+		local team = Instance.new("Team")
+		team.Name = name
+		team.TeamColor = BrickColor.new(Config.Factions[name].TeamColor)
+		team.AutoAssignable = false
+		team.Parent = Teams
+		teams[name] = team
+	end
+
+	Remotes.ChooseFaction.OnServerEvent:Connect(function(player: Player, factionName: unknown)
+		if typeof(factionName) ~= "string" or not Config.Factions[factionName] then
+			return
+		end
+		if FactionService.GetFaction(player) then
+			return -- already picked
+		end
+		if not Rules.CanJoin(Rules.GetCounts(), factionName) then
+			Notify.Send(player, `{factionName} is full right now. Pick a smaller faction.`, "error")
+			return
+		end
+
+		player:SetAttribute("Faction", factionName)
+		player.Team = teams[factionName]
+		WeaponService.SetStarterKit(player, factionName)
+		player:LoadCharacter()
+		Notify.Send(player, `Welcome to the {factionName}! Gather {Config.Factions[factionName].Resource} at home and trade for the rest.`)
+	end)
+end
+
+function FactionService.OnPlayerAdded(player: Player)
+	player.Team = choosingTeam
+end
+
+return FactionService

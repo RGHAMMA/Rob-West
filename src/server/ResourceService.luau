@@ -1,0 +1,371 @@
+--[[
+	ResourceService: resource nodes and how players gather from them.
+
+	  Gold (Settler Valley)     - hold the prompt on a gold rock to mine it.
+	  Gunpowder (Outlaw Badlands) - hold the prompt on a supply wagon to raid a crate.
+	                              (Stand-in for the moving supply wagons in the design doc.)
+	  Game (Warrior Lands)      - deer wander around; shoot or stab them.
+
+	Nodes only spawn in their own area, but anyone from any faction can gather.
+	No-man's-land has contested rich nodes that give double: a gold vein near the
+	Settler border, a buffalo herd near the Warrior border, and powder depots.
+
+	The "mini game" for gathering is a simple hold-to-gather prompt for now
+	(works the same on phone, PC and console).
+]]
+
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
+local Zones = require(ReplicatedStorage.Shared.Zones)
+local Parts = require(script.Parent.Parts)
+local Inventory = require(script.Parent.Inventory)
+local Notify = require(script.Parent.Notify)
+
+local G = Config.Gathering
+
+local ResourceService = {}
+
+local rng = Random.new()
+local nodesFolder: Folder
+
+local function withUnderdogBonus(player: Player, amount: number): number
+	local faction = player:GetAttribute("Faction")
+	if faction and Rules.IsUnderdog(Rules.GetCounts(), faction) then
+		return math.ceil(amount * (1 + Config.Balance.UnderdogGatherBonus))
+	end
+	return amount
+end
+
+local function give(player: Player, resource: string, amount: number)
+	local total = withUnderdogBonus(player, amount)
+	Inventory.Add(player, resource, total)
+	Notify.Send(player, `+{total} {Config.ResourceInfo[resource].DisplayName}`, "gain")
+end
+
+local function setModelVisible(model: Model, visible: boolean)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d:GetAttribute("BaseTransparency") == nil then
+				d:SetAttribute("BaseTransparency", d.Transparency)
+				d:SetAttribute("BaseCanCollide", d.CanCollide)
+			end
+			d.Transparency = if visible then d:GetAttribute("BaseTransparency") else 1
+			d.CanCollide = visible and d:GetAttribute("BaseCanCollide")
+		elseif d:IsA("BillboardGui") then
+			d.Enabled = visible
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Hold-to-gather nodes (gold rocks, powder wagons, powder depots)
+---------------------------------------------------------------------------
+
+local function buildGoldRock(model: Model, pos: Vector3, rich: boolean): BasePart
+	local size = if rich then 7 else 5
+	local rock = Parts.Block({
+		Name = "Rock",
+		Size = Vector3.new(size, size * 0.8, size),
+		CFrame = CFrame.new(pos + Vector3.new(0, size * 0.4, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+		Color = Color3.fromRGB(110, 100, 90),
+		Material = Enum.Material.Slate,
+		Parent = model,
+	})
+	for i = 1, 3 do
+		Parts.Block({
+			Name = "Nugget",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * (size * 0.3),
+			Position = rock.Position + Vector3.new(math.cos(i * 2.1), 0.3, math.sin(i * 2.1)) * (size * 0.45),
+			Color = Config.ResourceInfo.Gold.Color,
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	return rock
+end
+
+local function buildPowderWagon(model: Model, pos: Vector3): BasePart
+	local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+	local base = CFrame.new(pos) * yaw
+	local bed = Parts.Block({
+		Name = "WagonBed",
+		Size = Vector3.new(6, 1.5, 10),
+		CFrame = base * CFrame.new(0, 2.5, 0),
+		Color = Color3.fromRGB(120, 82, 50),
+		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	for _, offset in { Vector3.new(3.3, 1.6, 3.5), Vector3.new(-3.3, 1.6, 3.5), Vector3.new(3.3, 1.6, -3.5), Vector3.new(-3.3, 1.6, -3.5) } do
+		Parts.Block({
+			Name = "Wheel",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.4, 3.2, 3.2),
+			CFrame = base * CFrame.new(offset),
+			Color = Color3.fromRGB(70, 50, 30),
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+	end
+	for i = -1, 1 do
+		Parts.Block({
+			Name = "PowderKeg",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(2.2, 2, 2),
+			CFrame = base * CFrame.new(0, 4.3, i * 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Config.ResourceInfo.Gunpowder.Color,
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+	end
+	return bed
+end
+
+local function buildPowderDepot(model: Model, pos: Vector3): BasePart
+	local crate = Parts.Block({
+		Name = "Depot",
+		Size = Vector3.new(6, 4, 6),
+		Position = pos + Vector3.new(0, 2, 0),
+		Color = Color3.fromRGB(95, 80, 60),
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+	Parts.Block({
+		Name = "Keg",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(2.2, 2, 2),
+		CFrame = CFrame.new(pos + Vector3.new(0, 5.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Config.ResourceInfo.Gunpowder.Color,
+		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	return crate
+end
+
+-- kind: "GoldRock", "PowderWagon" or "PowderDepot"
+local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
+	local resource = if kind == "GoldRock" then "Gold" else "Gunpowder"
+	local model = Instance.new("Model")
+	model.Name = kind
+
+	local mainPart
+	if kind == "GoldRock" then
+		mainPart = buildGoldRock(model, pos, rich)
+	elseif kind == "PowderWagon" then
+		mainPart = buildPowderWagon(model, pos)
+	else
+		mainPart = buildPowderDepot(model, pos)
+	end
+	model.PrimaryPart = mainPart
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = if kind == "GoldRock" then "Mine gold" elseif kind == "PowderWagon" then "Raid wagon" else "Take powder"
+	prompt.ObjectText = if rich then "Rich node (x2)" else ""
+	prompt.HoldDuration = G.PromptHoldSeconds
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = mainPart
+
+	model.Parent = nodesFolder
+
+	local usesLeft = G.UsesBeforeDepleted
+	prompt.Triggered:Connect(function(player: Player)
+		if not player:GetAttribute("Faction") or usesLeft <= 0 then
+			return
+		end
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			return
+		end
+
+		local amount = G.YieldPerGather * (if rich then G.RichMultiplier else 1)
+		give(player, resource, amount)
+
+		usesLeft -= 1
+		if usesLeft <= 0 then
+			prompt.Enabled = false
+			setModelVisible(model, false)
+			task.delay(G.NodeRespawnSeconds, function()
+				usesLeft = G.UsesBeforeDepleted
+				setModelVisible(model, true)
+				prompt.Enabled = true
+			end)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Game animals (deer and buffalo). Damaged by CombatService.
+---------------------------------------------------------------------------
+
+local spawnAnimal: (string, Vector3, number) -> ()
+
+local function buildAnimal(isBuffalo: boolean, cf: CFrame): Model
+	local model = Instance.new("Model")
+	model.Name = if isBuffalo then "Buffalo" else "Deer"
+	local scale = if isBuffalo then 1.7 else 1
+	local color = if isBuffalo then Color3.fromRGB(70, 50, 35) else Color3.fromRGB(165, 110, 65)
+
+	local body = Parts.Block({
+		Name = "Body",
+		Size = Vector3.new(2, 2, 4.5) * scale,
+		CFrame = cf * CFrame.new(0, 3.2 * scale, 0),
+		Color = color,
+		Material = Enum.Material.Fabric,
+		Parent = model,
+	})
+	Parts.Block({
+		Name = "Head",
+		Size = Vector3.new(1.3, 1.6, 1.6) * scale,
+		CFrame = cf * CFrame.new(0, 4.4 * scale, -2.8 * scale),
+		Color = color,
+		Material = Enum.Material.Fabric,
+		Parent = model,
+	})
+	for _, z in { -1.7, 1.7 } do
+		Parts.Block({
+			Name = "Legs",
+			Size = Vector3.new(1.8, 2.2, 0.6) * scale,
+			CFrame = cf * CFrame.new(0, 1.1 * scale, z * scale),
+			Color = color:Lerp(Color3.new(0, 0, 0), 0.3),
+			Material = Enum.Material.Fabric,
+			Parent = model,
+		})
+	end
+	model.PrimaryPart = body
+	return model
+end
+
+-- Walks the animal around its home spot; runs away for a moment after being hit.
+local function wander(model: Model, home: Vector3)
+	local groundOffset = model:GetPivot().Position.Y
+	while model.Parent do
+		local current = model:GetPivot().Position
+		local target: Vector3
+		local speed = 6
+		local fleeFrom = model:GetAttribute("FleeFrom")
+		if fleeFrom and os.clock() < (model:GetAttribute("FleeUntil") or 0) then
+			local away = Vector3.new(current.X - fleeFrom.X, 0, current.Z - fleeFrom.Z)
+			away = if away.Magnitude > 0.1 then away.Unit else Vector3.new(1, 0, 0)
+			target = current + away * 20
+			speed = 18
+		else
+			local a = rng:NextNumber(0, math.pi * 2)
+			local r = rng:NextNumber(0, G.AnimalWanderRadius)
+			target = home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		end
+		-- keep animals from leaving their spawn zone
+		local offset = Vector3.new(target.X - home.X, 0, target.Z - home.Z)
+		if offset.Magnitude > G.AnimalWanderRadius * 1.5 then
+			target = Vector3.new(home.X, 0, home.Z) + offset.Unit * G.AnimalWanderRadius * 1.5
+		end
+		target = Vector3.new(target.X, groundOffset, target.Z)
+
+		local flat = Vector3.new(target.X - current.X, 0, target.Z - current.Z)
+		local distance = flat.Magnitude
+		if distance > 0.5 then
+			local startCf = CFrame.lookAt(current, current + flat)
+			local endCf = CFrame.lookAt(target, target + flat)
+			local steps = math.max(1, math.floor(distance / speed / 0.1))
+			for i = 1, steps do
+				if not model.Parent then
+					return
+				end
+				model:PivotTo(startCf:Lerp(endCf, i / steps))
+				task.wait(0.1)
+			end
+		end
+		task.wait(rng:NextNumber(1.5, 4))
+	end
+end
+
+spawnAnimal = function(kind: string, home: Vector3, homeRadius: number)
+	local isBuffalo = kind == "Buffalo"
+	local a = rng:NextNumber(0, math.pi * 2)
+	local r = rng:NextNumber(0, homeRadius)
+	local spot = home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	local model = buildAnimal(isBuffalo, CFrame.new(spot) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+
+	local health = if isBuffalo then G.BuffaloHealth else G.DeerHealth
+	model:SetAttribute("Animal", kind)
+	model:SetAttribute("AnimalHealth", health)
+	model:SetAttribute("AnimalMaxHealth", health)
+	model:SetAttribute("HomeRadius", homeRadius)
+	model:SetAttribute("Home", home)
+	model.Parent = nodesFolder
+
+	task.spawn(wander, model, spot)
+end
+
+-- Called by CombatService when a weapon hits an animal.
+function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Player)
+	local health = model:GetAttribute("AnimalHealth")
+	if not health or health <= 0 then
+		return
+	end
+	health -= damage
+	model:SetAttribute("AnimalHealth", health)
+	local root = attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		model:SetAttribute("FleeFrom", root.Position)
+		model:SetAttribute("FleeUntil", os.clock() + 3)
+	end
+
+	if health <= 0 then
+		local kind = model:GetAttribute("Animal")
+		local home = model:GetAttribute("Home")
+		local homeRadius = model:GetAttribute("HomeRadius")
+		local amount = if kind == "Buffalo" then G.GamePerBuffalo else G.GamePerDeer
+		model:Destroy()
+		give(attacker, "Game", amount)
+		task.delay(G.AnimalRespawnSeconds, spawnAnimal, kind, home, homeRadius)
+	end
+end
+
+---------------------------------------------------------------------------
+
+function ResourceService.Init()
+	nodesFolder = Instance.new("Folder")
+	nodesFolder.Name = "ResourceNodes"
+	nodesFolder.Parent = Workspace
+
+	-- Home-area nodes
+	for _ = 1, G.GoldNodesPerArea do
+		createPromptNode("GoldRock", Zones.RandomPointInFaction("Settlers", rng), false)
+	end
+	for _ = 1, G.PowderWagonsPerArea do
+		createPromptNode("PowderWagon", Zones.RandomPointInFaction("Outlaws", rng), false)
+	end
+	for _ = 1, G.AnimalsPerArea do
+		local home = Zones.RandomPointInFaction("Warriors", rng)
+		spawnAnimal("Deer", home, 10)
+	end
+
+	-- Contested rich nodes in no-man's-land
+	local nearBorder = Config.Map.FactionDistance - Config.Map.FactionRadius - 40
+	local goldVein = Zones.PointTowardFaction("Settlers", nearBorder)
+	for i = 1, G.RichGoldNodes do
+		local a = (i / G.RichGoldNodes) * math.pi * 2
+		createPromptNode("GoldRock", goldVein + Vector3.new(math.cos(a), 0, math.sin(a)) * 14, true)
+	end
+
+	local herd = Zones.PointTowardFaction("Warriors", nearBorder)
+	for _ = 1, G.Buffalo do
+		spawnAnimal("Buffalo", herd, 20)
+	end
+
+	-- Powder depots in the open ground between factions
+	for i = 1, G.PowderDepots do
+		local deg = ({ 90, 210, 330, 90 })[i] or (i * 90)
+		local distance = if i == 4 then 520 else 300
+		local a = math.rad(deg + (if i == 4 then 15 else 0))
+		createPromptNode("PowderDepot", Vector3.new(math.cos(a), 0, math.sin(a)) * distance, true)
+	end
+end
+
+return ResourceService

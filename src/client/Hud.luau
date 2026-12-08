@@ -1,0 +1,257 @@
+--[[
+	Hud: resource bar, area label, base button and pop-up messages.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Zones = require(ReplicatedStorage.Shared.Zones)
+local Rules = require(ReplicatedStorage.Shared.Rules)
+local Ui = require(script.Parent.Ui)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local player = Players.LocalPlayer
+
+local Hud = {}
+
+local toastList: Frame
+local hitLabel: TextLabel
+local toastCounter = 0
+
+function Hud.Toast(text: string, kind: string?)
+	if not toastList then
+		return
+	end
+	toastCounter += 1
+	local color = if kind == "error" then Ui.Colors.Bad elseif kind == "gain" then Ui.Colors.Good else Ui.Colors.PanelLight
+	local toast = Ui.Label({
+		Size = UDim2.fromOffset(460, 34),
+		BackgroundTransparency = 0.15,
+		BackgroundColor3 = color,
+		Text = text,
+		MaxTextSize = 20,
+		LayoutOrder = toastCounter,
+		Parent = toastList,
+	})
+	Ui.Corner(8).Parent = toast
+	Ui.Padding(4).Parent = toast
+
+	-- keep at most 4 on screen
+	local toasts = {}
+	for _, child in toastList:GetChildren() do
+		if child:IsA("TextLabel") then
+			table.insert(toasts, child)
+		end
+	end
+	if #toasts > 4 then
+		table.sort(toasts, function(a, b)
+			return a.LayoutOrder < b.LayoutOrder
+		end)
+		toasts[1]:Destroy()
+	end
+	task.delay(3, function()
+		toast:Destroy()
+	end)
+end
+
+function Hud.ShowHit()
+	if not hitLabel then
+		return
+	end
+	hitLabel.Visible = true
+	local stamp = os.clock()
+	hitLabel:SetAttribute("Stamp", stamp)
+	task.delay(0.35, function()
+		if hitLabel:GetAttribute("Stamp") == stamp then
+			hitLabel.Visible = false
+		end
+	end)
+end
+
+local function buildResourceBar(gui: ScreenGui)
+	local bar = Ui.new("Frame", {
+		Name = "Resources",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 8),
+		Size = UDim2.fromOffset(450, 44),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, {
+		Ui.new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	local leaderstats = player:WaitForChild("leaderstats")
+	for i, resource in Config.Resources do
+		local info = Config.ResourceInfo[resource]
+		local pill = Ui.new("Frame", {
+			Size = UDim2.fromOffset(140, 44),
+			BackgroundColor3 = Ui.Colors.Panel,
+			BackgroundTransparency = 0.1,
+			LayoutOrder = i,
+			Parent = bar,
+		}, { Ui.Corner(22) })
+		Ui.new("Frame", {
+			Size = UDim2.fromOffset(26, 26),
+			Position = UDim2.fromOffset(10, 9),
+			BackgroundColor3 = info.Color,
+			Parent = pill,
+		}, { Ui.Corner(13) })
+		local label = Ui.Label({
+			Size = UDim2.new(1, -48, 1, -12),
+			Position = UDim2.fromOffset(42, 6),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			MaxTextSize = 22,
+			Parent = pill,
+		})
+		local value = leaderstats:WaitForChild(resource) :: IntValue
+		local function refresh()
+			label.Text = `{info.DisplayName} {value.Value}`
+		end
+		refresh()
+		value.Changed:Connect(refresh)
+	end
+end
+
+local function buildZoneLabels(gui: ScreenGui)
+	local zoneLabel = Ui.Label({
+		Name = "Zone",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 58),
+		Size = UDim2.fromOffset(420, 28),
+		TextStrokeTransparency = 0.4,
+		MaxTextSize = 22,
+		Text = "",
+		Parent = gui,
+	})
+	local underdogLabel = Ui.Label({
+		Name = "Underdog",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 86),
+		Size = UDim2.fromOffset(420, 20),
+		TextColor3 = Color3.fromRGB(255, 220, 120),
+		TextStrokeTransparency = 0.5,
+		MaxTextSize = 16,
+		Text = `Underdog bonus: +{math.floor(Config.Balance.UnderdogGatherBonus * 100)}% gathering`,
+		Visible = false,
+		Parent = gui,
+	})
+
+	task.spawn(function()
+		while true do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local faction = player:GetAttribute("Faction")
+			if root and root:IsA("BasePart") then
+				zoneLabel.Text = Zones.Describe(root.Position, faction)
+			end
+			underdogLabel.Visible = faction ~= nil and Rules.IsUnderdog(Rules.GetCounts(), faction)
+			task.wait(0.3)
+		end
+	end)
+end
+
+local function buildBaseButton(gui: ScreenGui)
+	local holder = Ui.new("Frame", {
+		Name = "Base",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -16, 0.42, 0),
+		Size = UDim2.fromOffset(220, 110),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = gui,
+	})
+	local info = Ui.Label({
+		Size = UDim2.new(1, 0, 0, 40),
+		TextStrokeTransparency = 0.4,
+		MaxTextSize = 16,
+		TextWrapped = true,
+		Parent = holder,
+	})
+	local button = Ui.Button({
+		Position = UDim2.fromOffset(0, 44),
+		Size = UDim2.new(1, 0, 0, 60),
+		Text = "",
+		Parent = holder,
+	})
+
+	local function refresh()
+		local faction = player:GetAttribute("Faction")
+		holder.Visible = faction ~= nil
+		if not faction then
+			return
+		end
+		local names = Config.Bases.TierNames[faction]
+		local tier = player:GetAttribute("BaseTier") or 0
+		if tier == 0 then
+			info.Text = `Stand in {Config.Factions[faction].AreaName}, away from the camp`
+			button.Text = `Place {names[1]}`
+			button.BackgroundColor3 = Ui.Colors.Button
+		elseif tier < Config.Bases.MaxTier then
+			local cost = Config.Bases.UpgradeCost[tier + 1]
+			info.Text = `Upgrade costs {cost.Gold} Gold, {cost.Game} Game, {cost.Gunpowder} Gunpowder`
+			button.Text = `Upgrade to {names[tier + 1]}`
+			button.BackgroundColor3 = Ui.Colors.Good
+		else
+			info.Text = "More tiers coming soon"
+			button.Text = names[tier]
+			button.BackgroundColor3 = Ui.Colors.Disabled
+		end
+	end
+	refresh()
+	player:GetAttributeChangedSignal("Faction"):Connect(refresh)
+	player:GetAttributeChangedSignal("BaseTier"):Connect(refresh)
+
+	button.Activated:Connect(function()
+		local tier = player:GetAttribute("BaseTier") or 0
+		if tier == 0 then
+			Remotes.BaseAction:FireServer("Place")
+		elseif tier < Config.Bases.MaxTier then
+			Remotes.BaseAction:FireServer("Upgrade")
+		end
+	end)
+end
+
+function Hud.Start()
+	local gui = Ui.ScreenGui("Hud", 1)
+
+	toastList = Ui.new("Frame", {
+		Name = "Toasts",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 112),
+		Size = UDim2.fromOffset(460, 160),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, {
+		Ui.new("UIListLayout", {
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	hitLabel = Ui.Label({
+		Name = "Hit",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -110),
+		Size = UDim2.fromOffset(120, 34),
+		Text = "HIT",
+		TextColor3 = Color3.fromRGB(255, 90, 70),
+		TextStrokeTransparency = 0.2,
+		Visible = false,
+		Parent = gui,
+	})
+
+	buildResourceBar(gui)
+	buildZoneLabels(gui)
+	buildBaseButton(gui)
+
+	Remotes.Notify.OnClientEvent:Connect(Hud.Toast)
+end
+
+return Hud

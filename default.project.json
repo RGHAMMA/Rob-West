@@ -1,0 +1,55 @@
+{
+  "name": "RobWest",
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "ChooseFaction": { "$className": "RemoteEvent" },
+        "Attack": { "$className": "RemoteEvent" },
+        "Effect": { "$className": "RemoteEvent" },
+        "BaseAction": { "$className": "RemoteEvent" },
+        "TradeAction": { "$className": "RemoteEvent" },
+        "TradeEvent": { "$className": "RemoteEvent" },
+        "Notify": { "$className": "RemoteEvent" }
+      }
+    },
+
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": true
+      }
+    },
+
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 15.5,
+        "Brightness": 2.5
+      }
+    }
+  }
+}

@@ -1,0 +1,199 @@
+--[[
+	Config: every tunable number for the first playable slice lives here.
+	Change values here instead of hunting through the scripts.
+]]
+
+local Config = {}
+
+---------------------------------------------------------------------------
+-- Resources
+---------------------------------------------------------------------------
+
+Config.Resources = { "Gold", "Game", "Gunpowder" }
+
+Config.ResourceInfo = {
+	Gold = { DisplayName = "Gold", Color = Color3.fromRGB(255, 196, 46) },
+	Game = { DisplayName = "Game", Color = Color3.fromRGB(176, 112, 64) },
+	Gunpowder = { DisplayName = "Gunpowder", Color = Color3.fromRGB(120, 120, 130) },
+}
+
+-- Everyone starts with nothing in a live game.
+Config.StartingResources = { Gold = 0, Game = 0, Gunpowder = 0 }
+
+-- When you press Play in Roblox Studio you get this many of each resource,
+-- so you can test the tent upgrade and trading without grinding first.
+Config.StudioStartingResources = { Gold = 20, Game = 20, Gunpowder = 20 }
+
+---------------------------------------------------------------------------
+-- Factions
+---------------------------------------------------------------------------
+
+Config.FactionOrder = { "Warriors", "Settlers", "Outlaws" }
+
+Config.ChoosingTeam = { Name = "Choosing faction", TeamColor = "Institutional white" }
+
+Config.Factions = {
+	Warriors = {
+		DisplayName = "Warriors",
+		AreaName = "Warrior Lands",
+		Resource = "Game",
+		RangedWeapon = "Bow",
+		TeamColor = "Bright orange",
+		Color = Color3.fromRGB(218, 133, 65),
+		GroundColor = Color3.fromRGB(96, 128, 64),
+		GroundMaterial = Enum.Material.Grass,
+		AngleDegrees = -90, -- north
+		MeleeDamageMultiplier = 1.25, -- signature edge: strongest in melee
+		Blurb = "Hunters of the plains. Strongest in melee, silent bows.",
+	},
+	Settlers = {
+		DisplayName = "Settlers",
+		AreaName = "Settler Valley",
+		Resource = "Gold",
+		RangedWeapon = "SixShooter",
+		TeamColor = "Bright blue",
+		Color = Color3.fromRGB(70, 120, 200),
+		GroundColor = Color3.fromRGB(128, 150, 82),
+		GroundMaterial = Enum.Material.Grass,
+		AngleDegrees = 150, -- south-west
+		MeleeDamageMultiplier = 1,
+		Blurb = "Homesteaders and gold miners. Tougher bases.",
+	},
+	Outlaws = {
+		DisplayName = "Outlaws",
+		AreaName = "Outlaw Badlands",
+		Resource = "Gunpowder",
+		RangedWeapon = "SixShooter",
+		TeamColor = "Crimson",
+		Color = Color3.fromRGB(150, 40, 40),
+		GroundColor = Color3.fromRGB(176, 98, 62),
+		GroundMaterial = Enum.Material.Sandstone,
+		AngleDegrees = 30, -- south-east
+		MeleeDamageMultiplier = 1,
+		Blurb = "Raiders of the badlands. Best at stealing.",
+	},
+}
+
+-- Can't join a faction that already has this many more players than the smallest one.
+Config.Balance = {
+	MaxFactionLead = 2,
+	UnderdogGatherBonus = 0.25, -- smallest faction gathers 25% faster
+	DefenderDamageReduction = 0.15, -- take 15% less damage in your own faction's area
+}
+
+---------------------------------------------------------------------------
+-- Map layout (all sizes in studs; the ground's top surface is at Y = 0)
+---------------------------------------------------------------------------
+
+Config.Map = {
+	GroundSize = 1700,
+	FactionDistance = 500, -- distance from the map centre to each faction area's centre
+	FactionRadius = 260, -- radius of each faction area
+	TownRadius = 60, -- neutral trading post town at the centre (no fighting)
+	FactionCampRadius = 35, -- no bases inside a faction's own spawn camp
+}
+
+-- Work out each faction area's centre from its angle.
+for _, faction in Config.Factions do
+	local a = math.rad(faction.AngleDegrees)
+	faction.Center = Vector3.new(math.cos(a) * Config.Map.FactionDistance, 0, math.sin(a) * Config.Map.FactionDistance)
+end
+
+---------------------------------------------------------------------------
+-- Gathering
+---------------------------------------------------------------------------
+
+Config.Gathering = {
+	-- Gold rocks (Settler Valley) and powder wagons (Outlaw Badlands)
+	GoldNodesPerArea = 14,
+	PowderWagonsPerArea = 8,
+	PromptHoldSeconds = 1.2,
+	YieldPerGather = 2,
+	UsesBeforeDepleted = 5,
+	NodeRespawnSeconds = 45,
+
+	-- Game animals (Warrior Lands): shoot or stab them
+	AnimalsPerArea = 12,
+	DeerHealth = 30,
+	GamePerDeer = 4,
+	AnimalRespawnSeconds = 30,
+	AnimalWanderRadius = 30,
+
+	-- Contested rich nodes in no-man's-land give double
+	RichMultiplier = 2,
+	RichGoldNodes = 5, -- gold vein near the Settler border
+	Buffalo = 5, -- buffalo herd near the Warrior border
+	BuffaloHealth = 70,
+	GamePerBuffalo = 10,
+	PowderDepots = 4, -- scattered powder depots
+}
+
+---------------------------------------------------------------------------
+-- Weapons (no ammo system, per the design doc)
+---------------------------------------------------------------------------
+
+Config.Weapons = {
+	Knife = {
+		DisplayName = "Knife",
+		Kind = "Melee",
+		Damage = 20,
+		Range = 8,
+		Cooldown = 0.45,
+	},
+	Bow = {
+		DisplayName = "Bow",
+		Kind = "Ranged",
+		Damage = 38,
+		Range = 300,
+		Cooldown = 1.3,
+		SpreadDegrees = 1.5, -- quiet, but hard to aim
+		TracerColor = Color3.fromRGB(150, 110, 70),
+	},
+	SixShooter = {
+		DisplayName = "Six-shooter",
+		Kind = "Ranged",
+		Damage = 16,
+		Range = 160,
+		Cooldown = 0.3,
+		SpreadDegrees = 0.6, -- quick at mid range
+		TracerColor = Color3.fromRGB(255, 230, 140),
+	},
+}
+
+Config.Combat = {
+	RespawnSeconds = 5,
+	KillLootFraction = 0.2, -- killer takes 20% of each of the victim's resources
+	KillCreditSeconds = 10, -- you get the kill if you hit them in the last 10 seconds
+}
+
+---------------------------------------------------------------------------
+-- Bases (tier 1 is free; tier 2 shows the "needs all three resources" loop)
+---------------------------------------------------------------------------
+
+Config.Bases = {
+	TierNames = {
+		Warriors = { "Brush shelter", "Lean-to and fire pit" },
+		Settlers = { "Tent", "Lean-to and campfire" },
+		Outlaws = { "Bedroll camp", "Canvas lean-to" },
+	},
+	MaxTier = 2,
+	UpgradeCost = {
+		[2] = { Gold = 10, Game = 10, Gunpowder = 10 },
+	},
+	MinDistanceBetweenBases = 16,
+	-- Tier 2 cooking fire heals you faster when you're close to your base
+	HealRadius = 16,
+	HealPerSecond = 4,
+}
+
+---------------------------------------------------------------------------
+-- Trading
+---------------------------------------------------------------------------
+
+Config.Trading = {
+	PromptDistance = 10, -- how close you must be to start a trade
+	MaxDistance = 40, -- trade cancels if you walk further apart than this
+	RequestTimeoutSeconds = 15,
+}
+
+return Config
