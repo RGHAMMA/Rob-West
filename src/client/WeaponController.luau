@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Hud = require(script.Parent.Hud)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
@@ -41,6 +42,7 @@ local function hookTool(tool: Tool)
 			anim.Name = "toolanim"
 			anim.Value = "Slash"
 			anim.Parent = tool
+			Hud.Flash("Swing!")
 		end
 		Remotes.Attack:FireServer(weaponName, mouse.Hit.Position)
 	end)

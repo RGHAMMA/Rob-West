@@ -3,6 +3,7 @@
 ]]
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -55,9 +56,15 @@ function Hud.Toast(text: string, kind: string?)
 	end)
 end
 
-function Hud.ShowHit()
+function Hud.ShowHit(keepText: boolean?)
 	if not hitLabel then
 		return
+	end
+	if not keepText then
+		hitLabel.Text = "HIT"
+		hitLabel.TextColor3 = Color3.fromRGB(255, 90, 70)
+	else
+		hitLabel.TextColor3 = Color3.fromRGB(255, 240, 200)
 	end
 	hitLabel.Visible = true
 	local stamp = os.clock()
@@ -217,6 +224,72 @@ local function buildBaseButton(gui: ScreenGui)
 	end)
 end
 
+-- Tells you how to use your weapons, so the controls are obvious.
+local function buildWeaponHint(gui: ScreenGui)
+	local hint = Ui.Label({
+		Name = "WeaponHint",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -100),
+		Size = UDim2.fromOffset(560, 40),
+		BackgroundColor3 = Ui.Colors.Panel,
+		BackgroundTransparency = 0.25,
+		TextWrapped = true,
+		MaxTextSize = 18,
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.Corner(10).Parent = hint
+	Ui.Padding(6).Parent = hint
+
+	local function isTouch(): boolean
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end
+
+	local function refresh()
+		local faction = player:GetAttribute("Faction")
+		local character = player.Character
+		if not faction or not character then
+			hint.Visible = false
+			return
+		end
+		hint.Visible = true
+		local rangedName = if Config.Factions[faction].RangedWeapon == "Bow" then "Bow" else "Six-shooter"
+		local tool = character:FindFirstChildOfClass("Tool")
+		local weaponName = tool and tool:GetAttribute("Weapon")
+		local weapon = weaponName and Config.Weapons[weaponName]
+		local action = if isTouch() then "tap" else "click"
+		if not weapon then
+			hint.Text = if isTouch()
+				then `Tap the Knife or {rangedName} at the bottom of the screen to hold it`
+				else `Press 1 for Knife or 2 for {rangedName} (or click them at the bottom of the screen)`
+		elseif weapon.Kind == "Melee" then
+			hint.Text = `Knife ready: get close and {action} to stab`
+		else
+			hint.Text = `{weapon.DisplayName} ready: {action} where you want to shoot. Shoot deer for Game!`
+		end
+	end
+
+	local function watch(character: Model)
+		refresh()
+		character.ChildAdded:Connect(refresh)
+		character.ChildRemoved:Connect(refresh)
+	end
+	if player.Character then
+		watch(player.Character)
+	end
+	player.CharacterAdded:Connect(watch)
+	player:GetAttributeChangedSignal("Faction"):Connect(refresh)
+end
+
+-- Quick on-screen feedback when you swing or shoot (so you can tell it worked).
+function Hud.Flash(text: string)
+	if not hitLabel then
+		return
+	end
+	hitLabel.Text = text
+	Hud.ShowHit(true)
+end
+
 function Hud.Start()
 	local gui = Ui.ScreenGui("Hud", 1)
 
@@ -238,7 +311,7 @@ function Hud.Start()
 	hitLabel = Ui.Label({
 		Name = "Hit",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -110),
+		Position = UDim2.new(0.5, 0, 1, -150),
 		Size = UDim2.fromOffset(120, 34),
 		Text = "HIT",
 		TextColor3 = Color3.fromRGB(255, 90, 70),
@@ -250,6 +323,7 @@ function Hud.Start()
 	buildResourceBar(gui)
 	buildZoneLabels(gui)
 	buildBaseButton(gui)
+	buildWeaponHint(gui)
 
 	Remotes.Notify.OnClientEvent:Connect(Hud.Toast)
 end
