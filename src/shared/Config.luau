@@ -298,6 +298,26 @@ Config.Nitro = {
 Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 2 }
 
 ---------------------------------------------------------------------------
+-- Wanted level and lawmen (design doc section 10)
+---------------------------------------------------------------------------
+
+Config.Law = {
+	-- Blowing up a collector or toll booth, or stealing a horse, makes you wanted.
+	BaseTimerSeconds = 10 * 60, -- once you reach your base, wanted ends 10 minutes later
+	MaxWantedSeconds = 25 * 60, -- if you never go home, it ends after 25 minutes
+	BaseRadius = 20, -- how close counts as "at your base"
+	LawmenPerChase = 2,
+	SpawnDistance = 170, -- lawmen appear out of sight this far away
+	LawmanHealth = 80,
+	LawmanSpeed = 19, -- a bit faster than running; a horse can outrun them
+	LawmanDamage = 8,
+	LawmanRange = 55,
+	LawmanFireSeconds = 1.5,
+	ReinforceSeconds = 60, -- if you take out the lawmen, more come after this long
+	ProvokedSeconds = 10, -- shoot lawmen from inside your base and they fire back this long
+}
+
+---------------------------------------------------------------------------
 -- Trading
 ---------------------------------------------------------------------------
 

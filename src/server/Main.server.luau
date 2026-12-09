@@ -16,6 +16,7 @@ local CollectorService = require(script.Parent.CollectorService)
 local HorseService = require(script.Parent.HorseService)
 local NitroService = require(script.Parent.NitroService)
 local TrainService = require(script.Parent.TrainService)
+local LawService = require(script.Parent.LawService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -31,7 +32,16 @@ CombatService.Init()
 HorseService.Init()
 NitroService.Init()
 TrainService.Init()
+LawService.Init()
 TradeService.Init()
+
+-- Crimes that make you wanted
+CollectorService.Destroyed:Connect(function(attacker: Player)
+	LawService.MakeWanted(attacker, "blowing up a collector")
+end)
+HorseService.Stolen:Connect(function(thief: Player)
+	LawService.MakeWanted(thief, "horse theft")
+end)
 
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -54,6 +64,7 @@ local function onCharacterAdded(player: Player, character: Model)
 		HorseService.OnCharacterDied(player)
 		CombatService.OnPlayerDied(player)
 		NitroService.Add(player, -NitroService.Get(player)) -- any nitro not taken by a killer is lost
+		LawService.ClearWanted(player, "You went down, so you're no longer wanted.")
 		TradeService.CancelFor(player, "Trade cancelled: someone was knocked out.")
 		task.delay(Config.Combat.RespawnSeconds, function()
 			if player.Parent and player.Character == character then

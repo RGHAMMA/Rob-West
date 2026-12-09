@@ -24,9 +24,10 @@ blocks so the game loop can be tested before real art goes in.
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it's wrecked and you take half of what it stored. Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
 | **Horses** | Wild horses roam the **Wild Horse Plains** in no-man's-land, just south-west of the Warrior Lands. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rare Appaloosa is wild-only. Hold **E** on your horse to ride; you can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses can be shot by other factions and come back at your base after a minute. |
 | **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train leaves the station south of town and does one loop of the railway through all three faction areas. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
+| **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
 | **Server** | StreamingEnabled is on. |
 
-Not in this slice yet (planned next): lawmen and wanted levels, bots, NPC traders,
+Not in this slice yet (planned next): bots, NPC traders,
 saving progress between sessions, and base tiers 3 to 8.
 
 All the numbers (damage, costs, how many nodes, etc.) are in
@@ -127,6 +128,7 @@ src/server/            ServerScriptService.Server
   FilteredPrompt.luau    prompts that only certain players see
   TrainService.luau      the railway, the Nitro Express, its guards and safe
   NitroService.luau      carrying nitroglycerin, blowing up, crafting dynamite
+  LawService.luau        wanted level and lawmen
   WeaponService.luau     builds the weapon tools
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client

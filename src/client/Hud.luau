@@ -364,6 +364,42 @@ local function buildTrainWidgets(gui: ScreenGui)
 	end)
 end
 
+-- Red WANTED banner with the time left.
+local function buildWantedBanner(gui: ScreenGui)
+	local Workspace = game:GetService("Workspace")
+	local banner = Ui.Label({
+		Name = "Wanted",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 290),
+		Size = UDim2.fromOffset(520, 46),
+		BackgroundColor3 = Color3.fromRGB(150, 25, 20),
+		BackgroundTransparency = 0.1,
+		TextWrapped = true,
+		MaxTextSize = 20,
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.Corner(10).Parent = banner
+	Ui.Padding(6).Parent = banner
+	task.spawn(function()
+		while true do
+			local wanted = player:GetAttribute("Wanted") == true
+			banner.Visible = wanted
+			if wanted then
+				local endsAt = player:GetAttribute("WantedEndsAt") or 0
+				local left = math.max(0, math.floor(endsAt - Workspace:GetServerTimeNow()))
+				local clock = string.format("%d:%02d", left // 60, left % 60)
+				if player:GetAttribute("WantedState") == "AtBase" then
+					banner.Text = `WANTED - made it home. Clears in {clock}`
+				else
+					banner.Text = `WANTED - lawmen are hunting you! Get to your base. ({clock})`
+				end
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
 -- Tells you how to use your weapons, so the controls are obvious.
 local function buildWeaponHint(gui: ScreenGui)
 	local hint = Ui.Label({
@@ -466,6 +502,7 @@ function Hud.Start()
 	buildWeaponHint(gui)
 	buildTollBoothButton(gui)
 	buildTrainWidgets(gui)
+	buildWantedBanner(gui)
 
 	Remotes.Notify.OnClientEvent:Connect(Hud.Toast)
 end

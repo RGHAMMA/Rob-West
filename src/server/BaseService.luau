@@ -246,6 +246,12 @@ local function upgrade(player: Player)
 	Notify.Send(player, `Upgraded to {B.TierNames[faction][nextTier]}! Your cooking fire heals you faster here.`, "gain")
 end
 
+-- Centre of the player's base, or nil if they haven't placed one.
+function BaseService.GetBasePosition(player: Player): Vector3?
+	local info = bases[player]
+	return if info then info.Origin.Position else nil
+end
+
 -- Where the player should respawn (nil = their faction's spawn camp).
 function BaseService.GetSpawnCFrame(player: Player): CFrame?
 	local info = bases[player]

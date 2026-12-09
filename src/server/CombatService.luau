@@ -25,6 +25,7 @@ local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
 local HorseService = require(script.Parent.HorseService)
 local NitroService = require(script.Parent.NitroService)
+local LawService = require(script.Parent.LawService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -96,7 +97,10 @@ local function applyHit(attacker: Player, target: Target, damage: number, kind: 
 	if victim then
 		return damagePlayer(attacker, victim, humanoid, damage, kind)
 	end
-	-- Non-player humanoids (future bots / lawmen)
+	-- Non-player humanoids (lawmen, train guards, future bots)
+	if target.Model:GetAttribute("Lawman") then
+		LawService.OnLawmanHit(attacker)
+	end
 	humanoid:TakeDamage(damage)
 	return true
 end
