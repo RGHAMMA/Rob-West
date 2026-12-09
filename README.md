@@ -34,6 +34,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Bandit camps** | Three camps in no-man's-land, each with 3 bandits who shoot anyone close (they don't chase). Each bandit drops a small bag of a random resource. A cleared camp fills up again after 2 minutes. |
 | **Ghost town** | An abandoned town and mine in the far north-east corner of no-man's-land, haunted by 4 tough ghost outlaws. Clear them, then hold **E** on the strongbox at the mine entrance for 8 of each resource, with a 15% chance of the rare **Ghost Lantern** (a glowing lantern on your hip, saved forever). The ghosts and strongbox come back after 2 minutes. |
 | **Bounty board** | Walk up to the board in the Trading Post and hold **E** to see jobs: hunt a wanted player, escort a supply wagon, or clear a bandit camp. One job at a time; each pays all three resources. |
+| **Weekly events** | Each week features one event: **Gold Rush** (gold counts double and rich gold rocks pop up in no-man's-land), **Stampede** (buffalo herds charge across no-man's-land; they trample you but give lots of Game) or **Dust Storm** (thick dust, you can barely see). During its week the event runs every 20 minutes for 5 minutes. In Studio the first one starts a minute after Play; set `Config.Events.ForceEvent` (for example to `"Stampede"`) to choose which. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
@@ -154,6 +155,7 @@ src/server/            ServerScriptService.Server
   GhostTownService.luau  the ghost town, its ghost gang and strongbox
   CosmeticService.luau   cosmetic items (Ghost Lantern)
   BountyService.luau     bounty board jobs
+  EventService.luau      weekly events
   WeaponService.luau     builds the weapon tools, owned weapons, crafting
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client

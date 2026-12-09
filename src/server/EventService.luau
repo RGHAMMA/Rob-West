@@ -1,0 +1,238 @@
+--[[
+	EventService: weekly events in no-man's-land (design doc section 11).
+
+	Each week features one event (Gold Rush, then Stampede, then Dust Storm,
+	then round again). During that week the event happens every 20 minutes
+	and lasts 5 minutes. In Studio it comes much sooner; set
+	Config.Events.ForceEvent to pick which one you get.
+
+	  Gold Rush:  gold counts double, and extra rich gold rocks appear in
+	              no-man's-land while it lasts.
+	  Stampede:   buffalo herds charge across no-man's-land. They hurt anyone
+	              they run into, and give lots of Game if you bring one down.
+	  Dust Storm: thick dust cuts how far everyone can see.
+]]
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Zones = require(ReplicatedStorage.Shared.Zones)
+local Parts = require(script.Parent.Parts)
+local Notify = require(script.Parent.Notify)
+local ResourceService = require(script.Parent.ResourceService)
+
+local E = Config.Events
+
+local EventService = {}
+
+local rng = Random.new()
+local folder: Folder
+local isStudio = RunService:IsStudio()
+
+local function notifyAll(text: string)
+	for _, player in Players:GetPlayers() do
+		Notify.Send(player, text, "event")
+	end
+end
+
+-- Which event this week is about
+local function eventOfTheWeek(): string
+	if E.ForceEvent then
+		return E.ForceEvent
+	end
+	local week = math.floor(os.time() / (7 * 24 * 60 * 60))
+	return E.Rotation[(week % #E.Rotation) + 1]
+end
+
+-- A random spot in open no-man's-land (not in town, a faction area or on the railway)
+local function randomNoMansLandPoint(): Vector3
+	local half = Config.Map.GroundSize / 2 - 40
+	for _ = 1, 30 do
+		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
+		if Zones.GetZone(p) == "NoMansLand" and not Zones.IsInTown(p) and p.Magnitude > 120 and not Zones.IsNearTrack(p) then
+			return p
+		end
+	end
+	return Vector3.new(0, 0, 300)
+end
+
+---------------------------------------------------------------------------
+-- Gold Rush
+---------------------------------------------------------------------------
+
+local function runGoldRush(duration: number)
+	local rocks = {}
+	for _ = 1, E.GoldRushRocks do
+		table.insert(rocks, ResourceService.AddEventGoldRock(randomNoMansLandPoint()))
+	end
+	task.wait(duration)
+	for _, rock in rocks do
+		rock:Destroy()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Stampede
+---------------------------------------------------------------------------
+
+local function buildBuffalo(cf: CFrame): Model
+	local model = Instance.new("Model")
+	model.Name = "StampedeBuffalo"
+	local color = Color3.fromRGB(70, 50, 35)
+	local body = Parts.Block({ Name = "Body", Size = Vector3.new(3.4, 3.4, 7.6), CFrame = cf * CFrame.new(0, 5.4, 0), Color = color, Material = Enum.Material.Fabric, Parent = model })
+	Parts.Block({ Name = "Head", Size = Vector3.new(2.2, 2.7, 2.7), CFrame = cf * CFrame.new(0, 7.5, -4.8), Color = color, Material = Enum.Material.Fabric, CanCollide = false, Parent = model })
+	for _, z in { -2.9, 2.9 } do
+		Parts.Block({ Name = "Legs", Size = Vector3.new(3, 3.7, 1), CFrame = cf * CFrame.new(0, 1.9, z), Color = color:Lerp(Color3.new(), 0.3), CanCollide = false, Parent = model })
+	end
+	body.CanCollide = false
+	model.PrimaryPart = body
+	model:SetAttribute("Animal", "Buffalo")
+	model:SetAttribute("AnimalHealth", 40)
+	model:SetAttribute("AnimalMaxHealth", 40)
+	model:SetAttribute("NoRespawn", true)
+	return model
+end
+
+local function runOneStampede()
+	-- charge across one of the three gaps between factions
+	local gaps = { 90, 210, 330 }
+	local g = math.rad(gaps[rng:NextInteger(1, #gaps)])
+	local mid = Vector3.new(math.cos(g), 0, math.sin(g)) * 330
+	local tangent = Vector3.new(-math.sin(g), 0, math.cos(g))
+	if rng:NextNumber() < 0.5 then
+		tangent = -tangent
+	end
+	local from = mid - tangent * 260
+	local length = 520
+
+	local herd = {}
+	for i = 1, E.StampedeBuffalo do
+		local offset = Vector3.new(math.cos(g), 0, math.sin(g)) * rng:NextNumber(-18, 18) - tangent * (i * 4)
+		local start = from + offset
+		local model = buildBuffalo(CFrame.lookAt(start, start + tangent))
+		model.Parent = folder
+		table.insert(herd, { Model = model, Start = model:GetPivot() })
+	end
+	notifyAll("STAMPEDE! Buffalo are charging across no-man's-land!")
+
+	local hitCooldown: { [Player]: number } = {}
+	local travelled = 0
+	while travelled < length + E.StampedeBuffalo * 4 do
+		local dt = task.wait(0.1)
+		travelled += E.StampedeSpeed * dt
+		for _, b in herd do
+			if b.Model.Parent then
+				b.Model:PivotTo(b.Start + tangent * travelled)
+				-- trample anyone in the way
+				local pos = b.Model:GetPivot().Position
+				for _, player in Players:GetPlayers() do
+					local character = player.Character
+					local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					if root and humanoid and humanoid.Health > 0 and (root.Position - pos).Magnitude < 6 then
+						if os.clock() - (hitCooldown[player] or 0) > 1.5 then
+							hitCooldown[player] = os.clock()
+							humanoid:TakeDamage(E.StampedeDamage)
+							Notify.Send(player, "Trampled by a buffalo!", "error")
+						end
+					end
+				end
+			end
+		end
+	end
+	for _, b in herd do
+		if b.Model.Parent then
+			b.Model:Destroy()
+		end
+	end
+end
+
+local function runStampede(duration: number)
+	local endAt = os.clock() + duration
+	while os.clock() < endAt do
+		task.spawn(runOneStampede)
+		task.wait(math.min(E.StampedeEverySeconds, math.max(1, endAt - os.clock())))
+	end
+end
+
+---------------------------------------------------------------------------
+-- Dust Storm
+---------------------------------------------------------------------------
+
+local function runDustStorm(duration: number)
+	local oldFogEnd, oldFogStart, oldFogColor = Lighting.FogEnd, Lighting.FogStart, Lighting.FogColor
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	local hadAtmosphere = atmosphere ~= nil
+	if not atmosphere then
+		atmosphere = Instance.new("Atmosphere")
+		atmosphere.Density = 0
+		atmosphere.Parent = Lighting
+	end
+	local atmo = atmosphere :: Atmosphere
+	local oldDensity, oldHaze, oldColor = atmo.Density, atmo.Haze, atmo.Color
+
+	Lighting.FogStart = 10
+	Lighting.FogEnd = E.DustStormFogEnd
+	Lighting.FogColor = Color3.fromRGB(190, 150, 100)
+	atmo.Density = 0.6
+	atmo.Haze = 3
+	atmo.Color = Color3.fromRGB(200, 160, 110)
+
+	task.wait(duration)
+
+	Lighting.FogStart, Lighting.FogEnd, Lighting.FogColor = oldFogStart, oldFogEnd, oldFogColor
+	if hadAtmosphere then
+		atmo.Density, atmo.Haze, atmo.Color = oldDensity, oldHaze, oldColor
+	else
+		atmo:Destroy()
+	end
+end
+
+---------------------------------------------------------------------------
+
+local RUNNERS = {
+	GoldRush = runGoldRush,
+	Stampede = runStampede,
+	DustStorm = runDustStorm,
+}
+
+function EventService.Init()
+	folder = Instance.new("Folder")
+	folder.Name = "Events"
+	folder.Parent = Workspace
+
+	local interval = if isStudio then E.StudioIntervalSeconds else E.IntervalSeconds
+	local duration = if isStudio then E.StudioDurationSeconds else E.DurationSeconds
+	local firstWait = if isStudio then E.StudioFirstSeconds else interval
+
+	task.spawn(function()
+		local waitFor = firstWait
+		while true do
+			local name = eventOfTheWeek()
+			Workspace:SetAttribute("Event", name)
+			Workspace:SetAttribute("EventActive", false)
+			Workspace:SetAttribute("EventAt", Workspace:GetServerTimeNow() + waitFor)
+			task.wait(waitFor)
+
+			name = eventOfTheWeek()
+			local info = E.Info[name]
+			local runner = RUNNERS[name]
+			if info and runner then
+				Workspace:SetAttribute("Event", name)
+				Workspace:SetAttribute("EventActive", true)
+				Workspace:SetAttribute("EventAt", Workspace:GetServerTimeNow() + duration)
+				notifyAll(`{info.DisplayName}! {info.Text}`)
+				runner(duration)
+				Workspace:SetAttribute("EventActive", false)
+				notifyAll(`The {info.DisplayName} is over.`)
+			end
+			waitFor = math.max(10, interval - duration)
+		end
+	end)
+end
+
+return EventService

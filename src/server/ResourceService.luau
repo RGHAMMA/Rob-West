@@ -41,6 +41,10 @@ local function withUnderdogBonus(player: Player, amount: number): number
 end
 
 local function give(player: Player, resource: string, amount: number)
+	-- Gold Rush event: gold counts double
+	if resource == "Gold" and Workspace:GetAttribute("Event") == "GoldRush" and Workspace:GetAttribute("EventActive") then
+		amount *= 2
+	end
 	local total = withUnderdogBonus(player, amount)
 	Inventory.Add(player, resource, total)
 	Notify.Send(player, `+{total} {Config.ResourceInfo[resource].DisplayName}`, "gain")
@@ -147,14 +151,15 @@ local function buildPowderDepot(model: Model, pos: Vector3): BasePart
 	return crate
 end
 
--- kind: "GoldRock", "PowderWagon" or "PowderDepot"
-local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
-	local resource = if kind == "GoldRock" then "Gold" else "Gunpowder"
+-- kind: "GoldRock", "EventGoldRock" (Gold Rush only), "PowderWagon" or "PowderDepot"
+local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Model
+	local isGold = kind == "GoldRock" or kind == "EventGoldRock"
+	local resource = if isGold then "Gold" else "Gunpowder"
 	local model = Instance.new("Model")
 	model.Name = kind
 
 	local mainPart
-	if kind == "GoldRock" then
+	if isGold then
 		mainPart = buildGoldRock(model, pos, rich)
 	elseif kind == "PowderWagon" then
 		mainPart = buildPowderWagon(model, pos)
@@ -164,7 +169,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
 	model.PrimaryPart = mainPart
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = if kind == "GoldRock" then "Mine gold" elseif kind == "PowderWagon" then "Raid wagon" else "Take powder"
+	prompt.ActionText = if isGold then "Mine gold" elseif kind == "PowderWagon" then "Raid wagon" else "Take powder"
 	prompt.ObjectText = if rich then "Rich node (x2)" else ""
 	prompt.HoldDuration = G.PromptHoldSeconds
 	prompt.MaxActivationDistance = 10
@@ -209,6 +214,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
 			end)
 		end
 	end)
+	return model
 end
 
 ---------------------------------------------------------------------------
@@ -244,6 +250,11 @@ local function createGameTrail(pos: Vector3, rich: boolean)
 	model:SetAttribute("CollectorResource", "Game")
 	model.Parent = nodesFolder
 	table.insert(collectorNodes, model)
+end
+
+-- For events (Gold Rush): adds a temporary rich gold rock. Destroy the model to remove it.
+function ResourceService.AddEventGoldRock(position: Vector3): Model
+	return createPromptNode("EventGoldRock", position, true)
 end
 
 function ResourceService.GetCollectorNodes(): { Model }
@@ -372,9 +383,12 @@ function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Pl
 		local home = model:GetAttribute("Home")
 		local homeRadius = model:GetAttribute("HomeRadius")
 		local amount = if kind == "Buffalo" then G.GamePerBuffalo else G.GamePerDeer
+		local respawn = not model:GetAttribute("NoRespawn") -- stampede buffalo don't come back
 		model:Destroy()
 		give(attacker, "Game", amount)
-		task.delay(G.AnimalRespawnSeconds, spawnAnimal, kind, home, homeRadius)
+		if respawn then
+			task.delay(G.AnimalRespawnSeconds, spawnAnimal, kind, home, homeRadius)
+		end
 	end
 end
 

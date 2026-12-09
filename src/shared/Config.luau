@@ -466,6 +466,36 @@ Config.Cosmetics = {
 }
 
 ---------------------------------------------------------------------------
+-- Weekly events (design doc section 11)
+---------------------------------------------------------------------------
+
+Config.Events = {
+	-- Each week features one event, in this order. It happens every
+	-- IntervalSeconds during that week and lasts DurationSeconds.
+	Rotation = { "GoldRush", "Stampede", "DustStorm" },
+	IntervalSeconds = 20 * 60,
+	DurationSeconds = 5 * 60,
+	-- Studio: comes sooner so you can test, and you can pick which one
+	StudioFirstSeconds = 60,
+	StudioIntervalSeconds = 150,
+	StudioDurationSeconds = 75,
+	ForceEvent = nil, -- e.g. "Stampede" to always run that event (handy for testing)
+
+	GoldRushRocks = 8, -- extra rich gold rocks in no-man's-land during a Gold Rush
+	StampedeBuffalo = 8,
+	StampedeSpeed = 32,
+	StampedeDamage = 35,
+	StampedeEverySeconds = 30,
+	DustStormFogEnd = 90, -- how far you can see in a dust storm (studs)
+
+	Info = {
+		GoldRush = { DisplayName = "Gold Rush", Text = "Gold counts double, and rich gold rocks appear in no-man's-land!" },
+		Stampede = { DisplayName = "Stampede", Text = "Buffalo herds thunder across no-man's-land. Hunt them, or get out of the way!" },
+		DustStorm = { DisplayName = "Dust Storm", Text = "A dust storm rolls in. You can barely see: perfect for an ambush." },
+	},
+}
+
+---------------------------------------------------------------------------
 -- Bounty board jobs (in the Trading Post)
 ---------------------------------------------------------------------------
 

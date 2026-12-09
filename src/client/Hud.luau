@@ -343,6 +343,38 @@ local function buildTrainWidgets(gui: ScreenGui)
 		end
 	end)
 
+	-- Weekly event line
+	local eventLabel = Ui.Label({
+		Name = "Event",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 130),
+		Size = UDim2.fromOffset(460, 22),
+		TextColor3 = Color3.fromRGB(255, 225, 150),
+		TextStrokeTransparency = 0.4,
+		MaxTextSize = 17,
+		Text = "",
+		Parent = gui,
+	})
+	task.spawn(function()
+		while true do
+			local name = Workspace:GetAttribute("Event")
+			local at = Workspace:GetAttribute("EventAt")
+			local info = name and Config.Events.Info[name]
+			if info and at then
+				local left = math.max(0, math.floor(at - Workspace:GetServerTimeNow()))
+				local clock = string.format("%d:%02d", left // 60, left % 60)
+				if Workspace:GetAttribute("EventActive") then
+					eventLabel.Text = `{info.DisplayName} happening now! ({clock} left)`
+				else
+					eventLabel.Text = `This week: {info.DisplayName}, next in {clock}`
+				end
+			else
+				eventLabel.Text = ""
+			end
+			task.wait(1)
+		end
+	end)
+
 	local recipe = Config.DynamiteRecipe
 	local craft = Ui.Button({
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -474,7 +506,7 @@ function Hud.Start()
 	toastList = Ui.new("Frame", {
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 134),
+		Position = UDim2.new(0.5, 0, 0, 154),
 		Size = UDim2.fromOffset(460, 160),
 		BackgroundTransparency = 1,
 		Parent = gui,
