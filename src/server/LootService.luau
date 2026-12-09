@@ -102,8 +102,8 @@ function LootService.DropOnDeath(player: Player, position: Vector3)
 end
 
 -- Bots drop a small bag of resources (never weapons).
-function LootService.DropBotLoot(position: Vector3, resource: string, amount: number)
-	makeBag(position, "Bot loot", { [resource] = amount }, {})
+function LootService.DropBotLoot(position: Vector3, resource: string, amount: number, title: string?)
+	makeBag(position, title or "Bot loot", { [resource] = amount }, {})
 end
 
 function LootService.Init()

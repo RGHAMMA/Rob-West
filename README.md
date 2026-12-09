@@ -29,6 +29,9 @@ blocks so the game loop can be tested before real art goes in.
 | **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown: click close to strike, or further away to throw. Crafted weapons are saved. |
 | **Loot bags** | When anyone goes down, a bag drops where they fell with 20% of their resources and all their crafted weapons (starter weapons never drop). Anyone can hold **E** to pick it up and use the weapons, whatever their faction. Bags vanish after 2 minutes. |
 | **Bots** | Each faction is topped up with bots until it has 10 (real players + bots), up to 30 bots per server. They're named **Deputy** (Settlers) or **Drifter** (Warriors and Outlaws) and marked "(bot)". They wander their own area, shoot enemies who come close, rush to defend their faction's collectors, and some head out to fight the train guards when the Nitro Express runs. They're a bit weaker than players, drop a small bag of their faction's resource, and never drop weapons. When a real player joins a faction, one of its bots walks off and vanishes out of sight. |
+| **Supply wagons** | Covered gunpowder wagons roll along the road between the Trading Post and the Outlaw Badlands (one every minute, up to 2 at a time). Hold **E** on one to raid a crate of gunpowder (3 crates per wagon). No raiding inside town. |
+| **Powder depots** | Five small depots scattered around no-man's-land give 1 gunpowder per grab. |
+| **Bandit camps** | Three camps in no-man's-land, each with 3 bandits who shoot anyone close (they don't chase). Each bandit drops a small bag of a random resource. A cleared camp fills up again after 2 minutes. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
@@ -143,6 +146,9 @@ src/server/            ServerScriptService.Server
   SaveService.luau       saving and loading player progress
   LootService.luau       loot bags dropped when players go down
   BotService.luau        faction bots
+  WagonService.luau      moving gunpowder supply wagons
+  BanditService.luau     bandit camps
+  NpcGun.luau            shooting for bandits
   WeaponService.luau     builds the weapon tools, owned weapons, crafting
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client

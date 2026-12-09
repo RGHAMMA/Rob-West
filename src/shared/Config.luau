@@ -126,7 +126,9 @@ Config.Gathering = {
 	Buffalo = 5, -- buffalo herd near the Warrior border
 	BuffaloHealth = 70,
 	GamePerBuffalo = 10,
-	PowderDepots = 4, -- scattered powder depots
+	-- Powder depots: a few scattered around no-man's-land, small amounts of gunpowder
+	PowderDepotSpots = { { 90, 300 }, { 210, 300 }, { 330, 300 }, { 105, 560 }, { 180, 620 } }, -- {angle, distance from centre}
+	PowderDepotYield = 1,
 }
 
 ---------------------------------------------------------------------------
@@ -417,6 +419,35 @@ Config.Bots = {
 	RespawnSeconds = 20,
 	ThinkSeconds = 0.6,
 	LeaveDespawnDistance = 200, -- a leaving bot vanishes once no player is this close
+}
+
+---------------------------------------------------------------------------
+-- No-man's-land: moving gunpowder wagons and bandit camps (design doc section 11)
+---------------------------------------------------------------------------
+
+Config.Wagons = {
+	-- Supply wagons roll along the road between the Trading Post and the Outlaw Badlands
+	MaxAtOnce = 2,
+	SpawnEverySeconds = 60,
+	Speed = 9,
+	Crates = 3, -- each raid takes one crate
+	GunpowderPerCrate = 3,
+	RaidHoldSeconds = 2,
+	RouteStart = 70, -- distance from map centre (just outside town)
+	RouteEnd = 410, -- deep in the Outlaw Badlands, before the railway
+}
+
+Config.Bandits = {
+	-- Camps in no-man's-land: {angle, distance from centre}
+	CampSpots = { { 120, 260 }, { 240, 600 }, { 0, 620 } },
+	BanditsPerCamp = 3,
+	Health = 50,
+	Damage = 6,
+	Range = 45,
+	SightRange = 50,
+	FireSeconds = 1.8,
+	RespawnSeconds = 120, -- a cleared camp fills up again after this long
+	LootAmount = { 3, 6 }, -- each bandit drops this much of a random resource
 }
 
 ---------------------------------------------------------------------------

@@ -105,6 +105,7 @@ local function applyHit(attacker: Player, target: Target, damage: number, kind: 
 	if target.Model:GetAttribute("Lawman") then
 		LawService.OnLawmanHit(attacker)
 	end
+	target.Model:SetAttribute("LastHitByUserId", attacker.UserId)
 	humanoid:TakeDamage(damage)
 	return true
 end

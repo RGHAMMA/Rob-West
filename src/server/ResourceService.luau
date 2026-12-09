@@ -193,7 +193,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
 			return
 		end
 
-		local amount = G.YieldPerGather * (if rich then G.RichMultiplier else 1)
+		local amount = if kind == "PowderDepot" then G.PowderDepotYield else G.YieldPerGather * (if rich then G.RichMultiplier else 1)
 		give(player, resource, amount)
 
 		usesLeft -= 1
@@ -419,12 +419,10 @@ function ResourceService.Init()
 		createGameTrail(herd + Vector3.new(side * 30, 0, 0), true)
 	end
 
-	-- Powder depots in the open ground between factions
-	for i = 1, G.PowderDepots do
-		local deg = ({ 90, 210, 330, 90 })[i] or (i * 90)
-		local distance = if i == 4 then 520 else 300
-		local a = math.rad(deg + (if i == 4 then 15 else 0))
-		createPromptNode("PowderDepot", Vector3.new(math.cos(a), 0, math.sin(a)) * distance, true)
+	-- A few powder depots scattered in no-man's-land (small amounts)
+	for _, spot in G.PowderDepotSpots do
+		local a = math.rad(spot[1])
+		createPromptNode("PowderDepot", Vector3.new(math.cos(a), 0, math.sin(a)) * spot[2], false)
 	end
 end
 

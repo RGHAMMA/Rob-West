@@ -22,6 +22,8 @@ local SaveService = require(script.Parent.SaveService)
 local WeaponService = require(script.Parent.WeaponService)
 local LootService = require(script.Parent.LootService)
 local BotService = require(script.Parent.BotService)
+local WagonService = require(script.Parent.WagonService)
+local BanditService = require(script.Parent.BanditService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -42,6 +44,8 @@ SaveService.Init()
 WeaponService.Init()
 LootService.Init()
 BotService.Init()
+WagonService.Init()
+BanditService.Init()
 
 -- Owned weapons are saved too
 SaveService.AddField(function(player, data)
