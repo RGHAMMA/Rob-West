@@ -302,7 +302,28 @@ local function removeTemplateLeftovers()
 	end
 end
 
+--[[
+	Build() makes the map. It runs in two situations:
+
+	1. In Studio's edit mode, from the Command Bar, so the map becomes real parts
+	   you can see, move and decorate:
+	       require(game.ServerScriptService.Server.MapBuilder).Build()
+	   Save the place afterwards and the map stays in the file.
+
+	2. When the game starts. If a "Map" folder is already in Workspace (because you
+	   built it in Studio and maybe edited it), that map is kept as it is and
+	   nothing is rebuilt. Otherwise the default map is built automatically.
+
+	Note: the game's rules use the positions in Config.Map (where each faction
+	area is), not these parts. Moving decorations is fine; moving a whole faction
+	area also needs Config.Map changed to match.
+]]
 function MapBuilder.Build()
+	local existing = Workspace:FindFirstChild("Map")
+	if existing then
+		return existing
+	end
+
 	removeTemplateLeftovers()
 	Lighting.ClockTime = 15.5
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 130, 110)

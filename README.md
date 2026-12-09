@@ -59,6 +59,30 @@ You only need to do steps 1 to 3 once.
    The scripts now appear in Studio and update live when the code changes.
 3. Press **Play** (F5).
 
+### Seeing and editing the map in Studio (no coding)
+The map is made by a script, so at first Studio only shows an empty grey tile
+until you press Play. To turn it into real parts you can move and decorate:
+
+1. Connect Rojo (step 4 above) so the scripts are in Studio.
+2. On the **View** tab, click **Command Bar**. A text box opens at the bottom.
+3. Paste this line into it and press **Enter**:
+   ```
+   require(game.ServerScriptService.Server.MapBuilder).Build()
+   ```
+4. The whole map appears in the **Workspace > Map** folder. Press **Ctrl+S**
+   (Cmd+S on Mac) to save it into your place file.
+
+You only do this once. From then on the game uses your saved map exactly as you
+leave it. You can move, recolour, delete or add parts, and drop in models from
+the Toolbox. Some things to know:
+- Gold rocks, wagons and deer still appear when the game starts, because the
+  scripts spawn them.
+- The game decides where each faction's land is from the numbers in
+  `Config.Map`, not from the coloured circles. Decorating is fine, but if you
+  move a whole faction area, ask for `Config.Map` to be changed to match.
+- To start over with a fresh map, delete the **Map** folder and run the
+  Command Bar line again.
+
 ### Testing trading or fighting with two players
 In Studio, open the **Test** tab, set the player count to **2** next to
 **Clients and Servers**, and click **Start**. Two game windows open. Pick
