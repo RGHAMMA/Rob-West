@@ -23,7 +23,7 @@ local function tracer(weaponName: string, from: Vector3, to: Vector3)
 	if distance < 0.1 then
 		return
 	end
-	local isArrow = weaponName == "Bow"
+	local isArrow = weaponName == "Bow" or weapon.Throw ~= nil
 	local part = Instance.new("Part")
 	part.Anchored = true
 	part.CanCollide = false
@@ -32,7 +32,7 @@ local function tracer(weaponName: string, from: Vector3, to: Vector3)
 	part.CastShadow = false
 	part.Material = Enum.Material.Neon
 	part.Color = weapon.TracerColor or Color3.new(1, 1, 0.6)
-	local thickness = if isArrow then 0.15 else 0.08
+	local thickness = weapon.TracerThickness or 0.08
 	part.Size = Vector3.new(thickness, thickness, distance)
 	part.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -distance / 2)
 	part.Parent = Workspace

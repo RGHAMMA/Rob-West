@@ -19,6 +19,8 @@ local NitroService = require(script.Parent.NitroService)
 local TrainService = require(script.Parent.TrainService)
 local LawService = require(script.Parent.LawService)
 local SaveService = require(script.Parent.SaveService)
+local WeaponService = require(script.Parent.WeaponService)
+local LootService = require(script.Parent.LootService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -36,6 +38,21 @@ NitroService.Init()
 TrainService.Init()
 LawService.Init()
 SaveService.Init()
+WeaponService.Init()
+LootService.Init()
+
+-- Owned weapons are saved too
+SaveService.AddField(function(player, data)
+	data.Weapons = WeaponService.GetOwnedList(player)
+end, function(player, data)
+	if typeof(data.Weapons) == "table" then
+		for _, name in data.Weapons do
+			if typeof(name) == "string" then
+				WeaponService.Give(player, name)
+			end
+		end
+	end
+end)
 TradeService.Init()
 
 -- Crimes that make you wanted
@@ -64,8 +81,12 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 
 	humanoid.Died:Connect(function()
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		HorseService.OnCharacterDied(player)
 		CombatService.OnPlayerDied(player)
+		if root then
+			LootService.DropOnDeath(player, root.Position)
+		end
 		NitroService.Add(player, -NitroService.Get(player)) -- any nitro not taken by a killer is lost
 		LawService.ClearWanted(player, "You went down, so you're no longer wanted.")
 		TradeService.CancelFor(player, "Trade cancelled: someone was knocked out.")

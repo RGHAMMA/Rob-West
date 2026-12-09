@@ -145,7 +145,8 @@ local function doMelee(player: Player, character: Model, root: BasePart, weapon)
 	end
 end
 
-local function doRanged(player: Player, character: Model, weaponName: string, weapon, aim: Vector3)
+-- Fires one or more hitscan shots (bullets, arrows, pellets or a thrown weapon).
+local function doRanged(player: Player, character: Model, weaponName: string, aim: Vector3, damage: number, range: number, spreadDegrees: number, pellets: number)
 	local head = character:FindFirstChild("Head") :: BasePart?
 	if not head then
 		return
@@ -155,48 +156,46 @@ local function doRanged(player: Player, character: Model, weaponName: string, we
 	if toAim.Magnitude < 0.5 then
 		return
 	end
-	local spread = math.rad(weapon.SpreadDegrees)
-	local direction = (CFrame.lookAt(Vector3.zero, toAim.Unit) * CFrame.Angles(
-		rng:NextNumber(-spread, spread),
-		rng:NextNumber(-spread, spread),
-		0
-	)).LookVector
-
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ignoreList(player, character)
-	local result = Workspace:Raycast(origin, direction * weapon.Range, params)
-	local hitPosition = if result then result.Position else origin + direction * weapon.Range
 
-	Remotes.Effect:FireAllClients("Tracer", weaponName, origin, hitPosition)
-
-	if result then
-		local target = resolveTarget(result.Instance)
-		if target and applyHit(player, target, weapon.Damage, "Ranged") then
-			Remotes.Effect:FireClient(player, "Hit")
+	local spread = math.rad(spreadDegrees)
+	local anyHit = false
+	for _ = 1, pellets do
+		local direction = (CFrame.lookAt(Vector3.zero, toAim.Unit) * CFrame.Angles(
+			rng:NextNumber(-spread, spread),
+			rng:NextNumber(-spread, spread),
+			0
+		)).LookVector
+		local result = Workspace:Raycast(origin, direction * range, params)
+		local hitPosition = if result then result.Position else origin + direction * range
+		Remotes.Effect:FireAllClients("Tracer", weaponName, origin, hitPosition)
+		if result then
+			local target = resolveTarget(result.Instance)
+			if target and applyHit(player, target, damage, "Ranged") then
+				anyHit = true
+			end
 		end
+	end
+	if anyHit then
+		Remotes.Effect:FireClient(player, "Hit")
 	end
 end
 
 -- Called when a player's character dies: the killer loots some resources.
-function CombatService.OnPlayerDied(victim: Player)
+-- Called when a player's character dies. Their resources and weapons drop in a
+-- loot bag (LootService); a knife kill also takes their nitroglycerin.
+-- Returns the killer, if someone got the kill.
+function CombatService.OnPlayerDied(victim: Player): Player?
 	local info = lastHitBy[victim]
 	lastHitBy[victim] = nil
 	if not info or os.clock() - info.Time > Config.Combat.KillCreditSeconds then
-		return
+		return nil
 	end
 	local killer = info.Attacker
 	if not killer.Parent then
-		return
-	end
-	local looted = {}
-	for _, resource in Config.Resources do
-		local amount = math.floor(Inventory.Get(victim, resource) * Config.Combat.KillLootFraction)
-		if amount > 0 then
-			Inventory.Add(victim, resource, -amount)
-			Inventory.Add(killer, resource, amount)
-			looted[resource] = amount
-		end
+		return nil
 	end
 	local nitro = NitroService.Get(victim)
 	if nitro > 0 then
@@ -204,13 +203,9 @@ function CombatService.OnPlayerDied(victim: Player)
 		NitroService.Add(killer, nitro)
 		Notify.Send(killer, `You took {nitro} nitroglycerin. Careful with it!`, "gain")
 	end
-	local lootText = Inventory.CostText(looted)
-	if lootText ~= "" then
-		Notify.Send(killer, `You took down {victim.DisplayName} and looted {lootText}.`, "gain")
-		Notify.Send(victim, `{killer.DisplayName} took you down and looted {lootText}.`, "error")
-	else
-		Notify.Send(killer, `You took down {victim.DisplayName}.`, "gain")
-	end
+	Notify.Send(killer, `You took down {victim.DisplayName}! Grab their loot bag.`, "gain")
+	Notify.Send(victim, `{killer.DisplayName} took you down. Your loot bag dropped where you fell.`, "error")
+	return killer
 end
 
 function CombatService.Init()
@@ -236,8 +231,14 @@ function CombatService.Init()
 			return
 		end
 
+		-- Throwable weapons: aim further away than melee reach to throw
+		local aimAt = aim :: Vector3
+		local throwing = weapon.Throw ~= nil
+			and (Vector3.new(aimAt.X - root.Position.X, 0, aimAt.Z - root.Position.Z)).Magnitude > weapon.Range + 2
+		local cooldown = if throwing then weapon.Throw.Cooldown else weapon.Cooldown
+
 		local now = os.clock()
-		if now - (lastAttackAt[player] or 0) < weapon.Cooldown * 0.85 then
+		if now - (lastAttackAt[player] or 0) < cooldown * 0.85 then
 			return
 		end
 		lastAttackAt[player] = now
@@ -247,10 +248,12 @@ function CombatService.Init()
 			return
 		end
 
-		if weapon.Kind == "Melee" then
+		if throwing then
+			doRanged(player, character, weaponName, aimAt, weapon.Throw.Damage, weapon.Throw.Range, 1, 1)
+		elseif weapon.Kind == "Melee" then
 			doMelee(player, character, root, weapon)
 		else
-			doRanged(player, character, weaponName, weapon, aim :: Vector3)
+			doRanged(player, character, weaponName, aimAt, weapon.Damage, weapon.Range, weapon.SpreadDegrees or 0, weapon.Pellets or 1)
 		end
 	end)
 

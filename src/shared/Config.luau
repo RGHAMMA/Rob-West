@@ -134,6 +134,7 @@ Config.Gathering = {
 ---------------------------------------------------------------------------
 
 Config.Weapons = {
+	-- Starter weapons (everyone gets these, they can't be looted)
 	Knife = {
 		DisplayName = "Knife",
 		Kind = "Melee",
@@ -149,6 +150,7 @@ Config.Weapons = {
 		Cooldown = 1.3,
 		SpreadDegrees = 1.5, -- quiet, but hard to aim
 		TracerColor = Color3.fromRGB(150, 110, 70),
+		TracerThickness = 0.15,
 	},
 	SixShooter = {
 		DisplayName = "Six-shooter",
@@ -159,11 +161,85 @@ Config.Weapons = {
 		SpreadDegrees = 0.6, -- quick at mid range
 		TracerColor = Color3.fromRGB(255, 230, 140),
 	},
+
+	-- Craftable weapons. CraftableBy = which factions can CRAFT it
+	-- (anyone can use one they pick up). RequiresTier = base tier needed to craft.
+	Tomahawk = {
+		DisplayName = "Tomahawk",
+		Kind = "Melee",
+		Damage = 30,
+		Range = 8,
+		Cooldown = 0.8,
+		-- Click further away than melee range to throw it
+		Throw = { Damage = 35, Range = 90, Cooldown = 2.5 },
+		TracerColor = Color3.fromRGB(120, 90, 60),
+		TracerThickness = 0.3,
+		CraftableBy = { "Warriors" },
+		CraftCost = { Gold = 15, Game = 15, Gunpowder = 15 },
+		RequiresTier = 1,
+	},
+	Spear = {
+		DisplayName = "Spear",
+		Kind = "Melee",
+		Damage = 26,
+		Range = 12, -- has reach
+		Cooldown = 0.9,
+		Throw = { Damage = 42, Range = 110, Cooldown = 3 },
+		TracerColor = Color3.fromRGB(140, 110, 70),
+		TracerThickness = 0.25,
+		CraftableBy = { "Warriors" },
+		CraftCost = { Gold = 20, Game = 20, Gunpowder = 20 },
+		RequiresTier = 1,
+	},
+	Axe = {
+		DisplayName = "Axe",
+		Kind = "Melee",
+		Damage = 34, -- hits hard up close
+		Range = 8,
+		Cooldown = 1,
+		CraftableBy = { "Settlers" },
+		CraftCost = { Gold = 15, Game = 15, Gunpowder = 15 },
+		RequiresTier = 1,
+	},
+	Shotgun = {
+		DisplayName = "Shotgun",
+		Kind = "Ranged",
+		Damage = 9, -- per pellet
+		Pellets = 6, -- devastating up close
+		Range = 45,
+		Cooldown = 1.2,
+		SpreadDegrees = 6,
+		TracerColor = Color3.fromRGB(255, 210, 120),
+		CraftableBy = { "Outlaws" },
+		CraftCost = { Gold = 25, Game = 25, Gunpowder = 25 },
+		RequiresTier = 1,
+	},
+	Rifle = {
+		DisplayName = "Rifle",
+		Kind = "Ranged",
+		Damage = 45,
+		Range = 400, -- slow, but long range
+		Cooldown = 1.8,
+		SpreadDegrees = 0.2,
+		TracerColor = Color3.fromRGB(255, 245, 200),
+		CraftableBy = { "Warriors", "Settlers", "Outlaws" },
+		CraftCost = { Gold = 30, Game = 30, Gunpowder = 30 },
+		RequiresTier = 2,
+	},
+}
+
+-- Order weapons are listed in the Weapons menu
+Config.CraftableWeaponOrder = { "Tomahawk", "Spear", "Axe", "Shotgun", "Rifle" }
+
+-- Upgrading your base to tier 2 gives you your faction's signature weapon for free
+Config.TierRewards = {
+	[2] = { Warriors = "Tomahawk", Settlers = "Axe", Outlaws = "Shotgun" },
 }
 
 Config.Combat = {
 	RespawnSeconds = 5,
-	KillLootFraction = 0.2, -- killer takes 20% of each of the victim's resources
+	KillLootFraction = 0.2, -- when you go down, 20% of each resource drops in a loot bag
+	LootBagSeconds = 120, -- loot bags disappear after 2 minutes
 	KillCreditSeconds = 10, -- you get the kill if you hit them in the last 10 seconds
 }
 

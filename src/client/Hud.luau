@@ -436,10 +436,12 @@ local function buildWeaponHint(gui: ScreenGui)
 		local action = if isTouch() then "tap" else "click"
 		if not weapon then
 			hint.Text = if isTouch()
-				then `Tap the Knife or {rangedName} at the bottom of the screen to hold it`
-				else `Press 1 for Knife or 2 for {rangedName} (or click them at the bottom of the screen)`
+				then `Tap a weapon at the bottom of the screen to hold it (Knife, {rangedName}...)`
+				else `Press 1 for Knife, 2 for {rangedName}, 3+ for other weapons (or click them at the bottom)`
+		elseif weapon.Throw then
+			hint.Text = `{weapon.DisplayName} ready: {action} close to strike, or further away to throw it`
 		elseif weapon.Kind == "Melee" then
-			hint.Text = `Knife ready: get close and {action} to stab`
+			hint.Text = `{weapon.DisplayName} ready: get close and {action} to strike`
 		else
 			hint.Text = `{weapon.DisplayName} ready: {action} where you want to shoot. Shoot deer for Game!`
 		end

@@ -20,6 +20,7 @@ local Zones = require(ReplicatedStorage.Shared.Zones)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
+local WeaponService = require(script.Parent.WeaponService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local B = Config.Bases
@@ -251,6 +252,7 @@ local function upgrade(player: Player)
 	buildTier2(info.Model, info.Origin, faction)
 	info.Tier = nextTier
 	player:SetAttribute("BaseTier", nextTier)
+	WeaponService.OnBaseTier(player, nextTier)
 	Notify.Send(player, `Upgraded to {B.TierNames[faction][nextTier]}! Your cooking fire heals you faster here.`, "gain")
 end
 

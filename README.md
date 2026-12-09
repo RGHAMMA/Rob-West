@@ -18,7 +18,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Game** (Warriors) | Deer wander the Warrior Lands. Shoot or stab them. |
 | **Rich nodes** | No-man's-land has a gold vein near the Settlers, a buffalo herd near the Warriors, and powder depots. They give double. |
 | **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 10 Game and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
-| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone takes 20% of their resources. |
+| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it blows up: it's wrecked, you take half of what it stored, and anyone within about 14 studs gets hurt (you too, so run!). Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
@@ -26,6 +26,8 @@ blocks so the game loop can be tested before real art goes in.
 | **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train leaves the station south of town and does one loop of the railway through all three faction areas. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
 | **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
+| **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown: click close to strike, or further away to throw. Crafted weapons are saved. |
+| **Loot bags** | When anyone goes down, a bag drops where they fell with 20% of their resources and all their crafted weapons (starter weapons never drop). Anyone can hold **E** to pick it up and use the weapons, whatever their faction. Bags vanish after 2 minutes. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): bots, NPC traders, and base tiers 3 to 8.
@@ -138,7 +140,8 @@ src/server/            ServerScriptService.Server
   NitroService.luau      carrying nitroglycerin, blowing up, crafting dynamite
   LawService.luau        wanted level and lawmen
   SaveService.luau       saving and loading player progress
-  WeaponService.luau     builds the weapon tools
+  LootService.luau       loot bags dropped when players go down
+  WeaponService.luau     builds the weapon tools, owned weapons, crafting
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client
   Main.client.luau       starts the interface
@@ -149,6 +152,7 @@ src/client/            StarterPlayerScripts.Client
   Effects.luau           bullet and arrow tracers, hit marker
   PromptFilter.luau      shows each player only the prompts meant for them
   HorseControls.luau     riding pose, Dismount and Whistle buttons
+  WeaponsMenu.luau       the weapon crafting menu
 ```
 
 The server does all the checking (damage, costs, trades), so a hacked
