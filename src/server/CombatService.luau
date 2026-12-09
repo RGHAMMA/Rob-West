@@ -97,7 +97,11 @@ local function applyHit(attacker: Player, target: Target, damage: number, kind: 
 	if victim then
 		return damagePlayer(attacker, victim, humanoid, damage, kind)
 	end
-	-- Non-player humanoids (lawmen, train guards, future bots)
+	-- Non-player humanoids (lawmen, train guards, bots)
+	local botFaction = target.Model:GetAttribute("BotFaction")
+	if botFaction and botFaction == attacker:GetAttribute("Faction") then
+		return false -- no friendly fire on your own faction's bots
+	end
 	if target.Model:GetAttribute("Lawman") then
 		LawService.OnLawmanHit(attacker)
 	end

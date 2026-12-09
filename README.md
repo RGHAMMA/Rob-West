@@ -28,9 +28,10 @@ blocks so the game loop can be tested before real art goes in.
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
 | **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown: click close to strike, or further away to throw. Crafted weapons are saved. |
 | **Loot bags** | When anyone goes down, a bag drops where they fell with 20% of their resources and all their crafted weapons (starter weapons never drop). Anyone can hold **E** to pick it up and use the weapons, whatever their faction. Bags vanish after 2 minutes. |
+| **Bots** | Each faction is topped up with bots until it has 10 (real players + bots), up to 30 bots per server. They're named **Deputy** (Settlers) or **Drifter** (Warriors and Outlaws) and marked "(bot)". They wander their own area, shoot enemies who come close, rush to defend their faction's collectors, and some head out to fight the train guards when the Nitro Express runs. They're a bit weaker than players, drop a small bag of their faction's resource, and never drop weapons. When a real player joins a faction, one of its bots walks off and vanishes out of sight. |
 | **Server** | StreamingEnabled is on. |
 
-Not in this slice yet (planned next): bots, NPC traders, and base tiers 3 to 8.
+Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
 
 All the numbers (damage, costs, how many nodes, etc.) are in
 [`src/shared/Config.luau`](src/shared/Config.luau), so they're easy to tweak.
@@ -141,6 +142,7 @@ src/server/            ServerScriptService.Server
   LawService.luau        wanted level and lawmen
   SaveService.luau       saving and loading player progress
   LootService.luau       loot bags dropped when players go down
+  BotService.luau        faction bots
   WeaponService.luau     builds the weapon tools, owned weapons, crafting
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client

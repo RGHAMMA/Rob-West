@@ -398,6 +398,28 @@ Config.Law = {
 }
 
 ---------------------------------------------------------------------------
+-- Bots (design doc section 6: population balancing)
+---------------------------------------------------------------------------
+
+Config.Bots = {
+	MinPerFaction = 10, -- bots fill each faction up to this many (real players + bots)
+	MaxTotal = 30,
+	Names = { Warriors = "Drifter", Settlers = "Deputy", Outlaws = "Drifter" },
+	Health = 70, -- a bit weaker than players (100)
+	DamageMultiplier = 0.7,
+	FireSeconds = 1.8,
+	Range = 60,
+	SightRange = 45, -- they go after enemies this close
+	DefendRange = 40, -- they rush to a friendly collector if an enemy is this close to it
+	WalkSpeed = 15,
+	HeistChance = 0.3, -- chance a bot heads for the Nitro Express while it runs
+	LootAmount = { 3, 6 }, -- drops this much of its faction's resource
+	RespawnSeconds = 20,
+	ThinkSeconds = 0.6,
+	LeaveDespawnDistance = 200, -- a leaving bot vanishes once no player is this close
+}
+
+---------------------------------------------------------------------------
 -- Trading
 ---------------------------------------------------------------------------
 

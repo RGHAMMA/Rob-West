@@ -32,22 +32,7 @@ local function contentsText(resources: { [string]: number }, weapons: { string }
 	return table.concat(parts, ", ")
 end
 
-function LootService.DropOnDeath(player: Player, position: Vector3)
-	local resources = {}
-	local any = false
-	for _, resource in Config.Resources do
-		local amount = math.floor(Inventory.Get(player, resource) * Config.Combat.KillLootFraction)
-		if amount > 0 then
-			Inventory.Add(player, resource, -amount)
-			resources[resource] = amount
-			any = true
-		end
-	end
-	local weapons = WeaponService.TakeAll(player)
-	if not any and #weapons == 0 then
-		return
-	end
-
+local function makeBag(position: Vector3, title: string, resources: { [string]: number }, weapons: { string })
 	local bag = Parts.Block({
 		Name = "LootBag",
 		Shape = Enum.PartType.Ball,
@@ -58,7 +43,7 @@ function LootService.DropOnDeath(player: Player, position: Vector3)
 		CanCollide = false,
 		Parent = folder,
 	})
-	local label = Parts.Label(bag, `{player.DisplayName}'s loot`, Color3.fromRGB(255, 230, 160), 60, 2.5)
+	local label = Parts.Label(bag, title, Color3.fromRGB(255, 230, 160), 60, 2.5)
 	local prompt = FilteredPrompt.Make(bag, "LootPrompt", "Pick up loot", "Anyone", 0.5)
 	prompt.ObjectText = contentsText(resources, weapons)
 
@@ -94,6 +79,31 @@ function LootService.DropOnDeath(player: Player, position: Vector3)
 			bag:Destroy()
 		end
 	end)
+end
+
+
+function LootService.DropOnDeath(player: Player, position: Vector3)
+	local resources = {}
+	local any = false
+	for _, resource in Config.Resources do
+		local amount = math.floor(Inventory.Get(player, resource) * Config.Combat.KillLootFraction)
+		if amount > 0 then
+			Inventory.Add(player, resource, -amount)
+			resources[resource] = amount
+			any = true
+		end
+	end
+	local weapons = WeaponService.TakeAll(player)
+	if not any and #weapons == 0 then
+		return
+	end
+
+	makeBag(position, `{player.DisplayName}'s loot`, resources, weapons)
+end
+
+-- Bots drop a small bag of resources (never weapons).
+function LootService.DropBotLoot(position: Vector3, resource: string, amount: number)
+	makeBag(position, "Bot loot", { [resource] = amount }, {})
 end
 
 function LootService.Init()

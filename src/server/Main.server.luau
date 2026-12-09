@@ -21,6 +21,7 @@ local LawService = require(script.Parent.LawService)
 local SaveService = require(script.Parent.SaveService)
 local WeaponService = require(script.Parent.WeaponService)
 local LootService = require(script.Parent.LootService)
+local BotService = require(script.Parent.BotService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -40,6 +41,7 @@ LawService.Init()
 SaveService.Init()
 WeaponService.Init()
 LootService.Init()
+BotService.Init()
 
 -- Owned weapons are saved too
 SaveService.AddField(function(player, data)

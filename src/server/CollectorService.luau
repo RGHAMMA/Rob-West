@@ -588,6 +588,17 @@ local function processReceipt(receipt)
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- For bots: where each working collector is, and whose faction it belongs to.
+function CollectorService.GetActiveSpots(): { { Position: Vector3, Faction: string } }
+	local spots = {}
+	for _, c in collectors do
+		if not c.Wrecked then
+			table.insert(spots, { Position = c.Body.Position, Faction = c.OwnerFaction })
+		end
+	end
+	return spots
+end
+
 -- For saving. Collectors can't stay on the map while you're offline (nodes are
 -- different on every server), so each working one is saved as a free
 -- collector "credit" you can place again next time.

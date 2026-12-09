@@ -483,6 +483,25 @@ function TrainService.Init()
 	end)
 end
 
+-- For bots: is the train running, where are its cars, and which guards are alive.
+function TrainService.GetHeistInfo(): (boolean, { Vector3 }, { Model })
+	if not train then
+		return false, {}, {}
+	end
+	local positions = {}
+	for _, car in train.Cars do
+		table.insert(positions, car.Root.Position)
+	end
+	local alive = {}
+	for _, guard in train.Guards do
+		local humanoid = guard:FindFirstChildOfClass("Humanoid")
+		if guard.Parent and humanoid and humanoid.Health > 0 then
+			table.insert(alive, guard)
+		end
+	end
+	return true, positions, alive
+end
+
 -- Puts a player's character in the collision group that can stand on the train.
 function TrainService.SetupCharacter(character: Model)
 	local function setGroup(part: Instance)
