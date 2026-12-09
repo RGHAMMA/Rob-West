@@ -19,7 +19,8 @@
         "CollectorAction": { "$className": "RemoteEvent" },
         "HorseAction": { "$className": "RemoteEvent" },
         "CraftDynamite": { "$className": "RemoteEvent" },
-        "WeaponAction": { "$className": "RemoteEvent" }
+        "WeaponAction": { "$className": "RemoteEvent" },
+        "BountyAction": { "$className": "RemoteEvent" }
       }
     },
 

@@ -450,6 +450,46 @@ Config.Bandits = {
 	LootAmount = { 3, 6 }, -- each bandit drops this much of a random resource
 }
 
+Config.GhostTown = {
+	AngleDegrees = 330, -- far corner of no-man's-land, between the Warriors and Outlaws
+	Distance = 650,
+	GhostOutlaws = 4,
+	Health = 90,
+	Damage = 10,
+	StrongboxReward = { Gold = 8, Game = 8, Gunpowder = 8 },
+	CosmeticChance = 0.15, -- chance the strongbox holds the rare cosmetic
+}
+
+-- Cosmetics: looks only, no gameplay effect. Saved between sessions.
+Config.Cosmetics = {
+	GhostLantern = { DisplayName = "Ghost Lantern", Source = "Ghost town strongbox (rare)" },
+}
+
+---------------------------------------------------------------------------
+-- Bounty board jobs (in the Trading Post)
+---------------------------------------------------------------------------
+
+Config.Bounties = {
+	{
+		Id = "HuntWanted",
+		Title = "Hunt a wanted outlaw",
+		Text = "Take down any player who is WANTED.",
+		Reward = { Gold = 15, Game = 15, Gunpowder = 15 },
+	},
+	{
+		Id = "EscortWagon",
+		Title = "Escort a supply wagon",
+		Text = "Stay with the next gunpowder wagon and keep at least one crate on it till the end of its trip.",
+		Reward = { Gold = 12, Game = 12, Gunpowder = 12 },
+	},
+	{
+		Id = "ClearCamp",
+		Title = "Clear a bandit camp",
+		Text = "Take out every bandit at a camp (or the ghost town).",
+		Reward = { Gold = 10, Game = 10, Gunpowder = 10 },
+	},
+}
+
 ---------------------------------------------------------------------------
 -- Trading
 ---------------------------------------------------------------------------

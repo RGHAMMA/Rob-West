@@ -24,6 +24,9 @@ local LootService = require(script.Parent.LootService)
 local BotService = require(script.Parent.BotService)
 local WagonService = require(script.Parent.WagonService)
 local BanditService = require(script.Parent.BanditService)
+local CosmeticService = require(script.Parent.CosmeticService)
+local GhostTownService = require(script.Parent.GhostTownService)
+local BountyService = require(script.Parent.BountyService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -46,6 +49,22 @@ LootService.Init()
 BotService.Init()
 WagonService.Init()
 BanditService.Init()
+CosmeticService.Init()
+GhostTownService.Init()
+BountyService.Init()
+
+-- Cosmetics are saved too
+SaveService.AddField(function(player, data)
+	data.Cosmetics = CosmeticService.GetOwnedList(player)
+end, function(player, data)
+	if typeof(data.Cosmetics) == "table" then
+		for _, name in data.Cosmetics do
+			if typeof(name) == "string" then
+				CosmeticService.Give(player, name)
+			end
+		end
+	end
+end)
 
 -- Owned weapons are saved too
 SaveService.AddField(function(player, data)
@@ -72,6 +91,7 @@ end)
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	TrainService.SetupCharacter(character)
+	CosmeticService.OnCharacterAdded(player, character)
 
 	-- Respawn at your base if you've placed one
 	local spawnCFrame = player:GetAttribute("Faction") and BaseService.GetSpawnCFrame(player)
@@ -88,8 +108,10 @@ local function onCharacterAdded(player: Player, character: Model)
 
 	humanoid.Died:Connect(function()
 		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local wasWanted = player:GetAttribute("Wanted") == true
 		HorseService.OnCharacterDied(player)
-		CombatService.OnPlayerDied(player)
+		local killer = CombatService.OnPlayerDied(player)
+		BountyService.OnPlayerKilled(player, killer, wasWanted)
 		if root then
 			LootService.DropOnDeath(player, root.Position)
 		end

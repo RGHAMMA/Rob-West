@@ -32,6 +32,8 @@ blocks so the game loop can be tested before real art goes in.
 | **Supply wagons** | Covered gunpowder wagons roll along the road between the Trading Post and the Outlaw Badlands (one every minute, up to 2 at a time). Hold **E** on one to raid a crate of gunpowder (3 crates per wagon). No raiding inside town. |
 | **Powder depots** | Five small depots scattered around no-man's-land give 1 gunpowder per grab. |
 | **Bandit camps** | Three camps in no-man's-land, each with 3 bandits who shoot anyone close (they don't chase). Each bandit drops a small bag of a random resource. A cleared camp fills up again after 2 minutes. |
+| **Ghost town** | An abandoned town and mine in the far north-east corner of no-man's-land, haunted by 4 tough ghost outlaws. Clear them, then hold **E** on the strongbox at the mine entrance for 8 of each resource, with a 15% chance of the rare **Ghost Lantern** (a glowing lantern on your hip, saved forever). The ghosts and strongbox come back after 2 minutes. |
+| **Bounty board** | Walk up to the board in the Trading Post and hold **E** to see jobs: hunt a wanted player, escort a supply wagon, or clear a bandit camp. One job at a time; each pays all three resources. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
@@ -149,6 +151,9 @@ src/server/            ServerScriptService.Server
   WagonService.luau      moving gunpowder supply wagons
   BanditService.luau     bandit camps
   NpcGun.luau            shooting for bandits
+  GhostTownService.luau  the ghost town, its ghost gang and strongbox
+  CosmeticService.luau   cosmetic items (Ghost Lantern)
+  BountyService.luau     bounty board jobs
   WeaponService.luau     builds the weapon tools, owned weapons, crafting
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client
@@ -161,6 +166,7 @@ src/client/            StarterPlayerScripts.Client
   PromptFilter.luau      shows each player only the prompts meant for them
   HorseControls.luau     riding pose, Dismount and Whistle buttons
   WeaponsMenu.luau       the weapon crafting menu
+  BountyBoard.luau       the bounty board jobs window
 ```
 
 The server does all the checking (damage, costs, trades), so a hacked
