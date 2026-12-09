@@ -516,6 +516,20 @@ end
 
 ---------------------------------------------------------------------------
 
+-- For saving: the breed of the player's horse (nil if none).
+function HorseService.GetSaveData(player: Player): string?
+	local h = horses[player]
+	return if h then h.Breed else nil
+end
+
+-- For loading: give back a saved horse, standing by your base or camp.
+function HorseService.Restore(player: Player, breed: unknown)
+	if typeof(breed) ~= "string" or not H.Breeds[breed] or horses[player] then
+		return
+	end
+	giveHorse(player, breed, respawnPoint(player))
+end
+
 function HorseService.OnCharacterDied(player: Player)
 	dismount(player)
 end
@@ -553,8 +567,11 @@ function HorseService.Init()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
-		removeHorse(player)
-		lastWhistle[player] = nil
+		-- deferred so the save system can read the horse first
+		task.defer(function()
+			removeHorse(player)
+			lastWhistle[player] = nil
+		end)
 	end)
 end
 

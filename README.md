@@ -25,6 +25,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Horses** | Wild horses roam the **Wild Horse Plains** in no-man's-land, just south-west of the Warrior Lands. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rare Appaloosa is wild-only. Hold **E** on your horse to ride; you can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses can be shot by other factions and come back at your base after a minute. |
 | **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train leaves the station south of town and does one loop of the railway through all three faction areas. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
 | **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
+| **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): bots, NPC traders,
@@ -87,6 +88,14 @@ the Toolbox. Some things to know:
 - To start over with a fresh map, delete the **Map** folder and run the
   Command Bar line again.
 
+### Turning on saving in Studio
+Saving uses Roblox DataStores, which Studio blocks until you allow it:
+1. Publish the place once (**File > Publish to Roblox**) if you haven't yet.
+2. On the **Home** tab click **Game Settings**, then **Security**.
+3. Turn on **Enable Studio Access to API Services** and click **Save**.
+
+Without this the game still runs; it just doesn't save, and the Output window says so.
+
 ### Robux collectors (optional)
 The design lets players buy collectors with Robux. To switch that on, create a
 Developer Product in the Creator Dashboard (your experience > Monetization >
@@ -129,6 +138,7 @@ src/server/            ServerScriptService.Server
   TrainService.luau      the railway, the Nitro Express, its guards and safe
   NitroService.luau      carrying nitroglycerin, blowing up, crafting dynamite
   LawService.luau        wanted level and lawmen
+  SaveService.luau       saving and loading player progress
   WeaponService.luau     builds the weapon tools
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client

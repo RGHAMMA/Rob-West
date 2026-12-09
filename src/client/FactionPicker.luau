@@ -150,10 +150,12 @@ function FactionPicker.Start()
 	refresh()
 
 	local function updateVisible()
-		gui.Enabled = player:GetAttribute("Faction") == nil
+		-- wait until saved progress has loaded, so returning players skip this
+		gui.Enabled = player:GetAttribute("DataLoaded") == true and player:GetAttribute("Faction") == nil
 	end
 	updateVisible()
 	player:GetAttributeChangedSignal("Faction"):Connect(updateVisible)
+	player:GetAttributeChangedSignal("DataLoaded"):Connect(updateVisible)
 end
 
 return FactionPicker

@@ -158,6 +158,21 @@ local function buildTier2(model: Model, origin: CFrame, faction: string)
 	end
 end
 
+local function buildBase(player: Player, faction: string, origin: CFrame, tier: number)
+	local model = Instance.new("Model")
+	model.Name = player.Name .. "_Base"
+	model:SetAttribute("OwnerUserId", player.UserId)
+	model:SetAttribute("OwnerName", player.DisplayName)
+	model:SetAttribute("Faction", faction)
+	buildTier1(model, origin, faction, player.DisplayName)
+	if tier >= 2 then
+		buildTier2(model, origin, faction)
+	end
+	model.Parent = basesFolder
+	bases[player] = { Model = model, Origin = origin, Tier = tier }
+	player:SetAttribute("BaseTier", tier)
+end
+
 local function canPlaceAt(player: Player, faction: string, position: Vector3): (boolean, string?)
 	if Zones.GetZone(position) ~= faction then
 		return false, `Your base has to go in {Config.Factions[faction].AreaName}.`
@@ -211,16 +226,9 @@ local function place(player: Player)
 	local center = Vector3.new(root.Position.X, groundY, root.Position.Z) + look.Unit * 8
 	local origin = CFrame.lookAt(center, center - look.Unit)
 
-	local model = Instance.new("Model")
-	model.Name = player.Name .. "_Base"
-	model:SetAttribute("OwnerUserId", player.UserId)
-	model:SetAttribute("OwnerName", player.DisplayName)
-	model:SetAttribute("Faction", faction)
-	buildTier1(model, origin, faction, player.DisplayName)
-	model.Parent = basesFolder
-
-	bases[player] = { Model = model, Origin = origin, Tier = 1 }
-	player:SetAttribute("BaseTier", 1)
+	local tier = player:GetAttribute("PendingBaseTier") or 1
+	player:SetAttribute("PendingBaseTier", nil)
+	buildBase(player, faction, origin, tier)
 	Notify.Send(player, `{B.TierNames[faction][1]} placed! You'll respawn here.`, "gain")
 end
 
@@ -244,6 +252,43 @@ local function upgrade(player: Player)
 	info.Tier = nextTier
 	player:SetAttribute("BaseTier", nextTier)
 	Notify.Send(player, `Upgraded to {B.TierNames[faction][nextTier]}! Your cooking fire heals you faster here.`, "gain")
+end
+
+-- For saving: where the base is and what tier it is.
+function BaseService.GetSaveData(player: Player): { [string]: number }?
+	local info = bases[player]
+	if not info then
+		return nil
+	end
+	local look = info.Origin.LookVector
+	return {
+		Tier = info.Tier,
+		X = info.Origin.Position.X,
+		Y = info.Origin.Position.Y,
+		Z = info.Origin.Position.Z,
+		Yaw = math.atan2(-look.X, -look.Z),
+	}
+end
+
+-- For loading: put a saved base back where it was.
+function BaseService.Restore(player: Player, data)
+	local faction = player:GetAttribute("Faction")
+	if not faction or bases[player] or typeof(data) ~= "table" then
+		return
+	end
+	local x, y, z, yaw, tier = tonumber(data.X), tonumber(data.Y), tonumber(data.Z), tonumber(data.Yaw), tonumber(data.Tier)
+	if not (x and y and z and yaw and tier) then
+		return
+	end
+	local origin = CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)
+	-- If someone else built on the spot while you were away, you'll need to place it again
+	local ok = canPlaceAt(player, faction, origin.Position)
+	if not ok then
+		Notify.Send(player, "Your old base spot is taken now, so place your base again. Your tier is kept.", "error")
+		player:SetAttribute("PendingBaseTier", math.clamp(tier, 1, B.MaxTier))
+		return
+	end
+	buildBase(player, faction, origin, math.clamp(math.floor(tier), 1, B.MaxTier))
 end
 
 -- Centre of the player's base, or nil if they haven't placed one.
@@ -275,11 +320,14 @@ function BaseService.Init()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
-		local info = bases[player]
-		if info then
-			info.Model:Destroy()
-			bases[player] = nil
-		end
+		-- deferred so the save system can read the base first
+		task.defer(function()
+			local info = bases[player]
+			if info then
+				info.Model:Destroy()
+				bases[player] = nil
+			end
+		end)
 	end)
 
 	-- Tier 2 cooking fire: heal near your own base

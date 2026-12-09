@@ -527,7 +527,10 @@ local function buildTollBooth(player: Player)
 	if not canOwnAnother(player) then
 		return
 	end
-	if not Inventory.Spend(player, C.Cost) then
+	local credits = player:GetAttribute("CollectorCredits") or 0
+	if credits > 0 then
+		player:SetAttribute("CollectorCredits", credits - 1)
+	elseif not Inventory.Spend(player, C.Cost) then
 		Notify.Send(player, `A toll booth costs {Inventory.CostText(C.Cost)}.`, "error")
 		return
 	end
@@ -585,6 +588,19 @@ local function processReceipt(receipt)
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- For saving. Collectors can't stay on the map while you're offline (nodes are
+-- different on every server), so each working one is saved as a free
+-- collector "credit" you can place again next time.
+function CollectorService.CountWorking(player: Player): number
+	local n = 0
+	for _, c in collectors do
+		if c.Owner == player and not c.Wrecked then
+			n += 1
+		end
+	end
+	return n
+end
+
 ---------------------------------------------------------------------------
 
 function CollectorService.Init()
@@ -608,11 +624,14 @@ function CollectorService.Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		pendingRobuxNode[player] = nil
-		for i = #collectors, 1, -1 do
-			if collectors[i].Owner == player then
-				removeCollector(collectors[i])
+		-- deferred so the save system can count the collectors first
+		task.defer(function()
+			for i = #collectors, 1, -1 do
+				if collectors[i].Owner == player then
+					removeCollector(collectors[i])
+				end
 			end
-		end
+		end)
 	end)
 
 	-- Production

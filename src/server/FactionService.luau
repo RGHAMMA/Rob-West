@@ -52,12 +52,18 @@ function FactionService.Init()
 			return
 		end
 
-		player:SetAttribute("Faction", factionName)
-		player.Team = teams[factionName]
-		WeaponService.SetStarterKit(player, factionName)
+		FactionService.Join(player, factionName)
 		player:LoadCharacter()
 		Notify.Send(player, `Welcome to the {factionName}! Gather {Config.Factions[factionName].Resource} at home and trade for the rest.`)
 	end)
+end
+
+-- Puts a player in a faction (no balance check: used for new picks after the
+-- check, and for returning players whose faction was saved).
+function FactionService.Join(player: Player, factionName: string)
+	player:SetAttribute("Faction", factionName)
+	player.Team = teams[factionName]
+	WeaponService.SetStarterKit(player, factionName)
 end
 
 function FactionService.OnPlayerAdded(player: Player)

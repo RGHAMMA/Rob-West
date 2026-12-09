@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 
 local MapBuilder = require(script.Parent.MapBuilder)
 local Inventory = require(script.Parent.Inventory)
+local Notify = require(script.Parent.Notify)
 local FactionService = require(script.Parent.FactionService)
 local ResourceService = require(script.Parent.ResourceService)
 local BaseService = require(script.Parent.BaseService)
@@ -17,6 +18,7 @@ local HorseService = require(script.Parent.HorseService)
 local NitroService = require(script.Parent.NitroService)
 local TrainService = require(script.Parent.TrainService)
 local LawService = require(script.Parent.LawService)
+local SaveService = require(script.Parent.SaveService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -33,6 +35,7 @@ HorseService.Init()
 NitroService.Init()
 TrainService.Init()
 LawService.Init()
+SaveService.Init()
 TradeService.Init()
 
 -- Crimes that make you wanted
@@ -80,8 +83,27 @@ local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
 	end)
-	-- Spawn in the Trading Post while the faction picker is showing
-	player:LoadCharacter()
+
+	-- Load saved progress. Returning players go straight back to their faction.
+	local data = SaveService.Load(player)
+	if not player.Parent then
+		return
+	end
+	if data then
+		SaveService.ApplyBasics(player, data)
+	end
+	local savedFaction = data and data.Faction
+	if typeof(savedFaction) == "string" and Config.Factions[savedFaction] then
+		FactionService.Join(player, savedFaction)
+		SaveService.ApplyFactionStuff(player, data)
+		player:SetAttribute("DataLoaded", true)
+		player:LoadCharacter()
+		Notify.Send(player, `Welcome back to the {savedFaction}!`, "gain")
+	else
+		player:SetAttribute("DataLoaded", true)
+		-- Spawn in the Trading Post while the faction picker is showing
+		player:LoadCharacter()
+	end
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
