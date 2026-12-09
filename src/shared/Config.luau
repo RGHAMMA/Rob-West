@@ -22,7 +22,8 @@ Config.StartingResources = { Gold = 0, Game = 0, Gunpowder = 0 }
 
 -- When you press Play in Roblox Studio you get this many of each resource,
 -- so you can test the tent upgrade and trading without grinding first.
-Config.StudioStartingResources = { Gold = 20, Game = 20, Gunpowder = 20 }
+Config.StudioStartingResources = { Gold = 60, Game = 60, Gunpowder = 60 }
+Config.StudioStartingDynamite = 3
 
 ---------------------------------------------------------------------------
 -- Factions
@@ -184,6 +185,34 @@ Config.Bases = {
 	-- Tier 2 cooking fire heals you faster when you're close to your base
 	HealRadius = 16,
 	HealPerSecond = 4,
+}
+
+---------------------------------------------------------------------------
+-- Collectors (design doc section 3)
+---------------------------------------------------------------------------
+
+Config.Collectors = {
+	-- Gold collectors go on gold rocks, game traps go on game trails.
+	-- Gunpowder has no nodes: Outlaws build a toll booth instead.
+	Cost = { Gold = 25, Game = 25, Gunpowder = 25 },
+	RepairFraction = 0.25, -- repair a wrecked collector for 25% of its cost
+	MaxPerPlayer = 3, -- collectors + toll booths
+	TickSeconds = 8, -- makes 1 resource every 8 seconds (rich nodes make 2)
+	StorageCap = 60, -- stops filling up until the owner collects
+	AttackerLootFraction = 0.5, -- whoever blows it up takes half of what's stored
+	SettlerDynamiteHits = 2, -- Settler collectors are tougher: 2 dynamite to wreck
+	GameTrailsPerArea = 10,
+	RichGameTrails = 2, -- by the buffalo herd in no-man's-land
+
+	-- Robux collectors: create a Developer Product in the Creator Dashboard and put
+	-- its ID here. 0 = Robux option switched off.
+	RobuxProductId = 0,
+	RobuxFreeRepairSeconds = 600, -- Robux collectors repair free after 10 minutes
+}
+
+Config.Dynamite = {
+	FuseSeconds = 4,
+	PlantHoldSeconds = 1.5,
 }
 
 ---------------------------------------------------------------------------

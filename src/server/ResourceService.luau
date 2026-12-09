@@ -30,6 +30,7 @@ local ResourceService = {}
 
 local rng = Random.new()
 local nodesFolder: Folder
+local collectorNodes: { Model } = {} -- nodes a collector can be placed on
 
 local function withUnderdogBonus(player: Player, amount: number): number
 	local faction = player:GetAttribute("Faction")
@@ -170,11 +171,20 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = mainPart
 
+	model:SetAttribute("Rich", rich)
+	if kind == "GoldRock" then
+		model:SetAttribute("CollectorResource", "Gold")
+		table.insert(collectorNodes, model)
+	end
 	model.Parent = nodesFolder
 
 	local usesLeft = G.UsesBeforeDepleted
 	prompt.Triggered:Connect(function(player: Player)
 		if not player:GetAttribute("Faction") or usesLeft <= 0 then
+			return
+		end
+		if model:GetAttribute("Occupied") then
+			Notify.Send(player, "Someone's collector is working this rock.", "error")
 			return
 		end
 		local character = player.Character
@@ -189,14 +199,55 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean)
 		usesLeft -= 1
 		if usesLeft <= 0 then
 			prompt.Enabled = false
+			model:SetAttribute("Depleted", true)
 			setModelVisible(model, false)
 			task.delay(G.NodeRespawnSeconds, function()
 				usesLeft = G.UsesBeforeDepleted
 				setModelVisible(model, true)
+				model:SetAttribute("Depleted", false)
 				prompt.Enabled = true
 			end)
 		end
 	end)
+end
+
+---------------------------------------------------------------------------
+-- Game trails: where hunters set a trap collector for passive Game.
+-- (Animals wander, so the trap needs a fixed spot of its own.)
+---------------------------------------------------------------------------
+
+local function createGameTrail(pos: Vector3, rich: boolean)
+	local model = Instance.new("Model")
+	model.Name = "GameTrail"
+	local patch = Parts.Disc(pos, if rich then 6 else 4.5, 0.3, 0.3, {
+		Name = "Trail",
+		Color = Color3.fromRGB(120, 90, 60),
+		Material = Enum.Material.Ground,
+		Parent = model,
+	})
+	local post = Parts.Post(pos + Vector3.new(0, 0, 0), 0.3, 4, {
+		Name = "TrailMarker",
+		Color = Color3.fromRGB(90, 65, 40),
+		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	Parts.Block({
+		Name = "Antlers",
+		Size = Vector3.new(2.4, 0.3, 0.3),
+		CFrame = CFrame.new(post.Position + Vector3.new(0, 2.1, 0)),
+		Color = Color3.fromRGB(230, 220, 200),
+		Parent = model,
+	})
+	Parts.Label(post, if rich then "Game trail (rich)" else "Game trail", Color3.fromRGB(230, 200, 160), 60, 3)
+	model.PrimaryPart = patch
+	model:SetAttribute("Rich", rich)
+	model:SetAttribute("CollectorResource", "Game")
+	model.Parent = nodesFolder
+	table.insert(collectorNodes, model)
+end
+
+function ResourceService.GetCollectorNodes(): { Model }
+	return collectorNodes
 end
 
 ---------------------------------------------------------------------------
@@ -357,6 +408,15 @@ function ResourceService.Init()
 	local herd = Zones.PointTowardFaction("Warriors", nearBorder)
 	for _ = 1, G.Buffalo do
 		spawnAnimal("Buffalo", herd, 20)
+	end
+
+	-- Game trails for trap collectors
+	for _ = 1, Config.Collectors.GameTrailsPerArea do
+		createGameTrail(Zones.RandomPointInFaction("Warriors", rng), false)
+	end
+	for i = 1, Config.Collectors.RichGameTrails do
+		local side = if i % 2 == 0 then 1 else -1
+		createGameTrail(herd + Vector3.new(side * 30, 0, 0), true)
 	end
 
 	-- Powder depots in the open ground between factions

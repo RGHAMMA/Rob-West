@@ -1,0 +1,80 @@
+--[[
+	CollectorPrompts: decides which collector prompts YOU see.
+	  "Anyone" prompts (Place collector): anyone who has picked a faction.
+	  "Owner" prompts (Collect, Repair): only the collector's owner.
+	  "Enemy" prompts (Plant dynamite): players from another faction who carry
+	    dynamite (or anyone but the owner on contested rich nodes).
+	The server checks all of this again; this just keeps the screen tidy.
+]]
+
+local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+
+local player = Players.LocalPlayer
+
+local CollectorPrompts = {}
+
+local function shouldShow(prompt: ProximityPrompt): boolean
+	local myFaction = player:GetAttribute("Faction")
+	if not myFaction or not prompt:GetAttribute("Active") then
+		return false
+	end
+	local audience = prompt:GetAttribute("Audience")
+	local ownerId = prompt:GetAttribute("OwnerUserId")
+	if audience == "Anyone" then
+		return true
+	elseif audience == "Owner" then
+		return ownerId == player.UserId
+	elseif audience == "Enemy" then
+		if ownerId == player.UserId or (player:GetAttribute("Dynamite") or 0) < 1 then
+			return false
+		end
+		return prompt:GetAttribute("Contested") == true or prompt:GetAttribute("OwnerFaction") ~= myFaction
+	end
+	return false
+end
+
+local tracked: { [ProximityPrompt]: boolean } = {}
+
+local function refresh(prompt: ProximityPrompt)
+	prompt.Enabled = shouldShow(prompt)
+end
+
+local function track(instance: Instance)
+	if not instance:IsA("ProximityPrompt") or tracked[instance] then
+		return
+	end
+	local prompt = instance :: ProximityPrompt
+	tracked[prompt] = true
+	refresh(prompt)
+	prompt.AttributeChanged:Connect(function()
+		refresh(prompt)
+	end)
+	-- the server sets Enabled = false when it replicates; put our choice back
+	prompt:GetPropertyChangedSignal("Enabled"):Connect(function()
+		local want = shouldShow(prompt)
+		if prompt.Enabled ~= want then
+			prompt.Enabled = want
+		end
+	end)
+end
+
+function CollectorPrompts.Start()
+	for _, prompt in CollectionService:GetTagged("CollectorPrompt") do
+		track(prompt)
+	end
+	CollectionService:GetInstanceAddedSignal("CollectorPrompt"):Connect(track)
+	CollectionService:GetInstanceRemovedSignal("CollectorPrompt"):Connect(function(prompt)
+		tracked[prompt] = nil
+	end)
+
+	local function refreshAll()
+		for prompt in tracked do
+			refresh(prompt)
+		end
+	end
+	player:GetAttributeChangedSignal("Faction"):Connect(refreshAll)
+	player:GetAttributeChangedSignal("Dynamite"):Connect(refreshAll)
+end
+
+return CollectorPrompts

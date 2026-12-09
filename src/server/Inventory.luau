@@ -22,6 +22,15 @@ function Inventory.Setup(player: Player)
 		value.Parent = leaderstats
 	end
 	leaderstats.Parent = player
+	player:SetAttribute("Dynamite", if RunService:IsStudio() then Config.StudioStartingDynamite else 0)
+end
+
+function Inventory.GetDynamite(player: Player): number
+	return player:GetAttribute("Dynamite") or 0
+end
+
+function Inventory.AddDynamite(player: Player, amount: number)
+	player:SetAttribute("Dynamite", math.max(0, Inventory.GetDynamite(player) + amount))
 end
 
 local function valueObject(player: Player, resource: string): IntValue?

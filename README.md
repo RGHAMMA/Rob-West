@@ -20,10 +20,11 @@ blocks so the game loop can be tested before real art goes in.
 | **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 10 Game and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
 | **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone takes 20% of their resources. |
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
+| **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
+| **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it's wrecked and you take half of what it stored. Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
 | **Server** | StreamingEnabled is on. |
 
-Not in this slice yet (planned next): resource collectors, dynamite and the
-Nitro Express train, horses, lawmen and wanted levels, bots, NPC traders,
+Not in this slice yet (planned next): the Nitro Express train (where dynamite comes from), horses, lawmen and wanted levels, bots, NPC traders,
 saving progress between sessions, and base tiers 3 to 8.
 
 All the numbers (damage, costs, how many nodes, etc.) are in
@@ -83,13 +84,19 @@ the Toolbox. Some things to know:
 - To start over with a fresh map, delete the **Map** folder and run the
   Command Bar line again.
 
+### Robux collectors (optional)
+The design lets players buy collectors with Robux. To switch that on, create a
+Developer Product in the Creator Dashboard (your experience > Monetization >
+Developer Products), then put its ID in `Config.Collectors.RobuxProductId`.
+Robux collectors repair for free after 10 minutes but are no harder to destroy.
+
 ### Testing trading or fighting with two players
 In Studio, open the **Test** tab, set the player count to **2** next to
 **Clients and Servers**, and click **Start**. Two game windows open. Pick
 different factions and walk them up to each other.
 
-When you press Play in Studio you start with 20 of each resource, so you can try
-the tier 2 upgrade and trading straight away. In a real server everyone starts at 0.
+When you press Play in Studio you start with 60 of each resource and 3 dynamite,
+so you can try upgrades, collectors and trading straight away. In a real server everyone starts at 0.
 (Change this in `Config.StudioStartingResources`.)
 
 ### Setting the server size to 45
@@ -113,6 +120,7 @@ src/server/            ServerScriptService.Server
   BaseService.luau       placing and upgrading bases
   CombatService.luau     knife, bow and six-shooter hits
   TradeService.luau      player-to-player trading
+  CollectorService.luau  collectors, toll booths, dynamite, wreckage and repair
   WeaponService.luau     builds the weapon tools
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client
@@ -122,6 +130,7 @@ src/client/            StarterPlayerScripts.Client
   TradeUi.luau           trade prompts and trade window
   WeaponController.luau  sends attacks to the server
   Effects.luau           bullet and arrow tracers, hit marker
+  CollectorPrompts.luau  shows each player only the collector buttons meant for them
 ```
 
 The server does all the checking (damage, costs, trades), so a hacked

@@ -81,7 +81,7 @@ local function buildResourceBar(gui: ScreenGui)
 		Name = "Resources",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(450, 44),
+		Size = UDim2.fromOffset(580, 44),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
@@ -123,6 +123,29 @@ local function buildResourceBar(gui: ScreenGui)
 		refresh()
 		value.Changed:Connect(refresh)
 	end
+
+	-- Dynamite (only shown when you have some)
+	local dynamitePill = Ui.new("Frame", {
+		Size = UDim2.fromOffset(120, 44),
+		BackgroundColor3 = Color3.fromRGB(150, 35, 30),
+		BackgroundTransparency = 0.1,
+		LayoutOrder = 10,
+		Visible = false,
+		Parent = bar,
+	}, { Ui.Corner(22) })
+	local dynamiteLabel = Ui.Label({
+		Size = UDim2.new(1, -16, 1, -12),
+		Position = UDim2.fromOffset(8, 6),
+		MaxTextSize = 22,
+		Parent = dynamitePill,
+	})
+	local function refreshDynamite()
+		local count = player:GetAttribute("Dynamite") or 0
+		dynamitePill.Visible = count > 0
+		dynamiteLabel.Text = `Dynamite {count}`
+	end
+	refreshDynamite()
+	player:GetAttributeChangedSignal("Dynamite"):Connect(refreshDynamite)
 end
 
 local function buildZoneLabels(gui: ScreenGui)
@@ -221,6 +244,45 @@ local function buildBaseButton(gui: ScreenGui)
 		elseif tier < Config.Bases.MaxTier then
 			Remotes.BaseAction:FireServer("Upgrade")
 		end
+	end)
+end
+
+-- Outlaws only: build a toll booth for passive gunpowder.
+local function buildTollBoothButton(gui: ScreenGui)
+	local cost = Config.Collectors.Cost
+	local button = Ui.Button({
+		Name = "TollBooth",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -16, 0.42, 120),
+		Size = UDim2.fromOffset(220, 60),
+		BackgroundColor3 = Config.Factions.Outlaws.Color,
+		Text = `Build toll booth ({cost.Gold} each)`,
+		MaxTextSize = 18,
+		Visible = false,
+		Parent = gui,
+	})
+	local collectorsLabel = Ui.Label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0.42, 154),
+		Size = UDim2.fromOffset(220, 24),
+		TextStrokeTransparency = 0.4,
+		MaxTextSize = 15,
+		Visible = false,
+		Parent = gui,
+	})
+	local function refresh()
+		local faction = player:GetAttribute("Faction")
+		button.Visible = faction == "Outlaws"
+		local count = player:GetAttribute("Collectors") or 0
+		collectorsLabel.Visible = faction ~= nil and count > 0
+		collectorsLabel.Position = if faction == "Outlaws" then UDim2.new(1, -16, 0.42, 154) else UDim2.new(1, -16, 0.42, 60)
+		collectorsLabel.Text = `Collectors: {count}/{Config.Collectors.MaxPerPlayer}`
+	end
+	refresh()
+	player:GetAttributeChangedSignal("Faction"):Connect(refresh)
+	player:GetAttributeChangedSignal("Collectors"):Connect(refresh)
+	button.Activated:Connect(function()
+		Remotes.CollectorAction:FireServer("TollBooth")
 	end)
 end
 
@@ -324,6 +386,7 @@ function Hud.Start()
 	buildZoneLabels(gui)
 	buildBaseButton(gui)
 	buildWeaponHint(gui)
+	buildTollBoothButton(gui)
 
 	Remotes.Notify.OnClientEvent:Connect(Hud.Toast)
 end

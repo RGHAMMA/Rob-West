@@ -15,7 +15,8 @@
         "BaseAction": { "$className": "RemoteEvent" },
         "TradeAction": { "$className": "RemoteEvent" },
         "TradeEvent": { "$className": "RemoteEvent" },
-        "Notify": { "$className": "RemoteEvent" }
+        "Notify": { "$className": "RemoteEvent" },
+        "CollectorAction": { "$className": "RemoteEvent" }
       }
     },
 
