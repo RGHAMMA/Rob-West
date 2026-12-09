@@ -28,8 +28,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
 | **Server** | StreamingEnabled is on. |
 
-Not in this slice yet (planned next): bots, NPC traders,
-saving progress between sessions, and base tiers 3 to 8.
+Not in this slice yet (planned next): bots, NPC traders, and base tiers 3 to 8.
 
 All the numbers (damage, costs, how many nodes, etc.) are in
 [`src/shared/Config.luau`](src/shared/Config.luau), so they're easy to tweak.
