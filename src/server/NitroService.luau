@@ -7,7 +7,7 @@
 	  - if you're SHOT, or land a hard fall, it blows up: you go down, and
 	    anyone close by gets hurt
 	  - if someone knifes you down instead, they take your vials
-	Crafting: the "Craft dynamite" button turns 1 nitro + 5 gunpowder into 2 dynamite.
+	Crafting: the "Craft dynamite" button turns 1 nitro + 5 gunpowder into 1 dynamite.
 ]]
 
 local Players = game:GetService("Players")

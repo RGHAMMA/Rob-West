@@ -295,7 +295,7 @@ Config.Nitro = {
 
 -- Dynamite is crafted from nitroglycerin. (Using gunpowder as a second
 -- ingredient is a suggestion: the design doc lists it as an open question.)
-Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 2 }
+Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 1 }
 
 ---------------------------------------------------------------------------
 -- Wanted level and lawmen (design doc section 10)
