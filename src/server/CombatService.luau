@@ -23,6 +23,7 @@ local Zones = require(ReplicatedStorage.Shared.Zones)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
+local HorseService = require(script.Parent.HorseService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -44,6 +45,12 @@ local function resolveTarget(part: Instance): Target?
 		end
 		if model:GetAttribute("Animal") then
 			return { Kind = "Animal", Model = model }
+		end
+		if model:GetAttribute("Horse") then
+			return { Kind = "Horse", Model = model }
+		end
+		if model:GetAttribute("WildHorse") then
+			return nil -- wild horses are tamed, not shot
 		end
 		model = model:FindFirstAncestorOfClass("Model")
 	end
@@ -76,6 +83,9 @@ local function applyHit(attacker: Player, target: Target, damage: number): boole
 		ResourceService.DamageAnimal(target.Model, damage, attacker)
 		return true
 	end
+	if target.Kind == "Horse" then
+		return HorseService.DamageHorse(target.Model, damage, attacker)
+	end
 	local humanoid = target.Humanoid :: Humanoid
 	local victim = Players:GetPlayerFromCharacter(target.Model)
 	if victim then
@@ -86,11 +96,21 @@ local function applyHit(attacker: Player, target: Target, damage: number): boole
 	return true
 end
 
+-- Your own body and the horse you're riding never block or take your hits.
+local function ignoreList(player: Player, character: Model): { Instance }
+	local list: { Instance } = { character }
+	local horse = HorseService.GetRiddenHorse(player)
+	if horse then
+		table.insert(list, horse)
+	end
+	return list
+end
+
 local function doMelee(player: Player, character: Model, root: BasePart, weapon)
 	local reach = weapon.Range
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
+	params.FilterDescendantsInstances = ignoreList(player, character)
 	local center = root.Position + root.CFrame.LookVector * (reach / 2)
 	local parts = Workspace:GetPartBoundsInRadius(center, reach / 2 + 1.5, params)
 
@@ -135,7 +155,7 @@ local function doRanged(player: Player, character: Model, weaponName: string, we
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
+	params.FilterDescendantsInstances = ignoreList(player, character)
 	local result = Workspace:Raycast(origin, direction * weapon.Range, params)
 	local hitPosition = if result then result.Position else origin + direction * weapon.Range
 

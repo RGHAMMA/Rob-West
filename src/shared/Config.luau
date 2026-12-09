@@ -216,6 +216,46 @@ Config.Dynamite = {
 }
 
 ---------------------------------------------------------------------------
+-- Horses (design doc section 5)
+---------------------------------------------------------------------------
+
+Config.Horses = {
+	Breeds = {
+		-- Speed is your walking speed while riding (on foot it's 16).
+		Common = { DisplayName = "Common horse", Speed = 30, Color = Color3.fromRGB(120, 80, 50) },
+		Mustang = { DisplayName = "Mustang", Speed = 36, Color = Color3.fromRGB(170, 110, 60) },
+		Appaloosa = { DisplayName = "Appaloosa", Speed = 42, Color = Color3.fromRGB(225, 220, 210), Rare = true },
+	},
+	-- Chances for a wild horse's breed
+	WildBreedChances = { Common = 0.6, Mustang = 0.3, Appaloosa = 0.1 },
+	WildHorses = 7,
+	WildRespawnSeconds = 45,
+	-- Wild horse plains: in no-man's-land next to the Warrior border
+	PlainsAngleDegrees = -135,
+	PlainsDistance = 340,
+	PlainsRadius = 45,
+
+	TameHoldSeconds = 3,
+	WarriorTameHoldSeconds = 1.5, -- Warriors are better at taming
+	TameChance = 0.55,
+	WarriorTameChance = 0.9,
+
+	StealHoldSeconds = 4,
+	OutlawStealHoldSeconds = 2, -- Outlaws steal faster
+
+	Health = 100,
+	RespawnSeconds = 60, -- a horse that dies comes back at its owner's base
+	WhistleCooldownSeconds = 60,
+
+	-- The horse trader in town sells these (rare breeds are wild-only)
+	ForSale = {
+		Common = { Gold = 15, Game = 15, Gunpowder = 15 },
+		Mustang = { Gold = 30, Game = 30, Gunpowder = 30 },
+	},
+	MountedHipHeightBoost = 2.6,
+}
+
+---------------------------------------------------------------------------
 -- Trading
 ---------------------------------------------------------------------------
 

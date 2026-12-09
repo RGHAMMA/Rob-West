@@ -13,6 +13,7 @@ local BaseService = require(script.Parent.BaseService)
 local CombatService = require(script.Parent.CombatService)
 local TradeService = require(script.Parent.TradeService)
 local CollectorService = require(script.Parent.CollectorService)
+local HorseService = require(script.Parent.HorseService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -25,6 +26,7 @@ ResourceService.Init()
 CollectorService.Init()
 BaseService.Init()
 CombatService.Init()
+HorseService.Init()
 TradeService.Init()
 
 local function onCharacterAdded(player: Player, character: Model)
@@ -44,6 +46,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	end
 
 	humanoid.Died:Connect(function()
+		HorseService.OnCharacterDied(player)
 		CombatService.OnPlayerDied(player)
 		TradeService.CancelFor(player, "Trade cancelled: someone was knocked out.")
 		task.delay(Config.Combat.RespawnSeconds, function()

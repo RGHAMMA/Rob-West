@@ -13,13 +13,12 @@
 	  - Settler collectors are tougher: they take 2 dynamite.
 
 	Prompt visibility (who sees "Collect", "Plant dynamite", "Repair") is
-	filtered on each player's screen by CollectorPrompts.luau on the client,
+	filtered on each player's screen by PromptFilter.luau on the client,
 	using the attributes set on each prompt here. The server re-checks everything.
 ]]
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
-local CollectionService = game:GetService("CollectionService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,6 +28,7 @@ local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
+local FilteredPrompt = require(script.Parent.FilteredPrompt)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local C = Config.Collectors
@@ -65,7 +65,6 @@ local folder: Folder
 local pendingRobuxNode: { [Player]: Model } = {}
 local processedReceipts: { [string]: boolean } = {}
 
-local PROMPT_TAG = "CollectorPrompt"
 
 ---------------------------------------------------------------------------
 -- Helpers
@@ -93,22 +92,8 @@ local function maxHits(faction: string): number
 	return if faction == "Settlers" then C.SettlerDynamiteHits else 1
 end
 
--- A prompt whose visibility each client filters (see client CollectorPrompts.luau).
--- audience: "Anyone", "Owner" or "Enemy".
 local function makePrompt(parent: BasePart, name: string, actionText: string, audience: string, hold: number, key: Enum.KeyCode?): ProximityPrompt
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = name
-	prompt.ActionText = actionText
-	prompt.HoldDuration = hold
-	prompt.MaxActivationDistance = 10
-	prompt.RequiresLineOfSight = false
-	prompt.KeyboardKeyCode = key or Enum.KeyCode.E
-	prompt.Enabled = false -- the client turns it on for the right players
-	prompt:SetAttribute("Audience", audience)
-	prompt:SetAttribute("Active", true)
-	prompt.Parent = parent
-	CollectionService:AddTag(prompt, PROMPT_TAG)
-	return prompt
+	return FilteredPrompt.Make(parent, name, actionText, audience, hold, key)
 end
 
 local function setPromptOwner(prompt: ProximityPrompt, c: Collector)

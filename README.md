@@ -22,9 +22,10 @@ blocks so the game loop can be tested before real art goes in.
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it's wrecked and you take half of what it stored. Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
+| **Horses** | Wild horses roam the **Wild Horse Plains** in no-man's-land, just south-west of the Warrior Lands. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rare Appaloosa is wild-only. Hold **E** on your horse to ride; you can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses can be shot by other factions and come back at your base after a minute. |
 | **Server** | StreamingEnabled is on. |
 
-Not in this slice yet (planned next): the Nitro Express train (where dynamite comes from), horses, lawmen and wanted levels, bots, NPC traders,
+Not in this slice yet (planned next): the Nitro Express train (where dynamite comes from), lawmen and wanted levels, bots, NPC traders,
 saving progress between sessions, and base tiers 3 to 8.
 
 All the numbers (damage, costs, how many nodes, etc.) are in
@@ -121,6 +122,8 @@ src/server/            ServerScriptService.Server
   CombatService.luau     knife, bow and six-shooter hits
   TradeService.luau      player-to-player trading
   CollectorService.luau  collectors, toll booths, dynamite, wreckage and repair
+  HorseService.luau      wild horses, taming, the horse trader, riding, stealing
+  FilteredPrompt.luau    prompts that only certain players see
   WeaponService.luau     builds the weapon tools
   Inventory.luau         Gold / Game / Gunpowder per player
 src/client/            StarterPlayerScripts.Client
@@ -130,7 +133,8 @@ src/client/            StarterPlayerScripts.Client
   TradeUi.luau           trade prompts and trade window
   WeaponController.luau  sends attacks to the server
   Effects.luau           bullet and arrow tracers, hit marker
-  CollectorPrompts.luau  shows each player only the collector buttons meant for them
+  PromptFilter.luau      shows each player only the prompts meant for them
+  HorseControls.luau     riding pose, Dismount and Whistle buttons
 ```
 
 The server does all the checking (damage, costs, trades), so a hacked
