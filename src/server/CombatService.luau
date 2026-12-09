@@ -214,7 +214,7 @@ function CombatService.OnPlayerDied(victim: Player): Player?
 end
 
 function CombatService.Init()
-	Remotes.Attack.OnServerEvent:Connect(function(player: Player, weaponName: unknown, aim: unknown)
+	Remotes.Attack.OnServerEvent:Connect(function(player: Player, weaponName: unknown, aim: unknown, wantsThrow: unknown)
 		if typeof(weaponName) ~= "string" or typeof(aim) ~= "Vector3" then
 			return
 		end
@@ -236,10 +236,9 @@ function CombatService.Init()
 			return
 		end
 
-		-- Throwable weapons: aim further away than melee reach to throw
+		-- Throwable weapons are thrown with their own button (Q / Throw)
 		local aimAt = aim :: Vector3
-		local throwing = weapon.Throw ~= nil
-			and (Vector3.new(aimAt.X - root.Position.X, 0, aimAt.Z - root.Position.Z)).Magnitude > weapon.Range + 2
+		local throwing = weapon.Throw ~= nil and wantsThrow == true
 		local cooldown = if throwing then weapon.Throw.Cooldown else weapon.Cooldown
 
 		local now = os.clock()

@@ -118,15 +118,43 @@ end
 ---------------------------------------------------------------------------
 -- Characters (players and NPCs)
 ---------------------------------------------------------------------------
+--[[
+	Angles used below, in degrees, for an R15 body:
+	  arm pitch: 0 = hanging down, 90 = pointing straight ahead, 180 = straight up
+	  yaw: positive turns toward the character's left
+	  waist pitch: negative leans forward
+	Each frame we build a "pose" (joint name -> CFrame), then write it to the
+	joints. Joints we posed last frame but not this one are put back to rest, so
+	nothing gets stuck when a move ends.
+]]
 
 type Swing = { Style: string, Weapon: string, Start: number, Duration: number }
 local swings: { [Model]: Swing } = {}
 
-local DURATIONS = { Slash = 0.35, Stab = 0.3, Throw = 0.45, Shoot = 0.2 }
+local DURATIONS = { Slash = 0.35, Stab = 0.42, Throw = 0.6, Shoot = 0.25 }
+local HEAVY_GUNS = { Rifle = true, Shotgun = true }
+
+type Pose = { [string]: CFrame }
+
+local jointCache: { [Model]: { [string]: Motor6D } } = {}
+local posedLastFrame: { [Model]: { [Motor6D]: boolean } } = {}
 
 local function joint(character: Model, name: string): Motor6D?
-	local found = character:FindFirstChild(name, true)
-	return if found and found:IsA("Motor6D") then found else nil
+	local cache = jointCache[character]
+	if not cache then
+		cache = {}
+		jointCache[character] = cache
+	end
+	local found = cache[name]
+	if found and found.Parent then
+		return found
+	end
+	local search = character:FindFirstChild(name, true)
+	if search and search:IsA("Motor6D") then
+		cache[name] = search
+		return search
+	end
+	return nil
 end
 
 local function heldWeapon(character: Model): (string?, any)
@@ -135,116 +163,165 @@ local function heldWeapon(character: Model): (string?, any)
 	return name, name and Config.Weapons[name]
 end
 
--- Aim pitch in degrees for the right arm (90 = straight forward)
-local function aimPitch(character: Model): number
+-- an arm (or leg) rotation: turn by yaw, then swing up by pitch
+local function limb(pitch: number, yaw: number?): CFrame
+	return CFrame.Angles(0, rad(yaw or 0), 0) * CFrame.Angles(rad(pitch), 0, 0)
+end
+
+local function bend(degrees: number): CFrame
+	return CFrame.Angles(rad(degrees), 0, 0)
+end
+
+local function torso(yaw: number, pitch: number?): CFrame
+	return CFrame.Angles(0, rad(yaw), 0) * CFrame.Angles(rad(pitch or 0), 0, 0)
+end
+
+-- How far up or down you're aiming, in degrees above level
+local function aimUp(character: Model): number
 	if character == player.Character then
 		local camera = Workspace.CurrentCamera
 		if camera then
-			return 90 + math.deg(math.asin(math.clamp(camera.CFrame.LookVector.Y, -0.9, 0.9)))
+			return math.clamp(math.deg(math.asin(math.clamp(camera.CFrame.LookVector.Y, -0.95, 0.95))), -45, 45)
 		end
 	end
-	return 90
+	return 0
 end
 
-local function poseRiding(character: Model, phase: number, bounce: number)
-	local leftHip, rightHip = joint(character, "LeftHip"), joint(character, "RightHip")
-	local leftKnee, rightKnee = joint(character, "LeftKnee"), joint(character, "RightKnee")
-	local root = joint(character, "Root")
-	if leftHip then
-		leftHip.Transform = CFrame.Angles(rad(50), 0, rad(-28))
+-- Holding a gun or bow up, ready to fire. kick (0..1) adds recoil.
+local function poseAim(pose: Pose, character: Model, weaponName: string?, kick: number)
+	local a = aimUp(character)
+	if weaponName == "Bow" then
+		-- side-on archer stance: bow arm out at the target, drawing hand back at the chin
+		local k = kick * 25
+		pose.Waist = torso(-55, kick * 4)
+		pose.Neck = torso(50)
+		pose.LeftShoulder = limb(90 + a, 55)
+		pose.LeftElbow = bend(0)
+		pose.RightShoulder = limb(95 + a + k, 85)
+		pose.RightElbow = bend(math.max(0, 125 - kick * 125))
+		return
 	end
-	if rightHip then
-		rightHip.Transform = CFrame.Angles(rad(50), 0, rad(28))
+	if weaponName and HEAVY_GUNS[weaponName] then
+		-- long gun: both hands on it, stock at the shoulder
+		local k = kick * 40
+		pose.Waist = torso(25, kick * 10)
+		pose.Neck = torso(-25, -kick * 6)
+		pose.RightShoulder = limb(75 + a + k, -20)
+		pose.RightElbow = bend(45 + k * 0.4)
+		pose.LeftShoulder = limb(90 + a + k * 0.8, -40)
+		pose.LeftElbow = bend(15 + k * 0.3)
+		return
 	end
-	if leftKnee then
-		leftKnee.Transform = CFrame.Angles(rad(-65), 0, 0)
-	end
-	if rightKnee then
-		rightKnee.Transform = CFrame.Angles(rad(-65), 0, 0)
-	end
-	if root then
-		root.Transform = CFrame.new(0, math.abs(math.sin(phase)) * 0.35 * bounce, 0) * CFrame.Angles(rad(-5 * bounce), 0, 0)
+	-- pistol: duelist stance, gun arm straight out at the target
+	local k = kick * 35
+	pose.Waist = torso(30, kick * 6)
+	pose.Neck = torso(-30)
+	pose.RightShoulder = limb(90 + a + k, -30)
+	pose.RightElbow = bend(k * 0.6)
+	pose.LeftShoulder = limb(-8, 0)
+	pose.LeftElbow = bend(10)
+end
+
+local function poseRiding(pose: Pose, character: Model, phase: number, bounce: number, handsFree: boolean)
+	pose.LeftHip = CFrame.Angles(rad(55), 0, rad(-30))
+	pose.RightHip = CFrame.Angles(rad(55), 0, rad(30))
+	pose.LeftKnee = bend(-70)
+	pose.RightKnee = bend(-70)
+	pose.LeftAnkle = bend(15)
+	pose.RightAnkle = bend(15)
+	pose.Root = CFrame.new(0, math.abs(math.sin(phase)) * 0.4 * bounce, 0) * CFrame.Angles(rad(-6 * bounce), 0, 0)
+	if handsFree then
+		-- holding the reins
+		pose.LeftShoulder = limb(35, -10)
+		pose.LeftElbow = bend(55)
+		pose.RightShoulder = limb(35, 10)
+		pose.RightElbow = bend(55)
 	end
 end
 
-local function poseSwing(character: Model, swing: Swing, now: number): boolean
+-- returns false once the move has finished
+local function poseSwing(pose: Pose, character: Model, swing: Swing, now: number): boolean
 	local p = (now - swing.Start) / swing.Duration
 	if p >= 1 then
 		return false
 	end
-	local shoulder = joint(character, "RightShoulder")
-	local elbow = joint(character, "RightElbow")
-	if not shoulder then
-		return false
-	end
-	local pitch, roll, elbowPitch = 90, 0, 0
 	if swing.Style == "Slash" then
-		-- raise the arm, then chop down across the body
+		-- raise the arm up and back, then chop down and across the body
 		if p < 0.35 then
-			pitch = lerp(80, 170, easeOut(p / 0.35))
-			elbowPitch = lerp(0, 40, p / 0.35)
+			local t = easeOut(p / 0.35)
+			pose.RightShoulder = limb(lerp(80, 175, t), lerp(0, -25, t))
+			pose.RightElbow = bend(lerp(0, 50, t))
+			pose.Waist = torso(lerp(0, -25, t), lerp(0, 6, t))
 		else
-			pitch = lerp(170, -10, easeOut((p - 0.35) / 0.65))
-			elbowPitch = lerp(40, 0, (p - 0.35) / 0.65)
+			local t = easeOut((p - 0.35) / 0.65)
+			pose.RightShoulder = limb(lerp(175, -5, t), lerp(-25, 40, t))
+			pose.RightElbow = bend(lerp(50, 5, t))
+			pose.Waist = torso(lerp(-25, 25, t), lerp(6, -12, t))
 		end
-		roll = -20
 	elseif swing.Style == "Stab" then
-		-- pull back, then thrust forward
-		if p < 0.3 then
-			pitch = lerp(80, 40, p / 0.3)
-			elbowPitch = lerp(0, 90, p / 0.3)
+		-- spear held level at the hip, pulled back, then driven straight ahead
+		local back, thrust
+		if p < 0.35 then
+			back, thrust = easeOut(p / 0.35), 0
+		elseif p < 0.6 then
+			back, thrust = 1, easeOut((p - 0.35) / 0.25)
 		else
-			pitch = lerp(40, 100, easeOut((p - 0.3) / 0.7))
-			elbowPitch = lerp(90, 0, easeOut((p - 0.3) / 0.7))
+			back, thrust = 1, 1 - easeOut((p - 0.6) / 0.4) * 0.6
 		end
+		-- the upper arm and forearm angles always add up to 90, so the spear stays level
+		local upper = lerp(lerp(60, 10, back), 90, thrust)
+		local slide = lerp(lerp(0, 0.7, back), -0.9, thrust)
+		pose.RightShoulder = CFrame.new(0, 0, slide) * limb(upper, 10)
+		pose.RightElbow = bend(90 - upper)
+		pose.LeftShoulder = CFrame.new(0, 0, slide * 0.6) * limb(upper * 0.8, -35)
+		pose.LeftElbow = bend(40)
+		pose.Waist = torso(lerp(lerp(0, -30, back), 20, thrust), lerp(0, -15, thrust))
 	elseif swing.Style == "Throw" then
-		-- wind up behind the head, then fling
-		if p < 0.45 then
-			pitch = lerp(90, 200, easeOut(p / 0.45))
-			elbowPitch = lerp(0, 70, p / 0.45)
+		-- wind up with the weapon behind the head, other arm pointing ahead, then hurl it
+		if p < 0.4 then
+			local t = easeOut(p / 0.4)
+			pose.RightShoulder = limb(lerp(60, 205, t), lerp(0, -30, t))
+			pose.RightElbow = bend(lerp(0, 85, t))
+			pose.LeftShoulder = limb(lerp(0, 105, t), lerp(0, 10, t))
+			pose.Waist = torso(lerp(0, -40, t), lerp(0, 10, t))
+		elseif p < 0.65 then
+			local t = easeOut((p - 0.4) / 0.25)
+			pose.RightShoulder = limb(lerp(205, 70, t), lerp(-30, 30, t))
+			pose.RightElbow = bend(lerp(85, 0, t))
+			pose.LeftShoulder = limb(lerp(105, 20, t), 10)
+			pose.Waist = torso(lerp(-40, 30, t), lerp(10, -18, t))
 		else
-			pitch = lerp(200, 50, easeOut((p - 0.45) / 0.55))
-			elbowPitch = lerp(70, 0, (p - 0.45) / 0.55)
+			local t = (p - 0.65) / 0.35
+			pose.RightShoulder = limb(lerp(70, 20, t), lerp(30, 0, t))
+			pose.RightElbow = bend(0)
+			pose.LeftShoulder = limb(lerp(20, 0, t), 0)
+			pose.Waist = torso(lerp(30, 0, t), lerp(-18, 0, t))
 		end
 	elseif swing.Style == "Shoot" then
-		-- kick up, then settle back on target
-		pitch = aimPitch(character) + 22 * (1 - p) * (1 - p)
-		elbowPitch = 10 * (1 - p)
-	end
-	shoulder.Transform = CFrame.Angles(rad(pitch), 0, rad(roll))
-	if elbow then
-		elbow.Transform = CFrame.Angles(rad(elbowPitch), 0, 0)
+		-- aim, then kick back and settle
+		poseAim(pose, character, swing.Weapon, (1 - p) * (1 - p))
 	end
 	return true
 end
 
-local function poseAiming(character: Model, weaponName: string?)
-	local shoulder = joint(character, "RightShoulder")
-	local elbow = joint(character, "RightElbow")
-	local pitch = aimPitch(character)
-	if weaponName == "Bow" then
-		-- bow arm out front, drawing arm pulled back to the chest
-		local leftShoulder, leftElbow = joint(character, "LeftShoulder"), joint(character, "LeftElbow")
-		if leftShoulder then
-			leftShoulder.Transform = CFrame.Angles(rad(pitch), 0, rad(10))
+local function applyPose(character: Model, pose: Pose)
+	local previous = posedLastFrame[character]
+	local current: { [Motor6D]: boolean } = {}
+	for name, cf in pose do
+		local j = joint(character, name)
+		if j then
+			j.Transform = cf
+			current[j] = true
 		end
-		if leftElbow then
-			leftElbow.Transform = CFrame.new()
-		end
-		if shoulder then
-			shoulder.Transform = CFrame.Angles(rad(pitch), rad(35), 0)
-		end
-		if elbow then
-			elbow.Transform = CFrame.Angles(rad(100), 0, 0)
-		end
-		return
 	end
-	if shoulder then
-		shoulder.Transform = CFrame.Angles(rad(pitch), 0, 0)
+	if previous then
+		for j in previous do
+			if not current[j] and j.Parent then
+				j.Transform = CFrame.new() -- back to rest; the normal animations take over
+			end
+		end
 	end
-	if elbow then
-		elbow.Transform = CFrame.new()
-	end
+	posedLastFrame[character] = if next(current) then current else nil
 end
 
 local function animateCharacter(character: Model, isNpc: boolean, now: number)
@@ -253,35 +330,31 @@ local function animateCharacter(character: Model, isNpc: boolean, now: number)
 	if not root or not humanoid or humanoid.Health <= 0 or not nearCamera(root.Position) then
 		return
 	end
+	local pose: Pose = {}
+	local weaponName, weapon = heldWeapon(character)
 
-	-- riding
 	if character:GetAttribute("Mounted") then
 		local v = root.AssemblyLinearVelocity
 		local speed = Vector3.new(v.X, 0, v.Z).Magnitude
 		local _, strides = gaitFor(speed)
-		local phase = now * strides * TWO_PI
-		poseRiding(character, phase, math.clamp(speed / 20, 0, 1))
-	end
-
-	-- weapon moves win over the aiming pose
-	local swing = swings[character]
-	if swing then
-		if poseSwing(character, swing, now) then
-			return
-		end
-		swings[character] = nil
+		poseRiding(pose, character, now * strides * TWO_PI, math.clamp(speed / 20, 0, 1), weapon == nil)
 	end
 
 	if isNpc then
 		if character:GetAttribute("Aiming") then
-			poseAiming(character, nil)
+			poseAim(pose, character, nil, 0)
 		end
-	else
-		local weaponName, weapon = heldWeapon(character)
-		if weapon and weapon.Kind == "Ranged" then
-			poseAiming(character, weaponName)
-		end
+	elseif weapon and weapon.Kind == "Ranged" then
+		poseAim(pose, character, weaponName, 0)
 	end
+
+	-- weapon moves win over everything else
+	local swing = swings[character]
+	if swing and not poseSwing(pose, character, swing, now) then
+		swings[character] = nil
+	end
+
+	applyPose(character, pose)
 end
 
 ---------------------------------------------------------------------------
@@ -292,6 +365,8 @@ function ProceduralAnimation.Play(character: Model, weaponName: string, style: s
 	local duration = DURATIONS[style] or 0.3
 	if weaponName == "Axe" and style == "Slash" then
 		duration = 0.5 -- heavy
+	elseif style == "Shoot" and HEAVY_GUNS[weaponName] then
+		duration = 0.35
 	end
 	swings[character] = { Style = style, Weapon = weaponName, Start = os.clock(), Duration = duration }
 end
@@ -346,6 +421,12 @@ function ProceduralAnimation.Start()
 		for model in swings do
 			if not model.Parent then
 				swings[model] = nil
+			end
+		end
+		for model in jointCache do
+			if not model.Parent then
+				jointCache[model] = nil
+				posedLastFrame[model] = nil
 			end
 		end
 	end)

@@ -125,6 +125,11 @@ local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
 		addJointed(leg[1], Vector3.new(0.6, 3.2, 0.6), CFrame.new(leg[2], -1.3, leg[3]), CFrame.new(0, -1.6, 0), dark)
 	end
 	model.PrimaryPart = body
+	-- an Animator makes sure every player's screen updates the leg joints,
+	-- even while the horse's body is anchored
+	local controller = Instance.new("AnimationController")
+	controller.Parent = model
+	Instance.new("Animator").Parent = controller
 	-- only the body is anchored; everything else hangs off it
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and part ~= body then
