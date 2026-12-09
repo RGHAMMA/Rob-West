@@ -14,6 +14,8 @@ local CombatService = require(script.Parent.CombatService)
 local TradeService = require(script.Parent.TradeService)
 local CollectorService = require(script.Parent.CollectorService)
 local HorseService = require(script.Parent.HorseService)
+local NitroService = require(script.Parent.NitroService)
+local TrainService = require(script.Parent.TrainService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -27,10 +29,13 @@ CollectorService.Init()
 BaseService.Init()
 CombatService.Init()
 HorseService.Init()
+NitroService.Init()
+TrainService.Init()
 TradeService.Init()
 
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	TrainService.SetupCharacter(character)
 
 	-- Respawn at your base if you've placed one
 	local spawnCFrame = player:GetAttribute("Faction") and BaseService.GetSpawnCFrame(player)
@@ -48,6 +53,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	humanoid.Died:Connect(function()
 		HorseService.OnCharacterDied(player)
 		CombatService.OnPlayerDied(player)
+		NitroService.Add(player, -NitroService.Get(player)) -- any nitro not taken by a killer is lost
 		TradeService.CancelFor(player, "Trade cancelled: someone was knocked out.")
 		task.delay(Config.Combat.RespawnSeconds, function()
 			if player.Parent and player.Character == character then

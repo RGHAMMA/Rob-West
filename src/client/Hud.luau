@@ -25,7 +25,11 @@ function Hud.Toast(text: string, kind: string?)
 		return
 	end
 	toastCounter += 1
-	local color = if kind == "error" then Ui.Colors.Bad elseif kind == "gain" then Ui.Colors.Good else Ui.Colors.PanelLight
+	local color = if kind == "error"
+		then Ui.Colors.Bad
+		elseif kind == "gain" then Ui.Colors.Good
+		elseif kind == "event" then Color3.fromRGB(190, 130, 30)
+		else Ui.Colors.PanelLight
 	local toast = Ui.Label({
 		Size = UDim2.fromOffset(460, 34),
 		BackgroundTransparency = 0.15,
@@ -81,7 +85,7 @@ local function buildResourceBar(gui: ScreenGui)
 		Name = "Resources",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(580, 44),
+		Size = UDim2.fromOffset(740, 44),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
@@ -139,6 +143,29 @@ local function buildResourceBar(gui: ScreenGui)
 		MaxTextSize = 22,
 		Parent = dynamitePill,
 	})
+	-- Nitroglycerin (only shown while you carry some)
+	local nitroPill = Ui.new("Frame", {
+		Size = UDim2.fromOffset(150, 44),
+		BackgroundColor3 = Color3.fromRGB(200, 150, 20),
+		BackgroundTransparency = 0.1,
+		LayoutOrder = 11,
+		Visible = false,
+		Parent = bar,
+	}, { Ui.Corner(22) })
+	local nitroLabel = Ui.Label({
+		Size = UDim2.new(1, -16, 1, -12),
+		Position = UDim2.fromOffset(8, 6),
+		MaxTextSize = 22,
+		Parent = nitroPill,
+	})
+	local function refreshNitro()
+		local count = player:GetAttribute("Nitro") or 0
+		nitroPill.Visible = count > 0
+		nitroLabel.Text = `Nitro {count} (fragile!)`
+	end
+	refreshNitro()
+	player:GetAttributeChangedSignal("Nitro"):Connect(refreshNitro)
+
 	local function refreshDynamite()
 		local count = player:GetAttribute("Dynamite") or 0
 		dynamitePill.Visible = count > 0
@@ -286,6 +313,57 @@ local function buildTollBoothButton(gui: ScreenGui)
 	end)
 end
 
+-- Nitro Express countdown, and the Craft dynamite button.
+local function buildTrainWidgets(gui: ScreenGui)
+	local Workspace = game:GetService("Workspace")
+	local trainLabel = Ui.Label({
+		Name = "Train",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 108),
+		Size = UDim2.fromOffset(420, 22),
+		TextColor3 = Color3.fromRGB(255, 200, 110),
+		TextStrokeTransparency = 0.4,
+		MaxTextSize = 17,
+		Text = "",
+		Parent = gui,
+	})
+	task.spawn(function()
+		while true do
+			local status = Workspace:GetAttribute("TrainStatus")
+			local nextAt = Workspace:GetAttribute("TrainNextAt")
+			if status == "Running" then
+				trainLabel.Text = "The Nitro Express is running!"
+			elseif nextAt then
+				local left = math.max(0, math.floor(nextAt - Workspace:GetServerTimeNow()))
+				trainLabel.Text = string.format("Nitro Express in %d:%02d", left // 60, left % 60)
+			else
+				trainLabel.Text = ""
+			end
+			task.wait(1)
+		end
+	end)
+
+	local recipe = Config.DynamiteRecipe
+	local craft = Ui.Button({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 16, 0.42, 66),
+		Size = UDim2.fromOffset(170, 56),
+		BackgroundColor3 = Color3.fromRGB(170, 40, 35),
+		Text = `Craft {recipe.Makes} dynamite ({recipe.Nitro} nitro + {recipe.Gunpowder} gunpowder)`,
+		MaxTextSize = 15,
+		Visible = false,
+		Parent = gui,
+	})
+	local function refresh()
+		craft.Visible = (player:GetAttribute("Nitro") or 0) > 0
+	end
+	refresh()
+	player:GetAttributeChangedSignal("Nitro"):Connect(refresh)
+	craft.Activated:Connect(function()
+		Remotes.CraftDynamite:FireServer()
+	end)
+end
+
 -- Tells you how to use your weapons, so the controls are obvious.
 local function buildWeaponHint(gui: ScreenGui)
 	local hint = Ui.Label({
@@ -358,7 +436,7 @@ function Hud.Start()
 	toastList = Ui.new("Frame", {
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 112),
+		Position = UDim2.new(0.5, 0, 0, 134),
 		Size = UDim2.fromOffset(460, 160),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -387,6 +465,7 @@ function Hud.Start()
 	buildBaseButton(gui)
 	buildWeaponHint(gui)
 	buildTollBoothButton(gui)
+	buildTrainWidgets(gui)
 
 	Remotes.Notify.OnClientEvent:Connect(Hud.Toast)
 end

@@ -30,14 +30,28 @@ function Zones.IsInFactionCamp(position: Vector3, factionName: string): boolean
 	return faction ~= nil and flatDistance(position, faction.Center) <= Config.Map.FactionCampRadius
 end
 
+-- True if a position is on or right beside the Nitro Express railway.
+function Zones.IsNearTrack(position: Vector3, margin: number?): boolean
+	local fromCenter = flatDistance(position, Vector3.zero)
+	return math.abs(fromCenter - Config.Train.TrackRadius) < (margin or Config.Train.TrackClearance)
+end
+
 -- A random point inside a faction's area, between minRadius and maxRadius from its centre.
+-- Avoids the railway.
 function Zones.RandomPointInFaction(factionName: string, rng: Random, minRadius: number?, maxRadius: number?): Vector3
 	local center = Config.Factions[factionName].Center
 	local lo = minRadius or (Config.Map.FactionCampRadius + 10)
 	local hi = maxRadius or (Config.Map.FactionRadius - 15)
-	local r = math.sqrt(rng:NextNumber(lo * lo / (hi * hi), 1)) * hi
-	local a = rng:NextNumber(0, math.pi * 2)
-	return center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	local point = center
+	for _ = 1, 10 do
+		local r = math.sqrt(rng:NextNumber(lo * lo / (hi * hi), 1)) * hi
+		local a = rng:NextNumber(0, math.pi * 2)
+		point = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		if not Zones.IsNearTrack(point) then
+			break
+		end
+	end
+	return point
 end
 
 -- A point on the line from the map centre towards a faction, at the given distance.

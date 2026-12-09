@@ -256,6 +256,48 @@ Config.Horses = {
 }
 
 ---------------------------------------------------------------------------
+-- The Nitro Express (design doc section 9)
+---------------------------------------------------------------------------
+
+Config.Train = {
+	IntervalSeconds = 60 * 60, -- runs every hour
+	WarningSeconds = 120, -- server-wide warning 2 minutes before
+	-- In Studio it comes much sooner so you can test it
+	StudioFirstRunSeconds = 45,
+	StudioIntervalSeconds = 180,
+	StudioWarningSeconds = 15,
+
+	-- The track is a big loop around the map centre. At this distance it runs
+	-- through all three faction areas and the no-man's-land between them.
+	TrackRadius = 440,
+	TrackClearance = 14, -- no bases or collectors this close to the rails
+	StationAngleDegrees = 90, -- the station is in no-man's-land, south of town
+	Speed = 20, -- studs per second: a horse can catch it, running is hard
+	Loops = 1,
+
+	GuardsPerCar = 2,
+	GuardHealth = 60,
+	GuardDamage = 10,
+	GuardRange = 70,
+	GuardFireSeconds = 1.6,
+
+	VialsPerTrain = 3,
+	CrackHoldSeconds = 4,
+}
+
+Config.Nitro = {
+	FootSpeed = 12, -- carrying nitroglycerin slows you down
+	MountedSpeed = 24, -- and you can't ride at full gallop
+	HardFallSpeed = 60, -- landing faster than this sets it off
+	BlastDamage = 45, -- hurts anyone close when it goes off
+	BlastRadius = 14,
+}
+
+-- Dynamite is crafted from nitroglycerin. (Using gunpowder as a second
+-- ingredient is a suggestion: the design doc lists it as an open question.)
+Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 2 }
+
+---------------------------------------------------------------------------
 -- Trading
 ---------------------------------------------------------------------------
 

@@ -165,6 +165,9 @@ local function canPlaceAt(player: Player, faction: string, position: Vector3): (
 	if Zones.IsInFactionCamp(position, faction) then
 		return false, "Move a bit further from the spawn camp."
 	end
+	if Zones.IsNearTrack(position, Config.Train.TrackClearance + 6) then
+		return false, "Too close to the railway. Move away from the tracks."
+	end
 	for other, info in bases do
 		if other ~= player then
 			local d = (info.Origin.Position - position) * Vector3.new(1, 0, 1)

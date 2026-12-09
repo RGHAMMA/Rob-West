@@ -490,6 +490,10 @@ local function buildTollBooth(player: Player)
 		Notify.Send(player, "Toll booths go in the Outlaw Badlands, away from the camp.", "error")
 		return
 	end
+	if Zones.IsNearTrack(pos) then
+		Notify.Send(player, "Too close to the railway.", "error")
+		return
+	end
 	for _, c in collectors do
 		if (c.Body.Position - pos).Magnitude < 20 then
 			Notify.Send(player, "Too close to another collector.", "error")

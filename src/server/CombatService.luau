@@ -24,6 +24,7 @@ local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
 local HorseService = require(script.Parent.HorseService)
+local NitroService = require(script.Parent.NitroService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -57,7 +58,7 @@ local function resolveTarget(part: Instance): Target?
 	return nil
 end
 
-local function damagePlayer(attacker: Player, victim: Player, humanoid: Humanoid, damage: number): boolean
+local function damagePlayer(attacker: Player, victim: Player, humanoid: Humanoid, damage: number, kind: string): boolean
 	local attackerFaction = attacker:GetAttribute("Faction")
 	local victimFaction = victim:GetAttribute("Faction")
 	if not victimFaction or victimFaction == attackerFaction then
@@ -74,11 +75,15 @@ local function damagePlayer(attacker: Player, victim: Player, humanoid: Humanoid
 		return false
 	end
 	lastHitBy[victim] = { Attacker = attacker, Time = os.clock() }
+	if kind == "Ranged" and NitroService.Get(victim) > 0 and not humanoid.Parent:FindFirstChildOfClass("ForceField") then
+		NitroService.Detonate(victim, attacker) -- shooting a nitro carrier sets it off
+		return true
+	end
 	humanoid:TakeDamage(damage) -- TakeDamage respects spawn protection force fields
 	return true
 end
 
-local function applyHit(attacker: Player, target: Target, damage: number): boolean
+local function applyHit(attacker: Player, target: Target, damage: number, kind: string): boolean
 	if target.Kind == "Animal" then
 		ResourceService.DamageAnimal(target.Model, damage, attacker)
 		return true
@@ -89,7 +94,7 @@ local function applyHit(attacker: Player, target: Target, damage: number): boole
 	local humanoid = target.Humanoid :: Humanoid
 	local victim = Players:GetPlayerFromCharacter(target.Model)
 	if victim then
-		return damagePlayer(attacker, victim, humanoid, damage)
+		return damagePlayer(attacker, victim, humanoid, damage, kind)
 	end
 	-- Non-player humanoids (future bots / lawmen)
 	humanoid:TakeDamage(damage)
@@ -130,7 +135,7 @@ local function doMelee(player: Player, character: Model, root: BasePart, weapon)
 	if best then
 		local faction = player:GetAttribute("Faction")
 		local multiplier = if faction then Config.Factions[faction].MeleeDamageMultiplier else 1
-		if applyHit(player, best, weapon.Damage * multiplier) then
+		if applyHit(player, best, weapon.Damage * multiplier, "Melee") then
 			Remotes.Effect:FireClient(player, "Hit")
 		end
 	end
@@ -163,7 +168,7 @@ local function doRanged(player: Player, character: Model, weaponName: string, we
 
 	if result then
 		local target = resolveTarget(result.Instance)
-		if target and applyHit(player, target, weapon.Damage) then
+		if target and applyHit(player, target, weapon.Damage, "Ranged") then
 			Remotes.Effect:FireClient(player, "Hit")
 		end
 	end
@@ -188,6 +193,12 @@ function CombatService.OnPlayerDied(victim: Player)
 			Inventory.Add(killer, resource, amount)
 			looted[resource] = amount
 		end
+	end
+	local nitro = NitroService.Get(victim)
+	if nitro > 0 then
+		NitroService.Add(victim, -nitro)
+		NitroService.Add(killer, nitro)
+		Notify.Send(killer, `You took {nitro} nitroglycerin. Careful with it!`, "gain")
 	end
 	local lootText = Inventory.CostText(looted)
 	if lootText ~= "" then
