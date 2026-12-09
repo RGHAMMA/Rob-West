@@ -29,6 +29,7 @@ local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
 local FilteredPrompt = require(script.Parent.FilteredPrompt)
+local NitroService = require(script.Parent.NitroService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local C = Config.Collectors
@@ -218,7 +219,7 @@ end
 -- Actions
 ---------------------------------------------------------------------------
 
-local onCollect, onPlantDynamite, onRepair
+local onCollect, onPlantDynamite, onRepair, hurtPlayersNear
 
 local function createCollector(owner: Player, kind: string, resource: string, cf: CFrame, node: Model?, robux: boolean)
 	local faction = owner:GetAttribute("Faction")
@@ -344,6 +345,28 @@ local function wreck(c: Collector, attacker: Player)
 	destroyedEvent:Fire(attacker, c.Owner)
 end
 
+-- Dynamite hurts every player in the blast (less damage further out).
+-- Anyone carrying nitroglycerin in the blast sets that off too.
+hurtPlayersNear = function(position: Vector3, planter: Player)
+	local D = Config.Dynamite
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if root and humanoid and humanoid.Health > 0 and not Zones.IsInTown(root.Position) then
+			local distance = (root.Position - position).Magnitude
+			if distance <= D.BlastRadius then
+				if NitroService.Get(other) > 0 then
+					NitroService.Detonate(other, planter)
+				else
+					local falloff = 1 - 0.5 * (distance / D.BlastRadius)
+					humanoid:TakeDamage(D.BlastDamage * falloff)
+				end
+			end
+		end
+	end
+end
+
 onPlantDynamite = function(c: Collector, player: Player)
 	if c.Wrecked or c.Fused or not canAttack(c, player) then
 		return
@@ -385,6 +408,7 @@ onPlantDynamite = function(c: Collector, player: Player)
 		boom.BlastPressure = 0 -- visual only: doesn't fling or kill
 		boom.DestroyJointRadiusPercent = 0
 		boom.Parent = Workspace
+		hurtPlayersNear(c.Body.Position, player)
 
 		c.Fused = false
 		c.HitsLeft -= 1

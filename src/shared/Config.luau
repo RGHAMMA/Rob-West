@@ -213,6 +213,10 @@ Config.Collectors = {
 Config.Dynamite = {
 	FuseSeconds = 4,
 	PlantHoldSeconds = 1.5,
+	-- The blast hurts every player close by (including whoever planted it!).
+	-- Full damage at the centre, less towards the edge.
+	BlastDamage = 60,
+	BlastRadius = 14,
 }
 
 ---------------------------------------------------------------------------
@@ -295,7 +299,7 @@ Config.Nitro = {
 
 -- Dynamite is crafted from nitroglycerin. (Using gunpowder as a second
 -- ingredient is a suggestion: the design doc lists it as an open question.)
-Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 1 }
+Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 2 }
 
 ---------------------------------------------------------------------------
 -- Wanted level and lawmen (design doc section 10)
