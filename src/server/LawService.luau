@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local NpcAnim = require(script.Parent.NpcAnim)
 local Notify = require(script.Parent.Notify)
 local BaseService = require(script.Parent.BaseService)
 local NitroService = require(script.Parent.NitroService)
@@ -27,7 +28,7 @@ local L = Config.Law
 
 local LawService = {}
 
-type Lawman = { Model: Model, Humanoid: Humanoid, Root: BasePart, LastShot: number, LastPos: Vector3, Track: AnimationTrack? }
+type Lawman = { Model: Model, Humanoid: Humanoid, Root: BasePart, LastShot: number, LastPos: Vector3, Anims: NpcAnim.Anims? }
 type Case = {
 	Player: Player,
 	StartedAt: number,
@@ -41,7 +42,6 @@ local cases: { [Player]: Case } = {}
 local folder: Folder
 local rng = Random.new()
 
-local RUN_ANIMATION = "rbxassetid://507767714" -- Roblox's default R15 run
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -153,15 +153,8 @@ local function spawnLawman(case: Case)
 		root:SetNetworkOwner(nil)
 	end)
 
-	local lawman: Lawman = { Model = model, Humanoid = humanoid, Root = root, LastShot = 0, LastPos = root.Position, Track = nil }
-	local animator = humanoid:FindFirstChildOfClass("Animator")
-	if animator then
-		local animation = Instance.new("Animation")
-		animation.AnimationId = RUN_ANIMATION
-		local track = animator:LoadAnimation(animation)
-		track.Looped = true
-		lawman.Track = track
-	end
+	local lawman: Lawman = { Model = model, Humanoid = humanoid, Root = root, LastShot = 0, LastPos = root.Position, Anims = nil }
+	lawman.Anims = NpcAnim.Setup(humanoid)
 	humanoid.Died:Connect(function()
 		task.delay(2, function()
 			model:Destroy()
@@ -184,6 +177,10 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 	local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not target or not targetHumanoid or targetHumanoid.Health <= 0 then
 		lawman.Humanoid:MoveTo(lawman.Root.Position)
+		lawman.Model:SetAttribute("Aiming", false)
+		if lawman.Anims then
+			NpcAnim.Stopped(lawman.Anims)
+		end
 		return
 	end
 
@@ -191,8 +188,8 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 	-- Close in, but stop at shooting distance
 	if distance > L.LawmanRange * 0.6 then
 		lawman.Humanoid:MoveTo(target.Position)
-		if lawman.Track and not lawman.Track.IsPlaying then
-			lawman.Track:Play()
+		if lawman.Anims then
+			NpcAnim.Moving(lawman.Anims)
 		end
 		-- jump if stuck
 		if (lawman.Root.Position - lawman.LastPos).Magnitude < 0.5 then
@@ -200,11 +197,12 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 		end
 	else
 		lawman.Humanoid:MoveTo(lawman.Root.Position)
-		if lawman.Track and lawman.Track.IsPlaying then
-			lawman.Track:Stop()
+		if lawman.Anims then
+			NpcAnim.Stopped(lawman.Anims)
 		end
 	end
 	lawman.LastPos = lawman.Root.Position
+	lawman.Model:SetAttribute("Aiming", distance <= L.LawmanRange)
 
 	-- Shoot
 	if distance > L.LawmanRange or os.clock() - lawman.LastShot < L.LawmanFireSeconds then
@@ -225,6 +223,7 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 	local result = Workspace:Raycast(from, (target.Position - from).Unit * L.LawmanRange, params)
 	local hitPos = if result then result.Position else target.Position
 	Remotes.Effect:FireAllClients("Tracer", "SixShooter", from, hitPos)
+	Remotes.Effect:FireAllClients("Swing", lawman.Model, "SixShooter", "Shoot")
 	if result and result.Instance:IsDescendantOf(character) then
 		if NitroService.Get(player) > 0 then
 			NitroService.Detonate(player, nil)

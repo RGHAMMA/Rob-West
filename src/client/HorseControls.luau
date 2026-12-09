@@ -1,5 +1,5 @@
 --[[
-	HorseControls: the riding pose and the Dismount / Whistle buttons.
+	HorseControls: the Dismount / Whistle button. (The riding pose lives in ProceduralAnimation.)
 ]]
 
 local Players = game:GetService("Players")
@@ -11,41 +11,6 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
 
 local HorseControls = {}
-
-local sitTrack: AnimationTrack? = nil
-
-local function findSitAnimation(character: Model): Animation?
-	local animate = character:FindFirstChild("Animate")
-	local sit = animate and animate:FindFirstChild("sit")
-	return sit and sit:FindFirstChildOfClass("Animation")
-end
-
-local function updatePose(character: Model)
-	local mounted = character:GetAttribute("Mounted") == true
-	if mounted and not sitTrack then
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-		local animation = findSitAnimation(character)
-		if animator and animation then
-			local track = animator:LoadAnimation(animation)
-			track.Priority = Enum.AnimationPriority.Action
-			track.Looped = true
-			track:Play()
-			sitTrack = track
-		end
-	elseif not mounted and sitTrack then
-		sitTrack:Stop()
-		sitTrack = nil
-	end
-end
-
-local function watchCharacter(character: Model)
-	sitTrack = nil
-	updatePose(character)
-	character:GetAttributeChangedSignal("Mounted"):Connect(function()
-		updatePose(character)
-	end)
-end
 
 function HorseControls.Start()
 	local gui = Ui.ScreenGui("HorseControls", 2)
@@ -76,11 +41,6 @@ function HorseControls.Start()
 			Remotes.HorseAction:FireServer("Whistle")
 		end
 	end)
-
-	if player.Character then
-		watchCharacter(player.Character)
-	end
-	player.CharacterAdded:Connect(watchCharacter)
 end
 
 return HorseControls

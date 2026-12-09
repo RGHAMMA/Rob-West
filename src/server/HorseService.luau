@@ -95,15 +95,43 @@ local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
 		return part
 	end
 	add("Neck", Vector3.new(1.3, 2.8, 1.4), CFrame.new(0, 1.6, -3) * CFrame.Angles(math.rad(-30), 0, 0), color)
-	add("Head", Vector3.new(1.2, 1.2, 2.6), CFrame.new(0, 2.8, -4.3), color)
 	add("Mane", Vector3.new(0.4, 2.4, 1), CFrame.new(0, 2, -2.6) * CFrame.Angles(math.rad(-30), 0, 0), dark)
-	add("Tail", Vector3.new(0.5, 2.4, 0.5), CFrame.new(0, -0.2, 3.2) * CFrame.Angles(math.rad(25), 0, 0), dark)
-	for _, x in { -0.8, 0.8 } do
-		for _, z in { -2.3, 2.3 } do
-			add("Leg", Vector3.new(0.6, 3.2, 0.6), CFrame.new(x, -2.9, z), dark)
-		end
+
+	-- Moving parts are joined with Motor6Ds so each player's screen can animate
+	-- them (legs, head nod, tail swish). See client ProceduralAnimation.luau.
+	-- joint: where the joint sits on the body; hang: where the part's centre is from the joint.
+	local function addJointed(name: string, size: Vector3, joint: CFrame, hang: CFrame, partColor: Color3)
+		local part = Parts.Block({
+			Name = name,
+			Size = size,
+			CFrame = body.CFrame * joint * hang,
+			Color = partColor,
+			Material = Enum.Material.Fabric,
+			CanCollide = false,
+			Parent = model,
+		})
+		local motor = Instance.new("Motor6D")
+		motor.Name = name .. "Joint"
+		motor.Part0 = body
+		motor.Part1 = part
+		motor.C0 = joint
+		motor.C1 = hang:Inverse()
+		motor.Parent = body
+		return part
+	end
+	addJointed("Head", Vector3.new(1.2, 1.2, 2.6), CFrame.new(0, 2.8, -3.4), CFrame.new(0, 0, -0.9), color)
+	addJointed("Tail", Vector3.new(0.5, 2.4, 0.5), CFrame.new(0, 0.9, 3) * CFrame.Angles(math.rad(25), 0, 0), CFrame.new(0, -1.1, 0), dark)
+	for _, leg in { { "LegFL", -0.8, -2.3 }, { "LegFR", 0.8, -2.3 }, { "LegBL", -0.8, 2.3 }, { "LegBR", 0.8, 2.3 } } do
+		addJointed(leg[1], Vector3.new(0.6, 3.2, 0.6), CFrame.new(leg[2], -1.3, leg[3]), CFrame.new(0, -1.6, 0), dark)
 	end
 	model.PrimaryPart = body
+	-- only the body is anchored; everything else hangs off it
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part ~= body then
+			part.Anchored = false
+			part.Massless = true
+		end
+	end
 	return model, body
 end
 

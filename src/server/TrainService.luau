@@ -131,11 +131,22 @@ local function trainPart(root: BasePart?, props): BasePart
 	return part
 end
 
+-- Each guard turns on the spot (a Motor6D to the car) and has a gun arm that
+-- rises to aim and kicks back when firing.
+type GuardRig = { Turn: Motor6D, Shoulder: Motor6D, Base: CFrame, Car: BasePart }
+local guardRigs: { [Model]: GuardRig } = {}
+
+local SHOULDER_DOWN = CFrame.new(1.25, 1, 0)
+local function shoulderAt(degrees: number): CFrame
+	return SHOULDER_DOWN * CFrame.Angles(math.rad(degrees), 0, 0)
+end
+
 local function buildGuard(car: BasePart, model: Instance, offset: CFrame): Model
 	local guard = Instance.new("Model")
 	guard.Name = "Train Guard"
 	local cf = car.CFrame * offset
-	local root = trainPart(car, {
+	local base = offset * CFrame.new(0, 3, 0)
+	local root = trainPart(nil, {
 		Name = "HumanoidRootPart",
 		Size = Vector3.new(2, 2, 1),
 		CFrame = cf * CFrame.new(0, 3, 0),
@@ -143,27 +154,62 @@ local function buildGuard(car: BasePart, model: Instance, offset: CFrame): Model
 		CanCollide = false,
 		Parent = guard,
 	})
-	trainPart(car, {
+	root.Massless = true
+	local turn = Instance.new("Motor6D")
+	turn.Name = "Turn"
+	turn.Part0 = car
+	turn.Part1 = root
+	turn.C0 = base
+	turn.Parent = root
+
+	trainPart(root, {
 		Name = "Torso",
 		Size = Vector3.new(2, 3, 1),
 		CFrame = cf * CFrame.new(0, 2.5, 0),
 		Color = Color3.fromRGB(40, 50, 90),
 		Parent = guard,
 	})
-	local head = trainPart(car, {
+	trainPart(root, {
 		Name = "Head",
 		Size = Vector3.new(1.2, 1.2, 1.2),
 		CFrame = cf * CFrame.new(0, 4.6, 0),
 		Color = Color3.fromRGB(230, 190, 150),
 		Parent = guard,
 	})
-	trainPart(car, {
+	trainPart(root, {
 		Name = "Hat",
 		Size = Vector3.new(2, 0.4, 2),
 		CFrame = cf * CFrame.new(0, 5.3, 0),
 		Color = Color3.fromRGB(50, 40, 30),
 		Parent = guard,
 	})
+
+	-- gun arm: hangs down until there's someone to shoot
+	local arm = trainPart(nil, {
+		Name = "GunArm",
+		Size = Vector3.new(0.5, 2, 0.5),
+		CFrame = root.CFrame * SHOULDER_DOWN * CFrame.new(0, -0.9, 0),
+		Color = Color3.fromRGB(40, 50, 90),
+		CanCollide = false,
+		Parent = guard,
+	})
+	arm.Massless = true
+	trainPart(arm, {
+		Name = "Gun",
+		Size = Vector3.new(0.3, 0.9, 0.4),
+		CFrame = arm.CFrame * CFrame.new(0, -1.2, 0),
+		Color = Color3.fromRGB(30, 30, 30),
+		CanCollide = false,
+		Parent = guard,
+	})
+	local shoulder = Instance.new("Motor6D")
+	shoulder.Name = "Shoulder"
+	shoulder.Part0 = root
+	shoulder.Part1 = arm
+	shoulder.C0 = SHOULDER_DOWN
+	shoulder.C1 = CFrame.new(0, 0.9, 0)
+	shoulder.Parent = root
+
 	local humanoid = Instance.new("Humanoid")
 	humanoid.MaxHealth = T.GuardHealth
 	humanoid.Health = T.GuardHealth
@@ -173,12 +219,46 @@ local function buildGuard(car: BasePart, model: Instance, offset: CFrame): Model
 	humanoid.Parent = guard
 	guard.PrimaryPart = root
 	guard.Parent = model
+	guardRigs[guard] = { Turn = turn, Shoulder = shoulder, Base = base, Car = car }
 	humanoid.Died:Connect(function()
+		shoulder.C0 = shoulderAt(-20) -- slump
 		task.delay(0.6, function()
 			guard:Destroy()
 		end)
 	end)
+	guard.Destroying:Connect(function()
+		guardRigs[guard] = nil
+	end)
 	return guard
+end
+
+-- Turn a guard toward a spot (or back to facing outward) and raise / lower the arm
+local function aimGuard(guard: Model, target: Vector3?)
+	local rig = guardRigs[guard]
+	if not rig then
+		return
+	end
+	if target then
+		local rel = (rig.Car.CFrame * rig.Base):PointToObjectSpace(target)
+		local yaw = math.atan2(-rel.X, -rel.Z)
+		rig.Turn.C0 = rig.Base * CFrame.Angles(0, yaw, 0)
+		rig.Shoulder.C0 = shoulderAt(90)
+	else
+		rig.Shoulder.C0 = SHOULDER_DOWN
+	end
+end
+
+local function guardRecoil(guard: Model)
+	local rig = guardRigs[guard]
+	if not rig then
+		return
+	end
+	rig.Shoulder.C0 = shoulderAt(115)
+	task.delay(0.15, function()
+		if guardRigs[guard] then
+			rig.Shoulder.C0 = shoulderAt(90)
+		end
+	end)
 end
 
 local function buildCar(kind: string, cf: CFrame, model: Folder, guards: { Model }): BasePart
@@ -370,8 +450,11 @@ local function guardsShoot()
 					end
 				end
 			end
-			if best and best.Character then
-				local root = best.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+			local bestRoot = best and best.Character and best.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			aimGuard(guard, if bestRoot then bestRoot.Position else nil)
+			if best and best.Character and bestRoot then
+				local root = bestRoot
+				guardRecoil(guard)
 				local result = Workspace:Raycast(head.Position, (root.Position - head.Position).Unit * T.GuardRange, params)
 				local hitPos = if result then result.Position else root.Position
 				Remotes.Effect:FireAllClients("Tracer", "SixShooter", head.Position, hitPos)

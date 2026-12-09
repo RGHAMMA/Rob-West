@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local NpcAnim = require(script.Parent.NpcAnim)
 local NitroService = require(script.Parent.NitroService)
 local LootService = require(script.Parent.LootService)
 local CollectorService = require(script.Parent.CollectorService)
@@ -45,7 +46,7 @@ type Bot = {
 	LastShot: number,
 	LastPos: Vector3,
 	LeftAt: number,
-	Track: AnimationTrack?,
+	Anims: NpcAnim.Anims?,
 }
 
 local bots: { Bot } = {}
@@ -53,7 +54,6 @@ local folder: Folder
 local rng = Random.new()
 local pendingRespawns: { [string]: number } = {} -- bots waiting to respawn, per faction
 
-local RUN_ANIMATION = "rbxassetid://507767714"
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -127,16 +127,9 @@ local function spawnBot(faction: string)
 		LastShot = 0,
 		LastPos = root.Position,
 		LeftAt = 0,
-		Track = nil,
+		Anims = nil,
 	}
-	local animator = humanoid:FindFirstChildOfClass("Animator")
-	if animator then
-		local animation = Instance.new("Animation")
-		animation.AnimationId = RUN_ANIMATION
-		local track = animator:LoadAnimation(animation)
-		track.Looped = true
-		bot.Track = track
-	end
+	bot.Anims = NpcAnim.Setup(humanoid)
 	humanoid.Died:Connect(function()
 		onBotDied(bot)
 	end)
@@ -215,8 +208,8 @@ end
 
 local function moveTo(bot: Bot, target: Vector3)
 	bot.Humanoid:MoveTo(target)
-	if bot.Track and not bot.Track.IsPlaying then
-		bot.Track:Play()
+	if bot.Anims then
+		NpcAnim.Moving(bot.Anims)
 	end
 	if (bot.Root.Position - bot.LastPos).Magnitude < 0.4 then
 		bot.Humanoid.Jump = true -- stuck on something
@@ -225,8 +218,8 @@ end
 
 local function stop(bot: Bot)
 	bot.Humanoid:MoveTo(bot.Root.Position)
-	if bot.Track and bot.Track.IsPlaying then
-		bot.Track:Stop()
+	if bot.Anims then
+		NpcAnim.Stopped(bot.Anims)
 	end
 end
 
@@ -250,6 +243,7 @@ local function shoot(bot: Bot, target: Model, targetRoot: BasePart, targetHumano
 	local result = Workspace:Raycast(from, direction * BC.Range, params)
 	local hitPos = if result then result.Position else from + direction * BC.Range
 	Remotes.Effect:FireAllClients("Tracer", weaponName, from, hitPos)
+	Remotes.Effect:FireAllClients("Swing", bot.Model, weaponName, "Shoot")
 	if not result or not result.Instance:IsDescendantOf(target) then
 		return
 	end
@@ -303,6 +297,7 @@ local function think(bot: Bot, enemies: { Enemy }, collectorSpots, heist: boolea
 
 	-- 1. Fight any enemy close by
 	local enemy = nearest(bot, enemies, BC.SightRange)
+	bot.Model:SetAttribute("Aiming", enemy ~= nil and (enemy.Root.Position - pos).Magnitude <= BC.Range)
 	if enemy then
 		local d = (enemy.Root.Position - pos).Magnitude
 		if d > BC.Range * 0.5 then

@@ -36,6 +36,7 @@ function NpcGun.Shoot(shooter: Model, target: Model, targetPlayer: Player?, dama
 	local result = Workspace:Raycast(head.Position, direction * range, params)
 	local hitPos = if result then result.Position else head.Position + direction * range
 	Remotes.Effect:FireAllClients("Tracer", "SixShooter", head.Position, hitPos)
+	Remotes.Effect:FireAllClients("Swing", shooter, "SixShooter", "Shoot")
 	if not result or not result.Instance:IsDescendantOf(target) then
 		return false
 	end

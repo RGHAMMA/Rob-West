@@ -253,6 +253,10 @@ function CombatService.Init()
 			return
 		end
 
+		-- Everyone else sees the arm swing / throw / recoil (see client ProceduralAnimation)
+		local style = if throwing then "Throw" elseif weapon.Kind == "Ranged" then "Shoot" elseif weaponName == "Spear" then "Stab" else "Slash"
+		Remotes.Effect:FireAllClients("Swing", character, weaponName, style)
+
 		if throwing then
 			doRanged(player, character, weaponName, aimAt, weapon.Throw.Damage, weapon.Throw.Range, 1, 1)
 		elseif weapon.Kind == "Melee" then

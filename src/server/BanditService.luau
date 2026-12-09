@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Parts = require(script.Parent.Parts)
 local LootService = require(script.Parent.LootService)
 local NpcGun = require(script.Parent.NpcGun)
+local NpcAnim = require(script.Parent.NpcAnim)
 
 local B = Config.Bandits
 
@@ -114,6 +115,8 @@ local function spawnBandit(camp: Camp, index: number)
 		root:SetNetworkOwner(nil)
 	end)
 
+	NpcAnim.Setup(humanoid) -- idle sway while they hold their ground
+
 	humanoid.Died:Connect(function()
 		local resource = Config.Resources[rng:NextInteger(1, #Config.Resources)]
 		local amount = rng:NextInteger(B.LootAmount[1], B.LootAmount[2]) * (if ghost then 2 else 1)
@@ -209,6 +212,7 @@ function BanditService.Init()
 					local root = bandit:FindFirstChild("HumanoidRootPart") :: BasePart?
 					if bandit.Parent and humanoid and humanoid.Health > 0 and root then
 						local target, player = nearestTarget(root.Position, B.SightRange)
+						bandit:SetAttribute("Aiming", target ~= nil)
 						if target then
 							local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
 							-- face the target

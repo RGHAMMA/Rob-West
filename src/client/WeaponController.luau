@@ -8,12 +8,31 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Hud = require(script.Parent.Hud)
+local ProceduralAnimation = require(script.Parent.ProceduralAnimation)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
 
 local WeaponController = {}
+
+-- Which arm move matches this attack (the server picks the same one)
+local function styleFor(weaponName: string, weapon: any, aim: Vector3): string
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if weapon.Throw and root then
+		local flat = Vector3.new(aim.X - root.Position.X, 0, aim.Z - root.Position.Z).Magnitude
+		if flat > (weapon.Range or 0) + 2 then
+			return "Throw"
+		end
+	end
+	if weapon.Kind == "Ranged" then
+		return "Shoot"
+	elseif weaponName == "Spear" then
+		return "Stab"
+	end
+	return "Slash"
+end
 
 local hooked: { [Tool]: boolean } = {}
 local lastUse: { [string]: number } = {}
@@ -36,15 +55,15 @@ local function hookTool(tool: Tool)
 		end
 		lastUse[weaponName] = now
 
-		if weapon.Kind == "Melee" then
-			-- Plays the default "slash" arm swing
-			local anim = Instance.new("StringValue")
-			anim.Name = "toolanim"
-			anim.Value = "Slash"
-			anim.Parent = tool
+		local aim = mouse.Hit.Position
+		local style = styleFor(weaponName, weapon, aim)
+		if player.Character then
+			ProceduralAnimation.Play(player.Character, weaponName, style)
+		end
+		if weapon.Kind == "Melee" and style ~= "Throw" then
 			Hud.Flash("Swing!")
 		end
-		Remotes.Attack:FireServer(weaponName, mouse.Hit.Position)
+		Remotes.Attack:FireServer(weaponName, aim)
 	end)
 
 	tool.Destroying:Connect(function()

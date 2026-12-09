@@ -35,6 +35,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Ghost town** | An abandoned town and mine in the far north-east corner of no-man's-land, haunted by 4 tough ghost outlaws. Clear them, then hold **E** on the strongbox at the mine entrance for 8 of each resource, with a 15% chance of the rare **Ghost Lantern** (a glowing lantern on your hip, saved forever). The ghosts and strongbox come back after 2 minutes. |
 | **Bounty board** | Walk up to the board in the Trading Post and hold **E** to see jobs: hunt a wanted player, escort a supply wagon, or clear a bandit camp. One job at a time; each pays all three resources. |
 | **Weekly events** | Each week features one event: **Gold Rush** (gold counts double and rich gold rocks pop up in no-man's-land), **Stampede** (buffalo herds charge across no-man's-land; they trample you but give lots of Game) or **Dust Storm** (thick dust, you can barely see). During its week the event runs every 20 minutes for 5 minutes. In Studio the first one starts a minute after Play; set `Config.Events.ForceEvent` (for example to `"Stampede"`) to choose which. |
+| **Animation** | All done in code, so nothing has to be uploaded. Horses move their legs and bob their heads, with a walk, trot and gallop depending on speed, and riders sit astride with their knees bent. Knife, tomahawk and axe chop (the axe slower and heavier), the spear thrusts, and thrown weapons wind up over the shoulder. Holding a bow or gun raises it to aim where your camera looks, with a kick on every shot. Bots, lawmen and bandits stand with an idle sway, run when moving and raise their guns at a target. Train guards turn to face you, raise their pistol arm and kick back when they fire. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
@@ -152,6 +153,7 @@ src/server/            ServerScriptService.Server
   WagonService.luau      moving gunpowder supply wagons
   BanditService.luau     bandit camps
   NpcGun.luau            shooting for bandits
+  NpcAnim.luau           run and idle animations for NPCs
   GhostTownService.luau  the ghost town, its ghost gang and strongbox
   CosmeticService.luau   cosmetic items (Ghost Lantern)
   BountyService.luau     bounty board jobs
@@ -166,7 +168,8 @@ src/client/            StarterPlayerScripts.Client
   WeaponController.luau  sends attacks to the server
   Effects.luau           bullet and arrow tracers, hit marker
   PromptFilter.luau      shows each player only the prompts meant for them
-  HorseControls.luau     riding pose, Dismount and Whistle buttons
+  HorseControls.luau     Dismount and Whistle buttons
+  ProceduralAnimation.luau  horse gaits, riding pose, weapon swings, aiming
   WeaponsMenu.luau       the weapon crafting menu
   BountyBoard.luau       the bounty board jobs window
 ```
