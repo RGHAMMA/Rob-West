@@ -727,7 +727,8 @@ end
 -- Wild horse ranges (all in the prairie)
 ---------------------------------------------------------------------------
 
--- Common horses roam the whole prairie, Mustangs only north of the river, and
+-- Common horses roam the whole prairie, Mustangs only north of the river,
+-- Quarter Horses along the river and lake banks (either side), and
 -- Appaloosas only in the prairie close under the mountains.
 function Landscape.IsHorseRange(breed: string, p: Vector3): boolean
 	if Landscape.BiomeAt(p.X, p.Z) ~= "Prairie" or Landscape.FactionAt(p.X, p.Z) then
@@ -735,6 +736,10 @@ function Landscape.IsHorseRange(breed: string, p: Vector3): boolean
 	end
 	if breed == "Common" then
 		return true
+	end
+	if breed == "QuarterHorse" then
+		local d = Landscape.WaterDistance(p.X, p.Z)
+		return d > 8 and d < Config.Horses.QuarterHorseWaterDistance * S
 	end
 	if not Landscape.IsNorthOfRiver(p.X, p.Z) then
 		return false

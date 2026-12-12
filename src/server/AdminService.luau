@@ -203,16 +203,13 @@ local function buildPlaces()
 		return nil -- filled in per player below
 	end)
 	-- Wild horse ranges: commons anywhere on the prairie, mustangs north of
-	-- the river, appaloosas only near the mountains. A fresh spot each time.
-	addPlace("HorsesCommon", function()
-		return HorseService.RangePoint("Common")
-	end)
-	addPlace("HorsesMustang", function()
-		return HorseService.RangePoint("Mustang")
-	end)
-	addPlace("HorsesAppaloosa", function()
-		return HorseService.RangePoint("Appaloosa")
-	end)
+	-- the river, quarter horses on the river and lake banks, appaloosas only
+	-- near the mountains. A fresh spot each time.
+	for _, breed in Config.Horses.BreedOrder do
+		addPlace("Horses" .. breed, function()
+			return HorseService.RangePoint(breed)
+		end)
+	end
 	addPlace("Station", function()
 		-- On the platform, beside the track on the town side.
 		local p = Landscape.RailwayAt(Landscape.StationDistance)
@@ -330,7 +327,7 @@ add("weapon", "weapon <name|all>", "Give yourself a weapon (" .. table.concat(ke
 	return false, `You already have a {name}.`
 end, { "gun", "w" })
 
-local BREEDS = keys(Config.Horses.Breeds)
+local BREEDS = Config.Horses.BreedOrder
 
 add("horse", "horse [breed]", "Get your own horse, next to you (" .. table.concat(BREEDS, ", ") .. ")", function(player, args)
 	local breed = match(args[1] or "Appaloosa", BREEDS)
@@ -346,6 +343,12 @@ add("horse", "horse [breed]", "Get your own horse, next to you (" .. table.conca
 	end
 	HorseService.AdminGive(player, breed, CFrame.new(spotInFront(root, 6)) * root.CFrame.Rotation)
 	return true, `Here's your {Config.Horses.Breeds[breed].DisplayName}. Hold E on it to ride.`
+end)
+
+add("hurthorse", "hurthorse [amount]", "Take health off your own horse (to test horse health and healing)", function(player, args)
+	local amount = tonumber(args[1]) or 100
+	local ok, text = HorseService.AdminHurt(player, amount)
+	return ok, text
 end)
 
 add("wildhorse", "wildhorse [breed] [count]", "Spawn wild horses in front of you to tame", function(player, args)

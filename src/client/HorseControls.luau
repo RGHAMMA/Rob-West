@@ -1,5 +1,6 @@
 --[[
-	HorseControls: the riding pose and the Dismount / Whistle buttons.
+	HorseControls: the seated upper-body pose and the Dismount / Whistle buttons.
+	(The legs-astride riding pose and horse gaits are in HorseAnimation.)
 ]]
 
 local Players = game:GetService("Players")

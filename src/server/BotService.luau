@@ -8,6 +8,8 @@
 	    sometimes ride out to fight the Nitro Express guards.
 	  - What they don't do: place bases, trade, use dynamite, or crack the safe.
 	  - A bit weaker than players, with a "Deputy" or "Drifter" name tag.
+	  - Dressed for their faction (see NpcOutfits): Outlaws in black leather,
+	    Warriors in buckskin and feathers, Settlers as cowboys and farmers.
 	  - When they go down they drop a small bag of resources, never weapons.
 	  - When a real player joins their faction, one bot walks away and vanishes
 	    once nobody is close enough to see it.
@@ -27,6 +29,7 @@ local NitroService = require(script.Parent.NitroService)
 local LootService = require(script.Parent.LootService)
 local CollectorService = require(script.Parent.CollectorService)
 local TrainService = require(script.Parent.TrainService)
+local NpcOutfits = require(script.Parent.NpcOutfits)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local BC = Config.Bots
@@ -77,15 +80,8 @@ end
 local onBotDied: (Bot) -> ()
 
 local function spawnBot(faction: string, at: Vector3?, admin: boolean?)
-	local info = Config.Factions[faction]
 	local description = Instance.new("HumanoidDescription")
-	local skin = Color3.fromRGB(210, 170, 130)
-	description.HeadColor = skin
-	description.LeftArmColor = skin
-	description.RightArmColor = skin
-	description.TorsoColor = info.Color
-	description.LeftLegColor = info.Color:Lerp(Color3.new(0, 0, 0), 0.5)
-	description.RightLegColor = info.Color:Lerp(Color3.new(0, 0, 0), 0.5)
+	local look = NpcOutfits.Describe(faction, rng, description)
 	local ok, model = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
 	end)
@@ -93,6 +89,7 @@ local function spawnBot(faction: string, at: Vector3?, admin: boolean?)
 		warn("Couldn't create a bot:", model)
 		return
 	end
+	NpcOutfits.Dress(model, look, rng)
 	local name = BC.Names[faction] or "Drifter"
 	model.Name = name
 	model:SetAttribute("BotFaction", faction)
