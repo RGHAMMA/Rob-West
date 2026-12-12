@@ -477,7 +477,9 @@ local function buildWeaponHint(gui: ScreenGui)
 		elseif weapon.Kind == "Melee" then
 			hint.Text = `{weapon.DisplayName} ready: get close and {action} to strike`
 		else
-			hint.Text = `{weapon.DisplayName} ready: {action} where you want to shoot. Shoot deer and buffalo for meat and hides!`
+			hint.Text = if isTouch()
+				then `{weapon.DisplayName} ready: tap Aim to aim, tap to shoot. Shoot deer and buffalo for meat and hides!`
+				else `{weapon.DisplayName} ready: hold right-click to aim, click to shoot. Shoot deer and buffalo for meat and hides!`
 		end
 	end
 

@@ -67,7 +67,7 @@ local function groundBelow(position: Vector3, ignore: { Instance }): Vector3
 	return if result then result.Position else position - Vector3.new(0, 3, 0)
 end
 
--- A thrown weapon flying in a gentle arc from the thrower's hand to where it lands.
+-- A thrown weapon (or an arrow) flying in a gentle arc from the thrower's hand to where it lands.
 -- sticks = true: it hit the ground or a wall and stays stuck in it.
 -- sticks = false: it hit someone, so it bounces off and drops to the ground.
 local function thrown(weaponName: string, from: Vector3, to: Vector3, flight: number, sticks: boolean)
@@ -77,7 +77,7 @@ local function thrown(weaponName: string, from: Vector3, to: Vector3, flight: nu
 	end
 	flight = math.max(tonumber(flight) or 0.3, 0.05)
 	local distance = (to - from).Magnitude
-	local arc = math.min(distance * 0.06, 5)
+	local arc = math.min(distance * (if weaponName == "Arrow" then 0.015 else 0.06), 5)
 	local spinRate = (SPINS_PER_SECOND[weaponName] or 0) * math.pi * 2
 	local length = (model.PrimaryPart :: BasePart).Size.Z
 

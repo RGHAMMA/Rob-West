@@ -27,6 +27,8 @@ WeaponLooks.Looks = {
 	Axe = { Size = Vector3.new(0.4, 1.2, 3), Color = Color3.fromRGB(150, 150, 155), Material = Enum.Material.Metal },
 	Shotgun = { Size = Vector3.new(0.35, 0.6, 3.4), Color = Color3.fromRGB(80, 55, 35), Material = Enum.Material.Wood, GripForward = 0.8 },
 	Rifle = { Size = Vector3.new(0.3, 0.5, 4.6), Color = Color3.fromRGB(90, 60, 40), Material = Enum.Material.Wood, GripForward = 1 },
+	-- not a weapon you hold: the arrow the bow shoots
+	Arrow = { Size = Vector3.new(0.1, 0.1, 2.6), Color = Color3.fromRGB(150, 115, 75), Material = Enum.Material.Wood },
 } :: { [string]: Look }
 
 -- Small extra pieces (an axe head, a spear tip), relative to the handle's centre.
@@ -34,6 +36,10 @@ local METAL = Color3.fromRGB(175, 175, 180)
 local EXTRAS: { [string]: { { Name: string, Size: Vector3, Offset: CFrame, Color: Color3, Material: Enum.Material } } } = {
 	Tomahawk = {
 		{ Name = "Head", Size = Vector3.new(0.18, 0.9, 0.55), Offset = CFrame.new(0, 0.3, -0.85), Color = METAL, Material = Enum.Material.Metal },
+	},
+	Arrow = {
+		{ Name = "Tip", Size = Vector3.new(0.22, 0.22, 0.35), Offset = CFrame.new(0, 0, -1.4) * CFrame.Angles(0, 0, math.rad(45)), Color = METAL, Material = Enum.Material.Metal },
+		{ Name = "Fletching", Size = Vector3.new(0.04, 0.3, 0.5), Offset = CFrame.new(0, 0, 1.1), Color = Color3.fromRGB(235, 230, 215), Material = Enum.Material.Fabric },
 	},
 	Spear = {
 		{ Name = "Tip", Size = Vector3.new(0.35, 0.35, 1), Offset = CFrame.new(0, 0, -3.9) * CFrame.Angles(0, 0, math.rad(45)), Color = METAL, Material = Enum.Material.Metal },
