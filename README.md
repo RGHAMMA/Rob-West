@@ -26,7 +26,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train leaves the station south of town and does one loop of the railway through all three faction areas. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
 | **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
-| **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown: click to strike, press **Q** to throw where your mouse points (the **Throw** button on a phone throws toward the middle of the screen; **Y** on a controller). Crafted weapons are saved. |
+| **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown: click close to strike, or further away to throw. Crafted weapons are saved. |
 | **Loot bags** | When anyone goes down, a bag drops where they fell with 20% of their resources and all their crafted weapons (starter weapons never drop). Anyone can hold **E** to pick it up and use the weapons, whatever their faction. Bags vanish after 2 minutes. |
 | **Bots** | Each faction is topped up with bots until it has 10 (real players + bots), up to 30 bots per server. They're named **Deputy** (Settlers) or **Drifter** (Warriors and Outlaws) and marked "(bot)". They wander their own area, shoot enemies who come close, rush to defend their faction's collectors, and some head out to fight the train guards when the Nitro Express runs. They're a bit weaker than players, drop a small bag of their faction's resource, and never drop weapons. When a real player joins a faction, one of its bots walks off and vanishes out of sight. |
 | **Supply wagons** | Covered gunpowder wagons roll along the road between the Trading Post and the Outlaw Badlands (one every minute, up to 2 at a time). Hold **E** on one to raid a crate of gunpowder (3 crates per wagon). No raiding inside town. |
@@ -35,7 +35,6 @@ blocks so the game loop can be tested before real art goes in.
 | **Ghost town** | An abandoned town and mine in the far north-east corner of no-man's-land, haunted by 4 tough ghost outlaws. Clear them, then hold **E** on the strongbox at the mine entrance for 8 of each resource, with a 15% chance of the rare **Ghost Lantern** (a glowing lantern on your hip, saved forever). The ghosts and strongbox come back after 2 minutes. |
 | **Bounty board** | Walk up to the board in the Trading Post and hold **E** to see jobs: hunt a wanted player, escort a supply wagon, or clear a bandit camp. One job at a time; each pays all three resources. |
 | **Weekly events** | Each week features one event: **Gold Rush** (gold counts double and rich gold rocks pop up in no-man's-land), **Stampede** (buffalo herds charge across no-man's-land; they trample you but give lots of Game) or **Dust Storm** (thick dust, you can barely see). During its week the event runs every 20 minutes for 5 minutes. In Studio the first one starts a minute after Play; set `Config.Events.ForceEvent` (for example to `"Stampede"`) to choose which. |
-| **Animation** | All done in code, so nothing has to be uploaded. Horses move their legs and bob their heads, with a walk, trot and gallop depending on speed, and riders sit astride with their knees bent. Knife, tomahawk and axe chop (the axe slower and heavier), the spear thrusts, and thrown weapons wind up over the shoulder. Holding a bow or gun raises it to aim where your camera looks, with a kick on every shot. Bots, lawmen and bandits stand with an idle sway, run when moving and raise their guns at a target. Train guards turn to face you, raise their pistol arm and kick back when they fire. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
@@ -153,7 +152,6 @@ src/server/            ServerScriptService.Server
   WagonService.luau      moving gunpowder supply wagons
   BanditService.luau     bandit camps
   NpcGun.luau            shooting for bandits
-  NpcAnim.luau           run and idle animations for NPCs
   GhostTownService.luau  the ghost town, its ghost gang and strongbox
   CosmeticService.luau   cosmetic items (Ghost Lantern)
   BountyService.luau     bounty board jobs
@@ -168,8 +166,7 @@ src/client/            StarterPlayerScripts.Client
   WeaponController.luau  sends attacks to the server
   Effects.luau           bullet and arrow tracers, hit marker
   PromptFilter.luau      shows each player only the prompts meant for them
-  HorseControls.luau     Dismount and Whistle buttons
-  ProceduralAnimation.luau  horse gaits, riding pose, weapon swings, aiming
+  HorseControls.luau     riding pose, Dismount and Whistle buttons
   WeaponsMenu.luau       the weapon crafting menu
   BountyBoard.luau       the bounty board jobs window
 ```

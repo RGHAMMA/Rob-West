@@ -214,7 +214,7 @@ function CombatService.OnPlayerDied(victim: Player): Player?
 end
 
 function CombatService.Init()
-	Remotes.Attack.OnServerEvent:Connect(function(player: Player, weaponName: unknown, aim: unknown, wantsThrow: unknown)
+	Remotes.Attack.OnServerEvent:Connect(function(player: Player, weaponName: unknown, aim: unknown)
 		if typeof(weaponName) ~= "string" or typeof(aim) ~= "Vector3" then
 			return
 		end
@@ -236,9 +236,10 @@ function CombatService.Init()
 			return
 		end
 
-		-- Throwable weapons are thrown with their own button (Q / Throw)
+		-- Throwable weapons: aim further away than melee reach to throw
 		local aimAt = aim :: Vector3
-		local throwing = weapon.Throw ~= nil and wantsThrow == true
+		local throwing = weapon.Throw ~= nil
+			and (Vector3.new(aimAt.X - root.Position.X, 0, aimAt.Z - root.Position.Z)).Magnitude > weapon.Range + 2
 		local cooldown = if throwing then weapon.Throw.Cooldown else weapon.Cooldown
 
 		local now = os.clock()
@@ -251,10 +252,6 @@ function CombatService.Init()
 			Notify.Send(player, "No fighting in the Trading Post.", "error")
 			return
 		end
-
-		-- Everyone else sees the arm swing / throw / recoil (see client ProceduralAnimation)
-		local style = if throwing then "Throw" elseif weapon.Kind == "Ranged" then "Shoot" elseif weaponName == "Spear" then "Stab" else "Slash"
-		Remotes.Effect:FireAllClients("Swing", character, weaponName, style)
 
 		if throwing then
 			doRanged(player, character, weaponName, aimAt, weapon.Throw.Damage, weapon.Throw.Range, 1, 1)
