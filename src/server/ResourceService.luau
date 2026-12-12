@@ -1,11 +1,16 @@
 --[[
 	ResourceService: resource nodes and how players gather from them.
 
-	  Gold        - hold the prompt on a gold rock to mine it. Most gold rocks are
-	                along the south bank of the river; a few are in Settler Valley.
-	  Gunpowder   - hold the prompt on a stack of powder kegs. Most are in the
-	                badlands (a few in the desert and sagebrush), plus small
-	                depots. The moving supply wagons are in WagonService.
+	  Gold        - hold the prompt on a gold rock to mine it (needs a pickaxe,
+	                see GearService). Most gold rocks are along the south bank of
+	                the river; a few are in Settler Valley. Small gold pieces lie
+	                along and in the river: anyone can pick those up by hand for
+	                1 gold, and each spot gets a new one 5 minutes later.
+	  Gunpowder   - hold the prompt on a pile of powder kegs. One take empties
+	                it; it vanishes and a new pile turns up somewhere else
+	                3 minutes later. Most are in the badlands (a few in the desert
+	                and sagebrush), plus small depots. The moving powder wagons
+	                are in WagonService.
 	  Meat & Hide - hunt deer (in the forest) and buffalo (in herds on the prairie
 	                north of the river). Every kill drops both.
 
@@ -26,6 +31,7 @@ local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
+local GearService = require(script.Parent.GearService)
 
 local G = Config.Gathering
 
@@ -145,7 +151,7 @@ local function buildPowderDepot(model: Model, pos: Vector3): BasePart
 end
 
 -- kind: "GoldRock", "EventGoldRock" (Gold Rush only), "PowderKegs" or "PowderDepot"
-local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Model
+local function createPromptNode(kind: string, pos: Vector3, rich: boolean, onEmptied: (() -> ())?): Model
 	local isGold = kind == "GoldRock" or kind == "EventGoldRock"
 	local resource = if isGold then "Gold" else "Gunpowder"
 	local model = Instance.new("Model")
@@ -163,7 +169,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Mode
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = if isGold then "Mine gold" else "Take powder"
-	prompt.ObjectText = if rich then "Rich node (x2)" else ""
+	prompt.ObjectText = if rich then "Rich node (x2) - needs a pickaxe" elseif isGold then "Needs a pickaxe" else ""
 	prompt.HoldDuration = G.PromptHoldSeconds
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
@@ -188,6 +194,22 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Mode
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		if isGold and not GearService.Has(player) then
+			Notify.Send(player, "You need a pickaxe to mine gold rocks. Buy one at the General Store in town, or pick up gold pieces along the river.", "error")
+			return
+		end
+
+		if kind == "PowderKegs" then
+			-- one take empties the pile: it vanishes (a new one turns up elsewhere later)
+			usesLeft = 0
+			prompt.Enabled = false
+			give(player, resource, G.PowderKegYield)
+			model:Destroy()
+			if onEmptied then
+				onEmptied()
+			end
 			return
 		end
 
@@ -415,10 +437,160 @@ local function isGoldBank(p: Vector3): boolean
 		and Zones.GetZone(p) == "NoMansLand"
 end
 
+-- A pile of powder kegs at a random spot. When someone empties it, it vanishes
+-- and a new pile turns up at another spot PowderKegRespawnSeconds later.
+local function spawnKegPile(inBadlands: boolean)
+	local p = flatSpot(function(q)
+		local biome = Landscape.BiomeAt(q.X, q.Z)
+		if inBadlands then
+			return biome == "Badlands"
+		end
+		return biome == "Desert" or biome == "Scrub"
+	end, 6)
+	if not p then
+		task.delay(G.PowderKegRespawnSeconds, spawnKegPile, inBadlands)
+		return
+	end
+	createPromptNode("PowderKegs", p, false, function()
+		task.delay(G.PowderKegRespawnSeconds, spawnKegPile, inBadlands)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Gold pieces: small nuggets along and in the river. Anyone can pick one up
+-- by hand (no pickaxe) for 1 gold. Each spot gets a new piece later.
+---------------------------------------------------------------------------
+
+local goldPiecesFolder: Folder
+local goldPieceRespawns: { () -> () } = {} -- for the admin "refill" command
+
+local function terrainY(x: number, z: number): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+	local hit = Workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -400, 0), params)
+	return if hit then hit.Position.Y else Landscape.HeightAt(x, z)
+end
+
+-- Spots spread evenly along the river: some on the riverbed, the rest on the
+-- banks. Kept away from bridges. Same spots on every server.
+local function goldPieceSpots(): { Vector3 }
+	local points = Landscape.River.Points
+	local lengths = { 0 }
+	for i = 2, #points do
+		lengths[i] = lengths[i - 1] + (points[i] - points[i - 1]).Magnitude
+	end
+	local total = lengths[#points]
+	local crossings = {}
+	for _, c in Landscape.RiverTrackCrossings() do
+		table.insert(crossings, c.Position)
+	end
+	for _, c in Landscape.RiverRoadCrossings() do
+		table.insert(crossings, c.Position)
+	end
+	local half = Landscape.River.Width / 2
+	local spotRng = Random.new(1849)
+	local spots = {}
+	for i = 1, G.GoldPieces do
+		local inWater = spotRng:NextNumber() < G.GoldPiecesInWater
+		for try = 1, 40 do
+			-- spread evenly; if this stretch is all bridge, look a bit further along
+			local d = (i - spotRng:NextNumber() + (try - 1) * 0.37) / G.GoldPieces * total % total
+			local seg = 2
+			while seg < #points and lengths[seg] < d do
+				seg += 1
+			end
+			local a, b = points[seg - 1], points[seg]
+			local t = math.clamp((d - lengths[seg - 1]) / math.max(1, lengths[seg] - lengths[seg - 1]), 0, 1)
+			local centre = a:Lerp(b, t)
+			local dir = (b - a) * Vector3.new(1, 0, 1)
+			local side = Vector3.new(-dir.Z, 0, dir.X).Unit
+			local offset = if inWater
+				then spotRng:NextNumber(-(half - 3), half - 3)
+				else (half + spotRng:NextNumber(2, G.GoldPieceBankDistance)) * (if spotRng:NextNumber() < 0.5 then -1 else 1)
+			local p = centre + side * offset
+			local clear = math.abs(p.X) < Config.Map.GroundSize / 2 - 30 and math.abs(p.Z) < Config.Map.GroundSize / 2 - 30
+			for _, c in crossings do
+				if ((c - p) * Vector3.new(1, 0, 1)).Magnitude < 18 then
+					clear = false
+				end
+			end
+			if clear and (inWater or not Landscape.IsOnFeature(p, 2, true)) then
+				table.insert(spots, Vector3.new(p.X, 0, p.Z))
+				break
+			end
+		end
+	end
+	return spots
+end
+
+-- One gold piece spot. respawns = false for admin-spawned pieces (gone for good once taken).
+local function createGoldPiece(spot: Vector3, respawns: boolean): BasePart
+	local y = terrainY(spot.X, spot.Z)
+	local nugget = Parts.Block({
+		Name = "GoldPiece",
+		Size = Vector3.new(0.7, 0.45, 0.55),
+		CFrame = CFrame.new(spot.X, y + 0.2, spot.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), math.rad(12)),
+		Color = Config.ResourceInfo.Gold.Color,
+		Material = Enum.Material.Metal,
+		Reflectance = 0.25,
+		CanCollide = false,
+		Parent = goldPiecesFolder,
+	})
+	nugget:SetAttribute("InWater", Landscape.WaterDistance(spot.X, spot.Z) < 0)
+	local sparkles = Instance.new("Sparkles")
+	sparkles.SparkleColor = Color3.fromRGB(255, 220, 90)
+	sparkles.Parent = nugget
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Pick up gold"
+	prompt.ObjectText = "Gold piece"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12 -- reaches the riverbed while swimming
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = nugget
+
+	local function respawn()
+		if nugget.Parent and prompt.Enabled == false then
+			nugget.Transparency = 0
+			sparkles.Enabled = true
+			prompt.Enabled = true
+		end
+	end
+	if respawns then
+		table.insert(goldPieceRespawns, respawn)
+	end
+
+	prompt.Triggered:Connect(function(player: Player)
+		if not prompt.Enabled or not player:GetAttribute("Faction") then
+			return
+		end
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		prompt.Enabled = false
+		give(player, "Gold", G.GoldPieceYield)
+		if not respawns then
+			nugget:Destroy()
+			return
+		end
+		nugget.Transparency = 1
+		sparkles.Enabled = false
+		task.delay(G.GoldPieceRespawnSeconds, respawn)
+	end)
+	return nugget
+end
+
 function ResourceService.Init()
 	nodesFolder = Instance.new("Folder")
 	nodesFolder.Name = "ResourceNodes"
 	nodesFolder.Parent = Workspace
+	goldPiecesFolder = Instance.new("Folder")
+	goldPiecesFolder.Name = "GoldPieces"
+	goldPiecesFolder.Parent = nodesFolder
+	GearService.Init() -- the pickaxe and its shop
 
 	-- Gold: mostly along the south bank of the river, a few in Settler Valley
 	for _ = 1, G.GoldRiverNodes do
@@ -438,17 +610,12 @@ function ResourceService.Init()
 
 	-- Powder kegs: mostly in the badlands, the rest in the desert and sagebrush
 	for i = 1, G.PowderKegs do
-		local inBadlands = i <= math.floor(G.PowderKegs * G.PowderKegsInBadlands + 0.5)
-		local p = flatSpot(function(q)
-			local biome = Landscape.BiomeAt(q.X, q.Z)
-			if inBadlands then
-				return biome == "Badlands"
-			end
-			return biome == "Desert" or biome == "Scrub"
-		end, 6)
-		if p then
-			createPromptNode("PowderKegs", p, false)
-		end
+		spawnKegPile(i <= math.floor(G.PowderKegs * G.PowderKegsInBadlands + 0.5))
+	end
+
+	-- Small gold pieces along and in the river
+	for _, spot in goldPieceSpots() do
+		createGoldPiece(spot, true)
 	end
 	-- small powder depots
 	for _, spot in G.PowderDepotSpots do
@@ -483,11 +650,40 @@ function ResourceService.Init()
 	end
 end
 
--- Admin console: a stack of powder kegs at a spot (removed by the admin "clear" command).
+-- Admin console: a stack of powder kegs at a spot (removed by the admin "clear"
+-- command). These don't come back once taken.
 function ResourceService.AdminSpawnKegs(position: Vector3): Model
 	local model = createPromptNode("PowderKegs", position * Vector3.new(1, 0, 1), false)
 	model:SetAttribute("AdminSpawned", true)
 	return model
+end
+
+-- Admin console: a gold piece at a spot (doesn't come back once picked up).
+function ResourceService.AdminSpawnGoldPiece(position: Vector3): BasePart
+	local piece = createGoldPiece(position, false)
+	piece:SetAttribute("AdminSpawned", true)
+	return piece
+end
+
+-- Admin console: bring back every picked-up river gold piece right now.
+function ResourceService.RefillGoldPieces(): number
+	local n = 0
+	for _, piece in goldPiecesFolder:GetChildren() do
+		local prompt = piece:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt.Enabled then
+			n += 1
+		end
+	end
+	for _, respawn in goldPieceRespawns do
+		respawn()
+	end
+	return n
+end
+
+-- Where the river gold pieces are (first one), for the admin Travel tab.
+function ResourceService.FirstGoldPiece(): Vector3?
+	local piece = goldPiecesFolder and goldPiecesFolder:FindFirstChild("GoldPiece")
+	return if piece and piece:IsA("BasePart") then piece.Position else nil
 end
 
 return ResourceService
