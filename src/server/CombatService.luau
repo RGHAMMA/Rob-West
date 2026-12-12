@@ -1,5 +1,10 @@
 --[[
-	CombatService: knife (melee) and ranged weapons (bow, six-shooter).
+	CombatService: melee, ranged and thrown weapons.
+
+	Throwing (tomahawk, spear) has its own button on the client. The server
+	waits for the arm to swing through, then launches the weapon: every screen
+	draws it flying (Effects.luau) and the damage lands when it arrives. The
+	weapon disappears from your hand until the throw cooldown is over.
 
 	The client only says "I swung/shot this weapon toward this point".
 	The server checks the player really holds that weapon, enforces the cooldown,
@@ -20,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local WeaponLooks = require(ReplicatedStorage.Shared.WeaponLooks)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
@@ -33,6 +39,13 @@ local CombatService = {}
 
 local rng = Random.new()
 local lastAttackAt: { [Player]: number } = {}
+local lastThrowAt: { [Player]: number } = {}
+
+-- Seconds from pressing throw until the weapon leaves the hand. Matches the
+-- client throw move (CombatAnimation: 0.55 seconds, released at 42%).
+local THROW_RELEASE_SECONDS = 0.23
+-- How fast thrown weapons fly, in studs per second
+local THROW_SPEED = { Tomahawk = 100, Spear = 120 }
 local lastHitBy: { [Player]: { Attacker: Player, Time: number } } = {}
 
 type Target = { Kind: string, Model: Model, Humanoid: Humanoid? }
@@ -150,7 +163,7 @@ local function doMelee(player: Player, character: Model, root: BasePart, weapon)
 	end
 end
 
--- Fires one or more hitscan shots (bullets, arrows, pellets or a thrown weapon).
+-- Fires one or more hitscan shots (bullets, arrows or pellets).
 local function doRanged(player: Player, character: Model, weaponName: string, aim: Vector3, damage: number, range: number, spreadDegrees: number, pellets: number)
 	local head = character:FindFirstChild("Head") :: BasePart?
 	if not head then
@@ -188,6 +201,77 @@ local function doRanged(player: Player, character: Model, weaponName: string, ai
 	end
 end
 
+-- Hides or shows the weapon in your hand (it's "away" after a throw)
+local function setWeaponHidden(tool: Tool, hidden: boolean)
+	for _, part in tool:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Transparency = if hidden then 1 else 0
+		end
+	end
+end
+
+-- Throws the weapon you're holding toward aim.
+local function doThrow(player: Player, character: Model, tool: Tool, weaponName: string, aim: Vector3, weapon)
+	local throw = weapon.Throw
+	tool:SetAttribute("Thrown", true)
+	Remotes.Effect:FireAllClients("Swing", character, weaponName, "Throw")
+
+	task.delay(THROW_RELEASE_SECONDS, function()
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local head = character:FindFirstChild("Head") :: BasePart?
+		if not character.Parent or not tool.Parent or not head or not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		setWeaponHidden(tool, true)
+
+		-- aim from the eyes (like a gun), but the weapon flies out of your hand
+		local toAim = aim - head.Position
+		if toAim.Magnitude < 0.5 then
+			toAim = (character:GetPivot().LookVector)
+		end
+		local spread = math.rad(1)
+		local direction = (CFrame.lookAt(Vector3.zero, toAim.Unit) * CFrame.Angles(
+			rng:NextNumber(-spread, spread),
+			rng:NextNumber(-spread, spread),
+			0
+		)).LookVector
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = ignoreList(player, character)
+		local result = Workspace:Raycast(head.Position, direction * throw.Range, params)
+		local hitPosition = if result then result.Position else head.Position + direction * throw.Range
+
+		local hand = character:FindFirstChild("RightHand") :: BasePart?
+		local from = if hand then hand.Position else head.Position
+		local flight = (hitPosition - from).Magnitude / (THROW_SPEED[weaponName] or 100)
+		local target = if result then resolveTarget(result.Instance) else nil
+		-- true = it struck the ground or a wall and sticks there; false = it hit someone and drops
+		Remotes.Effect:FireAllClients("Thrown", weaponName, from, hitPosition, flight, target == nil and result ~= nil)
+
+		if target then
+			task.delay(flight, function()
+				if not player.Parent or not target.Model.Parent then
+					return
+				end
+				if Zones.IsInTown(hitPosition) then
+					return
+				end
+				if applyHit(player, target, throw.Damage, "Ranged") then
+					Remotes.Effect:FireClient(player, "Hit")
+				end
+			end)
+		end
+	end)
+
+	-- the weapon comes back to your hand when the throw cooldown ends
+	task.delay(throw.Cooldown * 0.9, function()
+		if tool.Parent then
+			setWeaponHidden(tool, false)
+			tool:SetAttribute("Thrown", nil)
+		end
+	end)
+end
+
 -- Called when a player's character dies: the killer loots some resources.
 -- Called when a player's character dies. Their resources and weapons drop in a
 -- loot bag (LootService); a knife kill also takes their nitroglycerin.
@@ -214,7 +298,7 @@ function CombatService.OnPlayerDied(victim: Player): Player?
 end
 
 function CombatService.Init()
-	Remotes.Attack.OnServerEvent:Connect(function(player: Player, weaponName: unknown, aim: unknown)
+	Remotes.Attack.OnServerEvent:Connect(function(player: Player, weaponName: unknown, aim: unknown, wantsThrow: unknown)
 		if typeof(weaponName) ~= "string" or typeof(aim) ~= "Vector3" then
 			return
 		end
@@ -230,32 +314,47 @@ function CombatService.Init()
 		if not tool or tool:GetAttribute("Weapon") ~= weaponName then
 			return
 		end
+		if tool:GetAttribute("Thrown") then
+			return -- it's still flying / not back in your hand yet
+		end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not humanoid or humanoid.Health <= 0 or not root then
 			return
 		end
 
-		-- Throwable weapons: aim further away than melee reach to throw
-		local aimAt = aim :: Vector3
-		local throwing = weapon.Throw ~= nil
-			and (Vector3.new(aimAt.X - root.Position.X, 0, aimAt.Z - root.Position.Z)).Magnitude > weapon.Range + 2
-		local cooldown = if throwing then weapon.Throw.Cooldown else weapon.Cooldown
-
-		local now = os.clock()
-		if now - (lastAttackAt[player] or 0) < cooldown * 0.85 then
+		-- Throwing is its own button (Q / Throw), only for throwable weapons
+		local throwing = wantsThrow == true and weapon.Throw ~= nil
+		if wantsThrow == true and not throwing then
 			return
 		end
-		lastAttackAt[player] = now
+
+		local now = os.clock()
+		if throwing then
+			if now - (lastThrowAt[player] or 0) < weapon.Throw.Cooldown * 0.85 then
+				return
+			end
+		elseif now - (lastAttackAt[player] or 0) < weapon.Cooldown * 0.85 then
+			return
+		end
 
 		if Zones.IsInTown(root.Position) then
 			Notify.Send(player, "No fighting in the Trading Post.", "error")
 			return
 		end
 
+		local aimAt = aim :: Vector3
 		if throwing then
-			doRanged(player, character, weaponName, aimAt, weapon.Throw.Damage, weapon.Throw.Range, 1, 1)
-		elseif weapon.Kind == "Melee" then
+			lastThrowAt[player] = now
+			lastAttackAt[player] = now
+			doThrow(player, character, tool, weaponName, aimAt, weapon)
+			return
+		end
+		lastAttackAt[player] = now
+
+		-- everyone else sees the move (your own screen already played it)
+		Remotes.Effect:FireAllClients("Swing", character, weaponName, WeaponLooks.AttackStyle(weaponName, weapon.Kind))
+		if weapon.Kind == "Melee" then
 			doMelee(player, character, root, weapon)
 		else
 			doRanged(player, character, weaponName, aimAt, weapon.Damage, weapon.Range, weapon.SpreadDegrees or 0, weapon.Pellets or 1)
@@ -264,6 +363,7 @@ function CombatService.Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastAttackAt[player] = nil
+		lastThrowAt[player] = nil
 		lastHitBy[player] = nil
 	end)
 end

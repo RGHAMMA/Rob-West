@@ -225,6 +225,7 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 	local result = Workspace:Raycast(from, (target.Position - from).Unit * L.LawmanRange, params)
 	local hitPos = if result then result.Position else target.Position
 	Remotes.Effect:FireAllClients("Tracer", "SixShooter", from, hitPos)
+	Remotes.Effect:FireAllClients("Swing", lawman.Model, "SixShooter", "Shoot") -- recoil
 	if result and result.Instance:IsDescendantOf(character) then
 		if NitroService.Get(player) > 0 then
 			NitroService.Detonate(player, nil)
