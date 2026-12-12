@@ -6,8 +6,11 @@
 	  - Tomahawk / axe: overhead chop.
 	  - Throw: wind up behind the head and hurl (the weapon itself is drawn
 	    flying by Effects.luau).
-	  - Guns and bow: the arm kicks up, the shoulders rock back, and your own
-	    camera jumps a little (recoil). Rifles and shotguns are held in both hands.
+	  - Guns: the arm kicks up, the shoulders rock back, and your own camera
+	    jumps a little (recoil). Rifles and shotguns are held in both hands.
+	  - Bow: stand side-on, draw the string to your chin and loose (the arrow
+	    is drawn flying by Effects.luau).
+	  - Aiming down the sights: weapon up at eye level, following the camera.
 	  - Bots, bandits and lawmen kick back the same way when they fire.
 
 	How it works: every frame, each player's computer bends the joints of the
@@ -55,7 +58,11 @@ local DURATIONS = {
 CombatAnimation.THROW_RELEASE = 0.42
 
 local HEAVY_GUNS = { Rifle = true, Shotgun = true }
-local CAMERA_KICK = { SixShooter = 3, Rifle = 5, Shotgun = 7, Bow = 1 } -- degrees
+local CAMERA_KICK = { SixShooter = 2, Rifle = 3.5, Shotgun = 7, Bow = 0.8 } -- degrees
+-- How hard each gun kicks the arms (shotgun is the heaviest)
+local BODY_KICK = { SixShooter = 0.7, Rifle = 0.7, Shotgun = 1.3 }
+local BOW_SHOT_SECONDS = 0.5
+CombatAnimation.BOW_RELEASE = 0.45 -- server waits 0.5 * 0.45 = 0.22 s (CombatService)
 
 local function rad(d: number): number
 	return math.rad(d)
@@ -90,6 +97,17 @@ end
 ]]
 
 type Pose = { [string]: CFrame }
+
+local localAiming = false -- you're aiming down the sights (set by WeaponController)
+
+-- How far up or down the camera looks, in degrees above level
+local function cameraPitch(): number
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return 0
+	end
+	return math.clamp(math.deg(math.asin(math.clamp(camera.CFrame.LookVector.Y, -0.95, 0.95))), -50, 50)
+end
 
 local function limb(pitch: number, yaw: number?): CFrame
 	return CFrame.Angles(0, rad(yaw or 0), 0) * CFrame.Angles(rad(pitch), 0, 0)
@@ -148,16 +166,46 @@ local function spearHold(pose: Pose)
 end
 
 -- Rifle or shotgun: stock at the shoulder, other hand under the barrel
-local function longGunHold(pose: Pose, kick: number)
+local function longGunHold(pose: Pose, kick: number, aimPitch: number?)
 	local k = kick
-	pose.RightShoulder = limb(78 + 35 * k, -18)
+	local a = aimPitch or 0
+	pose.RightShoulder = limb(78 + a + 35 * k, -18)
 	pose.RightElbow = bend(28 + 25 * k)
-	pose.LeftShoulder = limb(86 + 28 * k, -48)
+	pose.LeftShoulder = limb(86 + a + 28 * k, -48)
 	pose.LeftElbow = bend(18 + 10 * k)
 	pose.Waist = torso(18, 9 * k)
 	pose.Neck = torso(-18, -5 * k)
 	if k > 0 then
 		pose.Root = CFrame.new(0, 0, 0.45 * k) -- shoved back by the stock
+	end
+end
+
+-- Bow held up side-on (the bow is in the right hand). draw: 0 = hand on the
+-- string at the bow, 1 = string pulled back to the chin.
+local function bowPose(pose: Pose, a: number, draw: number)
+	pose.Waist = torso(40)
+	pose.Neck = torso(-40)
+	pose.RightShoulder = limb(90 + a, -40)
+	pose.RightElbow = bend(0)
+	pose.LeftShoulder = limb(90 + a, lerp(-58, -28, draw))
+	pose.LeftElbow = bend(lerp(8, 125, draw))
+end
+
+-- Aiming down the sights: weapon up at eye level, pointed where you look
+local function aimPose(pose: Pose, weaponName: string, a: number)
+	if weaponName == "Bow" then
+		bowPose(pose, a, 0.35)
+	elseif HEAVY_GUNS[weaponName] then
+		longGunHold(pose, 0, a)
+		pose.Neck = torso(-18, -8) -- cheek down to the stock
+	else
+		-- pistol in both hands
+		pose.RightShoulder = limb(90 + a, -12)
+		pose.RightElbow = bend(0)
+		pose.LeftShoulder = limb(86 + a, -48)
+		pose.LeftElbow = bend(30)
+		pose.Waist = torso(10)
+		pose.Neck = torso(-10)
 	end
 end
 
@@ -283,29 +331,46 @@ local function poseThrow(pose: Pose, p: number, weaponName: string)
 	end
 end
 
-local function poseShoot(pose: Pose, p: number, weaponName: string)
-	local k = kickCurve(p)
-	if HEAVY_GUNS[weaponName] then
-		longGunHold(pose, k * (if weaponName == "Shotgun" then 1.3 else 1))
-		return
-	end
+local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, aiming: boolean)
 	if weaponName == "Bow" then
-		-- release: drawing hand flies back, bow arm stays on target
-		pose.LeftShoulder = limb(90, -10)
-		pose.RightShoulder = limb(90 + 10 * k, 15 - 40 * k)
-		pose.RightElbow = bend(90 * (1 - k))
-		pose.Waist = torso(-35, 3 * k)
+		-- draw the string back, loose, then settle
+		local release = CombatAnimation.BOW_RELEASE
+		local start = if aiming then 0.35 else 0
+		if p < release then
+			bowPose(pose, a, lerp(start, 1, ease(p / release)))
+		elseif p < release + 0.15 then
+			-- string hand flies back past the ear
+			local t = ease((p - release) / 0.15)
+			bowPose(pose, a + 3 * (1 - t), 1)
+			pose.LeftShoulder = limb(90 + a + 8 * t, -28 + 18 * t)
+			pose.LeftElbow = bend(125 + 20 * t)
+		else
+			local t = smooth((p - release - 0.15) / (1 - release - 0.15))
+			bowPose(pose, a, lerp(1, start, t))
+		end
 		return
 	end
-	-- pistol (and NPC guns): arm straight out, kicks up hard and settles
-	pose.RightShoulder = limb(90 + 50 * k, -8)
+	local k = kickCurve(p) * (BODY_KICK[weaponName] or 0.8)
+	if HEAVY_GUNS[weaponName] then
+		longGunHold(pose, k, a)
+		if aiming then
+			pose.Neck = torso(-18, -8 - 5 * k)
+		end
+		return
+	end
+	-- pistol (and NPC guns): arm straight out, kicks up and settles
+	pose.RightShoulder = limb(90 + a + 50 * k, if aiming then -12 else -8)
 	pose.RightElbow = bend(30 * k)
 	pose.RightWrist = bend(25 * k)
-	pose.Waist = torso(15, 8 * k)
-	pose.Neck = torso(-15, -5 * k)
+	if aiming then
+		pose.LeftShoulder = limb(86 + a + 40 * k, -48)
+		pose.LeftElbow = bend(30 + 15 * k)
+	end
+	pose.Waist = torso(if aiming then 10 else 15, 8 * k)
+	pose.Neck = torso(if aiming then -10 else -15, -5 * k)
 end
 
-local function poseMove(pose: Pose, move: Move, now: number): boolean
+local function poseMove(pose: Pose, move: Move, now: number, a: number, aiming: boolean): boolean
 	local p = (now - move.Start) / move.Duration
 	if p >= 1 then
 		return false
@@ -319,7 +384,7 @@ local function poseMove(pose: Pose, move: Move, now: number): boolean
 	elseif move.Style == "Throw" then
 		poseThrow(pose, p, move.Weapon)
 	elseif move.Style == "Shoot" then
-		poseShoot(pose, p, move.Weapon)
+		poseShoot(pose, p, move.Weapon, a, aiming)
 	end
 	return true
 end
@@ -368,6 +433,12 @@ local function animate(character: Model, now: number)
 	end
 	local pose: Pose = {}
 	local weaponName = heldWeapon(character)
+	local isMe = character == player.Character
+	local weapon = weaponName and Config.Weapons[weaponName]
+	local aiming = weapon ~= nil
+		and weapon.Kind == "Ranged"
+		and (if isMe then localAiming else character:GetAttribute("Aiming") == true)
+	local a = if aiming and isMe then cameraPitch() else 0
 	-- holding poses (only while not riding, so the riding pose stays intact)
 	if weaponName and not character:GetAttribute("Mounted") then
 		if weaponName == "Spear" then
@@ -376,8 +447,11 @@ local function animate(character: Model, now: number)
 			longGunHold(pose, 0)
 		end
 	end
+	if aiming then
+		aimPose(pose, weaponName :: string, a)
+	end
 	local move = moves[character]
-	if move and not poseMove(pose, move, now) then
+	if move and not poseMove(pose, move, now, a, aiming) then
 		moves[character] = nil
 	end
 	applyPose(character, pose)
@@ -416,7 +490,9 @@ function CombatAnimation.Play(character: Model, weaponName: string, style: strin
 		Style = style,
 		Weapon = weaponName,
 		Start = os.clock(),
-		Duration = (DURATIONS[style] or 0.35) * (if style == "Shoot" and HEAVY_GUNS[weaponName] then 1.4 else 1),
+		Duration = if style == "Shoot" and weaponName == "Bow"
+			then BOW_SHOT_SECONDS
+			else (DURATIONS[style] or 0.35) * (if style == "Shoot" and HEAVY_GUNS[weaponName] then 1.4 else 1),
 	}
 	if style == "Shoot" and character == player.Character then
 		cameraKickStart = os.clock()
@@ -425,6 +501,10 @@ function CombatAnimation.Play(character: Model, weaponName: string, style: strin
 	if style == "Shoot" and weaponName ~= "Bow" then
 		CombatAnimation.MuzzleFlash(character)
 	end
+end
+
+function CombatAnimation.SetLocalAiming(aiming: boolean)
+	localAiming = aiming
 end
 
 -- A brief flash and light at the front of the gun
