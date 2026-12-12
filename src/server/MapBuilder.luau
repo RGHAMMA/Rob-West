@@ -1075,12 +1075,15 @@ end
 	   Save the place afterwards and the map stays in the file.
 
 	2. When the game starts. If a "Map" folder is already in Workspace (because you
-	   built it in Studio and maybe edited it), that map and the terrain are kept
-	   as they are and nothing is rebuilt. Otherwise the default map is built
-	   automatically (this wipes and rebuilds the terrain).
+	   built it in Studio and maybe edited it) and it was built for the current
+	   Config.Map.LayoutVersion, that map and the terrain are kept as they are.
+	   If it's from an older layout, it's thrown away and rebuilt, unless the
+	   Map folder has its KeepCustomMap attribute ticked. With no saved map the
+	   default map is built automatically.
 
-	   To get a fresh map after the layout changes, delete Workspace > Map (and
-	   clear the terrain) in Studio, or just don't save a built map at all.
+	To throw away the saved map and build a fresh one in edit mode, run this in
+	the Command Bar:
+	       require(game.ServerScriptService.Server.MapBuilder).Rebuild()
 
 	Note: the game's rules use the positions in Config.Map and Shared/Landscape
 	(where each faction area, hill, rock and the river are), not these parts.
@@ -1090,7 +1093,13 @@ end
 function MapBuilder.Build()
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then
-		return existing
+		local version = existing:GetAttribute("LayoutVersion")
+		if version == Config.Map.LayoutVersion or existing:GetAttribute("KeepCustomMap") == true then
+			return existing
+		end
+		warn(`[Map] The saved Workspace > Map is from an older layout (version {version or "none"}, now {Config.Map.LayoutVersion}). Rebuilding it. Tick KeepCustomMap on the Map folder to keep yours instead.`)
+		existing:Destroy()
+		Workspace.Terrain:Clear()
 	end
 
 	removeTemplateLeftovers()
@@ -1098,6 +1107,8 @@ function MapBuilder.Build()
 	buildTerrain()
 
 	local map = folder("Map", Workspace)
+	map:SetAttribute("LayoutVersion", Config.Map.LayoutVersion)
+	map:SetAttribute("KeepCustomMap", false)
 	buildEdgeWalls(map)
 	for _, name in Config.FactionOrder do
 		buildFactionArea(map, name)
@@ -1106,6 +1117,19 @@ function MapBuilder.Build()
 	buildRiverCrossings(map)
 	buildLandmarkSigns(map)
 	buildScenery(map)
+	return map
+end
+
+-- Edit mode helper: throws away the saved map and terrain and builds a fresh one.
+function MapBuilder.Rebuild()
+	local existing = Workspace:FindFirstChild("Map")
+	if existing then
+		existing:Destroy()
+	end
+	Workspace.Terrain:Clear()
+	local started = os.clock()
+	local map = MapBuilder.Build()
+	print(string.format("[Map] Built in %.1f seconds. Press Ctrl+S to save it into the place.", os.clock() - started))
 	return map
 end
 
