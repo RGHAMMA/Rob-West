@@ -87,9 +87,9 @@ Config.Balance = {
 ---------------------------------------------------------------------------
 
 Config.Map = {
-	GroundSize = 1700,
-	FactionDistance = 500, -- distance from the map centre to each faction area's centre
-	FactionRadius = 260, -- radius of each faction area
+	GroundSize = 2400,
+	FactionDistance = 700, -- distance from the map centre to each faction area's centre
+	FactionRadius = 330, -- radius of each faction area
 	TownRadius = 60, -- neutral trading post town at the centre (no fighting)
 	FactionCampRadius = 35, -- no bases inside a faction's own spawn camp
 }
@@ -127,7 +127,7 @@ Config.Gathering = {
 	BuffaloHealth = 70,
 	GamePerBuffalo = 10,
 	-- Powder depots: a few scattered around no-man's-land, small amounts of gunpowder
-	PowderDepotSpots = { { 90, 300 }, { 210, 300 }, { 330, 300 }, { 105, 560 }, { 180, 620 } }, -- {angle, distance from centre}
+	PowderDepotSpots = { { 90, 420 }, { 210, 420 }, { 330, 420 }, { 105, 780 }, { 180, 860 } }, -- {angle, distance from centre}
 	PowderDepotYield = 1,
 }
 
@@ -314,8 +314,8 @@ Config.Horses = {
 	WildRespawnSeconds = 45,
 	-- Wild horse plains: in no-man's-land next to the Warrior border
 	PlainsAngleDegrees = -135,
-	PlainsDistance = 340,
-	PlainsRadius = 45,
+	PlainsDistance = 480,
+	PlainsRadius = 55,
 
 	TameHoldSeconds = 3,
 	WarriorTameHoldSeconds = 1.5, -- Warriors are better at taming
@@ -351,10 +351,10 @@ Config.Train = {
 
 	-- The track is a big loop around the map centre. At this distance it runs
 	-- through all three faction areas and the no-man's-land between them.
-	TrackRadius = 440,
+	TrackRadius = 620,
 	TrackClearance = 14, -- no bases or collectors this close to the rails
 	StationAngleDegrees = 90, -- the station is in no-man's-land, south of town
-	Speed = 20, -- studs per second: a horse can catch it, running is hard
+	Speed = 24, -- studs per second: a horse can catch it, running is hard
 	Loops = 1,
 
 	GuardsPerCar = 2,
@@ -439,7 +439,7 @@ Config.Wagons = {
 
 Config.Bandits = {
 	-- Camps in no-man's-land: {angle, distance from centre}
-	CampSpots = { { 120, 260 }, { 240, 600 }, { 0, 620 } },
+	CampSpots = { { 120, 360 }, { 240, 840 }, { 0, 860 } },
 	BanditsPerCamp = 3,
 	Health = 50,
 	Damage = 6,
@@ -452,7 +452,7 @@ Config.Bandits = {
 
 Config.GhostTown = {
 	AngleDegrees = 330, -- far corner of no-man's-land, between the Warriors and Outlaws
-	Distance = 650,
+	Distance = 910,
 	GhostOutlaws = 4,
 	Health = 90,
 	Damage = 10,
@@ -484,6 +484,8 @@ Config.Events = {
 	GoldRushRocks = 8, -- extra rich gold rocks in no-man's-land during a Gold Rush
 	StampedeBuffalo = 8,
 	StampedeSpeed = 32,
+	StampedeDistance = 460, -- how far from the map centre the herds cross each gap
+	StampedeHalfLength = 360, -- they run this far either side of the middle of the gap
 	StampedeDamage = 35,
 	StampedeEverySeconds = 30,
 	DustStormFogEnd = 90, -- how far you can see in a dust storm (studs)

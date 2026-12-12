@@ -119,7 +119,7 @@ local function setAnchored(model: Model, anchored: boolean)
 end
 
 local function standAt(h: Horse, position: Vector3, facing: Vector3?)
-	local flat = Vector3.new(position.X, 0, position.Z)
+	local flat = Vector3.new(position.X, Zones.GroundY(position.X, position.Z, position.Y + 10), position.Z)
 	local look = facing and Vector3.new(facing.X, 0, facing.Z) or Vector3.new(0, 0, -1)
 	if look.Magnitude < 0.1 then
 		look = Vector3.new(0, 0, -1)

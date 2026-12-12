@@ -11,7 +11,8 @@ blocks so the game loop can be tested before real art goes in.
 
 | Feature | How it works right now |
 | --- | --- |
-| **Map** | Three faction areas around a central no-man's-land, with a neutral Trading Post town in the middle (no fighting there). Warrior Lands to the north, Settler Valley to the south-west, Outlaw Badlands to the south-east. |
+| **Map** | Three faction areas around a central no-man's-land, with a neutral Trading Post town in the middle (no fighting there). Warrior Lands to the north, Settler Valley to the south-west, Outlaw Badlands to the south-east. The ground is Roblox terrain with hills, and the map ends in high hills instead of a flat edge. |
+| **Biomes and landmarks** | No-man's-land has four related biomes (the on-screen area label tells you which one you're in): **Painted Desert** around town and to the south, **Sagebrush Flats** between the roads, **Sweetwater Prairie** to the west with the **Sweetwater River** coming out of a canyon and running into **Sweetwater Lake**, and **Red Rock Badlands** to the north-east with **Devil's Tower**, the **Twin Buttes**, **Broken Mesa** and the ghost town. More landmarks: **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills** and the **Sand Hills**. The railway crosses the river on a trestle, and there are two footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
 | **Picking a faction** | A menu appears when you join. A faction that already has 2 more players than the smallest one is greyed out. The smallest faction gets +25% gathering. |
 | **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). |
 | **Gunpowder** (Outlaws) | Hold **E** on a supply wagon to raid it. |
@@ -64,6 +65,10 @@ Every command is checked on the server.
   `train`, `clear` (removes everything you spawned).
 - **Flying:** WASD (or the thumbstick) moves where the camera looks, Space goes up,
   Shift goes down.
+- **Map landmarks:** the Travel tab also has each biome (Painted Desert, Sagebrush
+  Flats, Prairie, Badlands), Devil's Tower and the other buttes and mesas (you
+  land on top), the river canyon, the rail bridge and the lake. `tp devilstower`
+  works too.
 
 ## How to try it in Roblox Studio
 
@@ -114,10 +119,14 @@ the Toolbox. Some things to know:
 - Gold rocks, wagons and deer still appear when the game starts, because the
   scripts spawn them.
 - The game decides where each faction's land is from the numbers in
-  `Config.Map`, not from the coloured circles. Decorating is fine, but if you
-  move a whole faction area, ask for `Config.Map` to be changed to match.
-- To start over with a fresh map, delete the **Map** folder and run the
-  Command Bar line again.
+  `Config.Map`, and where the hills, rocks and river are from
+  `src/shared/Landscape.luau`, not from the parts or terrain. Decorating is
+  fine, but if you move a whole faction area or a hill, ask for those to be
+  changed to match.
+- To start over with a fresh map (for example after the map layout changes),
+  delete the **Map** folder, then run `workspace.Terrain:Clear()` in the Command
+  Bar to clear the old terrain, and run the Command Bar line again. If you never saved a
+  built map, there's nothing to do: the new map builds itself when you press Play.
 
 ### Turning on saving in Studio
 Saving uses Roblox DataStores, which Studio blocks until you allow it:
@@ -153,6 +162,7 @@ place** (or **Server fill** settings) and set **Server size** to 45.
 default.project.json   Tells Rojo where each folder goes in Studio
 src/shared/            ReplicatedStorage.Shared   (used by server and client)
   Config.luau            all tunable numbers
+  Landscape.luau         biomes, hills, buttes, the river and lake (map shape)
   Zones.luau             which area a position is in
   Rules.luau             faction population balancing
   WeaponLooks.luau       weapon shapes, grips and which attack move each uses

@@ -53,7 +53,7 @@ local function randomNoMansLandPoint(): Vector3
 	local half = Config.Map.GroundSize / 2 - 40
 	for _ = 1, 30 do
 		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
-		if Zones.GetZone(p) == "NoMansLand" and not Zones.IsInTown(p) and p.Magnitude > 120 and not Zones.IsNearTrack(p) then
+		if Zones.GetZone(p) == "NoMansLand" and not Zones.IsInTown(p) and p.Magnitude > 120 and not Zones.IsNearTrack(p) and Zones.IsFlatGround(p, 10) then
 			return p
 		end
 	end
@@ -101,13 +101,13 @@ local function runOneStampede()
 	-- charge across one of the three gaps between factions
 	local gaps = { 90, 210, 330 }
 	local g = math.rad(gaps[rng:NextInteger(1, #gaps)])
-	local mid = Vector3.new(math.cos(g), 0, math.sin(g)) * 330
+	local mid = Vector3.new(math.cos(g), 0, math.sin(g)) * E.StampedeDistance
 	local tangent = Vector3.new(-math.sin(g), 0, math.cos(g))
 	if rng:NextNumber() < 0.5 then
 		tangent = -tangent
 	end
-	local from = mid - tangent * 260
-	local length = 520
+	local from = mid - tangent * E.StampedeHalfLength
+	local length = E.StampedeHalfLength * 2
 
 	local herd = {}
 	for i = 1, E.StampedeBuffalo do

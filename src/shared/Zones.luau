@@ -4,6 +4,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Landscape = require(script.Parent.Landscape)
 
 local Zones = {}
 
@@ -37,21 +38,32 @@ function Zones.IsNearTrack(position: Vector3, margin: number?): boolean
 end
 
 -- A random point inside a faction's area, between minRadius and maxRadius from its centre.
--- Avoids the railway.
-function Zones.RandomPointInFaction(factionName: string, rng: Random, minRadius: number?, maxRadius: number?): Vector3
+-- Avoids the railway, and keeps clearance studs away from hills, rocks and water
+-- (default 12) so whatever goes there sits on flat ground.
+function Zones.RandomPointInFaction(factionName: string, rng: Random, minRadius: number?, maxRadius: number?, clearance: number?): Vector3
 	local center = Config.Factions[factionName].Center
 	local lo = minRadius or (Config.Map.FactionCampRadius + 10)
 	local hi = maxRadius or (Config.Map.FactionRadius - 15)
 	local point = center
-	for _ = 1, 10 do
+	for _ = 1, 40 do
 		local r = math.sqrt(rng:NextNumber(lo * lo / (hi * hi), 1)) * hi
 		local a = rng:NextNumber(0, math.pi * 2)
 		point = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		if not Zones.IsNearTrack(point) then
+		if not Zones.IsNearTrack(point) and not Landscape.IsOnFeature(point, clearance or 12) then
 			break
 		end
 	end
 	return point
+end
+
+-- Height of the ground at (x, z): hills, rocks or map parts. Raycasts down from fromY (default 400).
+function Zones.GroundY(x: number, z: number, fromY: number?): number
+	return Landscape.GroundY(x, z, fromY)
+end
+
+-- True if a spot is on flat open ground (not on a hill or rock, not in the water).
+function Zones.IsFlatGround(position: Vector3, clearance: number?): boolean
+	return not Landscape.IsOnFeature(position, clearance or 0)
 end
 
 -- A point on the line from the map centre towards a faction, at the given distance.
@@ -68,7 +80,7 @@ function Zones.Describe(position: Vector3, myFaction: string?): string
 	end
 	local zone = Zones.GetZone(position)
 	if zone == "NoMansLand" then
-		return "No-Man's-Land"
+		return "No-Man's-Land: " .. Landscape.BiomeName(position)
 	end
 	local text = Config.Factions[zone].AreaName
 	if zone == myFaction then

@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Inventory = require(script.Parent.Inventory)
 local FactionService = require(script.Parent.FactionService)
 local WeaponService = require(script.Parent.WeaponService)
@@ -229,6 +230,13 @@ local function buildPlaces()
 	for i, spot in Config.Gathering.PowderDepotSpots do
 		addPlace(`Depot{i}`, function()
 			return ring(spot[1], spot[2] - 8)
+		end)
+	end
+	-- Landmarks and biomes from the landscape (Devil's Tower, buttes, mesas, the river, the lake...).
+	-- Rocks and named hills put you on top; the rest put you on the ground beside them.
+	for _, mark in Landscape.Landmarks do
+		addPlace(mark.Key, function()
+			return mark.Position
 		end)
 	end
 	addPlace("Train", function()
