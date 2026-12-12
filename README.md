@@ -53,8 +53,7 @@ Every command is checked on the server.
 - **Open it:** press **`** (the key left of 1) or click **Admin** at the top left.
 - **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, weapons, horses,
   bots, bandits, ghosts, lawmen, animals, gold rocks, loot bags), **Travel** (every
-  town and landmark, each biome, Devil's Tower and the other rocks (you land on
-  top), the river bridge and lake, other players, Ctrl+click teleport), **Me** (fly, noclip, god
+  town and landmark, other players, Ctrl+click teleport), **Me** (fly, noclip, god
   mode, heal, speed, switch faction) and **World** (start the train, a supply wagon
   or an event now, refill camps, day/night).
 - **Command bar:** type a command and press Enter; Up/Down repeats old ones.
@@ -65,6 +64,10 @@ Every command is checked on the server.
   `train`, `clear` (removes everything you spawned).
 - **Flying:** WASD (or the thumbstick) moves where the camera looks, Space goes up,
   Shift goes down.
+- **Map landmarks:** the Travel tab also has each biome (Painted Desert, Sagebrush
+  Flats, Prairie, Badlands), Devil's Tower and the other buttes and mesas (you
+  land on top), the river canyon, the rail bridge and the lake. `tp devilstower`
+  works too.
 
 ## How to try it in Roblox Studio
 
@@ -158,6 +161,7 @@ place** (or **Server fill** settings) and set **Server size** to 45.
 default.project.json   Tells Rojo where each folder goes in Studio
 src/shared/            ReplicatedStorage.Shared   (used by server and client)
   Config.luau            all tunable numbers
+  Landscape.luau         biomes, hills, buttes, the river and lake (map shape)
   Zones.luau             which area a position is in
   Rules.luau             faction population balancing
 src/server/            ServerScriptService.Server
