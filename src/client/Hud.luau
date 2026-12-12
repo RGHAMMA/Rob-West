@@ -251,7 +251,7 @@ local function buildBaseButton(gui: ScreenGui)
 			button.BackgroundColor3 = Ui.Colors.Button
 		elseif tier < Config.Bases.MaxTier then
 			local cost = Config.Bases.UpgradeCost[tier + 1]
-			info.Text = `Upgrade costs {cost.Gold} Gold, {cost.Game} Game, {cost.Gunpowder} Gunpowder`
+			info.Text = `Upgrade costs {Rules.CostText(cost)}`
 			button.Text = `Upgrade to {names[tier + 1]}`
 			button.BackgroundColor3 = Ui.Colors.Good
 		else
@@ -477,7 +477,7 @@ local function buildWeaponHint(gui: ScreenGui)
 		elseif weapon.Kind == "Melee" then
 			hint.Text = `{weapon.DisplayName} ready: get close and {action} to strike`
 		else
-			hint.Text = `{weapon.DisplayName} ready: {action} where you want to shoot. Shoot deer for Game!`
+			hint.Text = `{weapon.DisplayName} ready: {action} where you want to shoot. Shoot deer and buffalo for meat and hides!`
 		end
 	end
 

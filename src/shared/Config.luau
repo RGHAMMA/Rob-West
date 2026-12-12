@@ -9,25 +9,32 @@ local Config = {}
 -- Resources
 ---------------------------------------------------------------------------
 
-Config.Resources = { "Gold", "Game", "Gunpowder" }
+Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder" }
 
 Config.ResourceInfo = {
 	Gold = { DisplayName = "Gold", Color = Color3.fromRGB(255, 196, 46) },
-	Game = { DisplayName = "Game", Color = Color3.fromRGB(176, 112, 64) },
+	Meat = { DisplayName = "Meat", Color = Color3.fromRGB(176, 72, 60) },
+	Hide = { DisplayName = "Hide", Color = Color3.fromRGB(196, 160, 112) },
 	Gunpowder = { DisplayName = "Gunpowder", Color = Color3.fromRGB(120, 120, 130) },
 }
 
 -- Everyone starts with nothing in a live game.
-Config.StartingResources = { Gold = 0, Game = 0, Gunpowder = 0 }
+Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0 }
 
 -- When you press Play in Roblox Studio you get this many of each resource,
 -- so you can test the tent upgrade and trading without grinding first.
-Config.StudioStartingResources = { Gold = 60, Game = 60, Gunpowder = 60 }
+Config.StudioStartingResources = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60 }
 Config.StudioStartingDynamite = 3
 
 ---------------------------------------------------------------------------
 -- Factions
 ---------------------------------------------------------------------------
+
+-- The map's layout is written on a ±1200 grid and scaled up by this (2400 -> 3400 studs across).
+local MAP_SCALE = 3400 / 2400
+local function at(x: number, z: number): Vector3
+	return Vector3.new(x * MAP_SCALE, 0, z * MAP_SCALE)
+end
 
 Config.FactionOrder = { "Warriors", "Settlers", "Outlaws" }
 
@@ -37,13 +44,17 @@ Config.Factions = {
 	Warriors = {
 		DisplayName = "Warriors",
 		AreaName = "Warrior Lands",
-		Resource = "Game",
+		Resource = "Meat", -- and Hide: deer and buffalo drop both
+		ResourceText = "Meat and Hide",
 		RangedWeapon = "Bow",
 		TeamColor = "Bright orange",
 		Color = Color3.fromRGB(218, 133, 65),
 		GroundColor = Color3.fromRGB(96, 128, 64),
 		GroundMaterial = Enum.Material.Grass,
-		AngleDegrees = -90, -- north
+		-- Home area: an organic patch at the far corner of the north-west forest
+		Center = at(-900, -760),
+		AreaRadius = 260 * MAP_SCALE,
+		AreaSeed = 1.3,
 		MeleeDamageMultiplier = 1.25, -- signature edge: strongest in melee
 		Blurb = "Hunters of the plains. Strongest in melee, silent bows.",
 	},
@@ -56,7 +67,11 @@ Config.Factions = {
 		Color = Color3.fromRGB(70, 120, 200),
 		GroundColor = Color3.fromRGB(128, 150, 82),
 		GroundMaterial = Enum.Material.Grass,
-		AngleDegrees = 150, -- south-west
+		-- Home area: prairie on the south bank of the river, into the little south-west forest
+		Center = at(-830, 450),
+		AreaRadius = 290 * MAP_SCALE,
+		AreaSeed = 2.1,
+		SouthOfRiverOnly = true, -- the river is its northern edge
 		MeleeDamageMultiplier = 1,
 		Blurb = "Homesteaders and gold miners. Tougher bases.",
 	},
@@ -69,7 +84,10 @@ Config.Factions = {
 		Color = Color3.fromRGB(150, 40, 40),
 		GroundColor = Color3.fromRGB(176, 98, 62),
 		GroundMaterial = Enum.Material.Sandstone,
-		AngleDegrees = 30, -- south-east
+		-- Home area: badlands near the south-east edge, close to the desert
+		Center = at(860, 640),
+		AreaRadius = 260 * MAP_SCALE,
+		AreaSeed = 0.4,
 		MeleeDamageMultiplier = 1,
 		Blurb = "Raiders of the badlands. Best at stealing.",
 	},
@@ -87,47 +105,48 @@ Config.Balance = {
 ---------------------------------------------------------------------------
 
 Config.Map = {
-	GroundSize = 2400,
-	FactionDistance = 700, -- distance from the map centre to each faction area's centre
-	FactionRadius = 330, -- radius of each faction area
+	GroundSize = 2400 * MAP_SCALE,
+	Scale = MAP_SCALE, -- positions in Landscape and here are on a ±1200 grid times this
 	TownRadius = 60, -- neutral trading post town at the centre (no fighting)
 	FactionCampRadius = 35, -- no bases inside a faction's own spawn camp
+	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
-
--- Work out each faction area's centre from its angle.
-for _, faction in Config.Factions do
-	local a = math.rad(faction.AngleDegrees)
-	faction.Center = Vector3.new(math.cos(a) * Config.Map.FactionDistance, 0, math.sin(a) * Config.Map.FactionDistance)
-end
 
 ---------------------------------------------------------------------------
 -- Gathering
 ---------------------------------------------------------------------------
 
 Config.Gathering = {
-	-- Gold rocks (Settler Valley) and powder wagons (Outlaw Badlands)
-	GoldNodesPerArea = 14,
-	PowderWagonsPerArea = 8,
+	-- Gold rocks: mostly along the south bank of the river, a few in Settler Valley
+	GoldRiverNodes = 12,
+	GoldSettlerNodes = 4,
+	GoldRiverBankDistance = { 30, 90 }, -- how far from the water's edge
+	-- Powder kegs (Outlaws hold E to take powder): mostly in the badlands
+	PowderKegs = 10,
+	PowderKegsInBadlands = 0.8, -- the rest go in the desert and sagebrush
 	PromptHoldSeconds = 1.2,
 	YieldPerGather = 2,
 	UsesBeforeDepleted = 5,
 	NodeRespawnSeconds = 45,
 
-	-- Game animals (Warrior Lands): shoot or stab them
-	AnimalsPerArea = 12,
+	-- Game animals: shoot or stab them for meat and hides.
+	-- Deer live in the forest; buffalo in herds on the prairie north of the river.
+	Deer = 14,
 	DeerHealth = 30,
-	GamePerDeer = 4,
+	DeerDrops = { Meat = 1, Hide = 1 },
+	BuffaloHerds = { at(60, -640), at(-330, -420) },
+	BuffaloPerHerd = 4,
+	BuffaloHealth = 70,
+	BuffaloDrops = { Meat = 2, Hide = 2 },
 	AnimalRespawnSeconds = 30,
 	AnimalWanderRadius = 30,
 
-	-- Contested rich nodes in no-man's-land give double
+	-- Contested rich gold vein on the south bank gives double
 	RichMultiplier = 2,
-	RichGoldNodes = 5, -- gold vein near the Settler border
-	Buffalo = 5, -- buffalo herd near the Warrior border
-	BuffaloHealth = 70,
-	GamePerBuffalo = 10,
-	-- Powder depots: a few scattered around no-man's-land, small amounts of gunpowder
-	PowderDepotSpots = { { 90, 420 }, { 210, 420 }, { 330, 420 }, { 105, 780 }, { 180, 860 } }, -- {angle, distance from centre}
+	RichGoldNodes = 5,
+	GoldVein = at(-300, 60),
+	-- Powder depots: small piles scattered mostly around the badlands
+	PowderDepotSpots = { at(300, 500), at(600, 300), at(160, 860), at(560, 940), at(1060, 90) },
 	PowderDepotYield = 1,
 }
 
@@ -177,7 +196,7 @@ Config.Weapons = {
 		TracerColor = Color3.fromRGB(120, 90, 60),
 		TracerThickness = 0.3,
 		CraftableBy = { "Warriors" },
-		CraftCost = { Gold = 15, Game = 15, Gunpowder = 15 },
+		CraftCost = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
 		RequiresTier = 1,
 	},
 	Spear = {
@@ -190,7 +209,7 @@ Config.Weapons = {
 		TracerColor = Color3.fromRGB(140, 110, 70),
 		TracerThickness = 0.25,
 		CraftableBy = { "Warriors" },
-		CraftCost = { Gold = 20, Game = 20, Gunpowder = 20 },
+		CraftCost = { Gold = 20, Meat = 10, Hide = 10, Gunpowder = 20 },
 		RequiresTier = 1,
 	},
 	Axe = {
@@ -200,7 +219,7 @@ Config.Weapons = {
 		Range = 8,
 		Cooldown = 1,
 		CraftableBy = { "Settlers" },
-		CraftCost = { Gold = 15, Game = 15, Gunpowder = 15 },
+		CraftCost = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
 		RequiresTier = 1,
 	},
 	Shotgun = {
@@ -213,7 +232,7 @@ Config.Weapons = {
 		SpreadDegrees = 6,
 		TracerColor = Color3.fromRGB(255, 210, 120),
 		CraftableBy = { "Outlaws" },
-		CraftCost = { Gold = 25, Game = 25, Gunpowder = 25 },
+		CraftCost = { Gold = 25, Meat = 13, Hide = 13, Gunpowder = 25 },
 		RequiresTier = 1,
 	},
 	Rifle = {
@@ -225,7 +244,7 @@ Config.Weapons = {
 		SpreadDegrees = 0.2,
 		TracerColor = Color3.fromRGB(255, 245, 200),
 		CraftableBy = { "Warriors", "Settlers", "Outlaws" },
-		CraftCost = { Gold = 30, Game = 30, Gunpowder = 30 },
+		CraftCost = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
 		RequiresTier = 2,
 	},
 }
@@ -257,7 +276,7 @@ Config.Bases = {
 	},
 	MaxTier = 2,
 	UpgradeCost = {
-		[2] = { Gold = 10, Game = 10, Gunpowder = 10 },
+		[2] = { Gold = 10, Meat = 5, Hide = 5, Gunpowder = 10 },
 	},
 	MinDistanceBetweenBases = 16,
 	-- Tier 2 cooking fire heals you faster when you're close to your base
@@ -272,7 +291,7 @@ Config.Bases = {
 Config.Collectors = {
 	-- Gold collectors go on gold rocks, game traps go on game trails.
 	-- Gunpowder has no nodes: Outlaws build a toll booth instead.
-	Cost = { Gold = 25, Game = 25, Gunpowder = 25 },
+	Cost = { Gold = 25, Meat = 13, Hide = 13, Gunpowder = 25 },
 	RepairFraction = 0.25, -- repair a wrecked collector for 25% of its cost
 	MaxPerPlayer = 3, -- collectors + toll booths
 	TickSeconds = 8, -- makes 1 resource every 8 seconds (rich nodes make 2)
@@ -310,12 +329,12 @@ Config.Horses = {
 	},
 	-- Chances for a wild horse's breed
 	WildBreedChances = { Common = 0.6, Mustang = 0.3, Appaloosa = 0.1 },
-	WildHorses = 7,
+	WildHorses = 12,
 	WildRespawnSeconds = 45,
-	-- Wild horse plains: in no-man's-land next to the Warrior border
-	PlainsAngleDegrees = -135,
-	PlainsDistance = 480,
-	PlainsRadius = 55,
+	-- Wild horses roam the prairie. Commons anywhere in it, Mustangs only north of
+	-- the river, Appaloosas only in the prairie close under the mountains.
+	WanderRadius = 40,
+	AppaloosaMountainDistance = 220, -- how close to the mountains (layout studs) counts as "near"
 
 	TameHoldSeconds = 3,
 	WarriorTameHoldSeconds = 1.5, -- Warriors are better at taming
@@ -331,8 +350,8 @@ Config.Horses = {
 
 	-- The horse trader in town sells these (rare breeds are wild-only)
 	ForSale = {
-		Common = { Gold = 15, Game = 15, Gunpowder = 15 },
-		Mustang = { Gold = 30, Game = 30, Gunpowder = 30 },
+		Common = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
+		Mustang = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
 	},
 	MountedHipHeightBoost = 2.6,
 }
@@ -349,13 +368,11 @@ Config.Train = {
 	StudioIntervalSeconds = 180,
 	StudioWarningSeconds = 15,
 
-	-- The track is a big loop around the map centre. At this distance it runs
-	-- through all three faction areas and the no-man's-land between them.
-	TrackRadius = 620,
+	-- The track comes in through a pass in the northern mountains, runs down the
+	-- west side of the river, crosses it, swings east past town and leaves through
+	-- the desert. Its route is in Shared/Landscape (Landscape.Railway).
 	TrackClearance = 14, -- no bases or collectors this close to the rails
-	StationAngleDegrees = 90, -- the station is in no-man's-land, south of town
-	Speed = 24, -- studs per second: a horse can catch it, running is hard
-	Loops = 1,
+	Speed = 30, -- studs per second: a horse can catch it, running is hard
 
 	GuardsPerCar = 2,
 	GuardHealth = 60,
@@ -426,20 +443,31 @@ Config.Bots = {
 ---------------------------------------------------------------------------
 
 Config.Wagons = {
-	-- Supply wagons roll along the road between the Trading Post and the Outlaw Badlands
+	-- Supply wagons come in from off the map on the desert side, roll to the middle
+	-- of town, stop a while to sell their wares, and head back out the same way.
 	MaxAtOnce = 2,
-	SpawnEverySeconds = 60,
-	Speed = 9,
+	SpawnEverySeconds = 90,
+	Speed = 12,
+	PauseSeconds = 25, -- selling in town
 	Crates = 3, -- each raid takes one crate
 	GunpowderPerCrate = 3,
 	RaidHoldSeconds = 2,
-	RouteStart = 70, -- distance from map centre (just outside town)
-	RouteEnd = 410, -- deep in the Outlaw Badlands, before the railway
+	RouteStart = at(1190, -40), -- the east edge of the map, out in the desert
+	RouteEnd = Vector3.new(26, 0, -2), -- the middle of town
+	-- A guard rides shotgun. He only fires back once someone raids or shoots the wagon.
+	Guard = {
+		Health = 80,
+		Damage = 9,
+		Range = 60,
+		FireSeconds = 1.4,
+		AngrySeconds = 25, -- how long he keeps shooting at someone after they attack
+		LootAmount = { 2, 4 }, -- drops this much gunpowder
+	},
 }
 
 Config.Bandits = {
-	-- Camps in no-man's-land: {angle, distance from centre}
-	CampSpots = { { 120, 360 }, { 240, 840 }, { 0, 860 } },
+	-- Camps in no-man's-land
+	CampSpots = { at(250, -300), at(880, 180), at(-420, 680) },
 	BanditsPerCamp = 3,
 	Health = 50,
 	Damage = 6,
@@ -451,12 +479,11 @@ Config.Bandits = {
 }
 
 Config.GhostTown = {
-	AngleDegrees = 330, -- far corner of no-man's-land, between the Warriors and Outlaws
-	Distance = 910,
+	Position = at(1020, -480), -- in the desert, under the mountain spur
 	GhostOutlaws = 4,
 	Health = 90,
 	Damage = 10,
-	StrongboxReward = { Gold = 8, Game = 8, Gunpowder = 8 },
+	StrongboxReward = { Gold = 8, Meat = 4, Hide = 4, Gunpowder = 8 },
 	CosmeticChance = 0.15, -- chance the strongbox holds the rare cosmetic
 }
 
@@ -484,8 +511,8 @@ Config.Events = {
 	GoldRushRocks = 8, -- extra rich gold rocks in no-man's-land during a Gold Rush
 	StampedeBuffalo = 8,
 	StampedeSpeed = 32,
-	StampedeDistance = 460, -- how far from the map centre the herds cross each gap
-	StampedeHalfLength = 360, -- they run this far either side of the middle of the gap
+	-- Herds charge along one of these lanes across the buffalo prairie (north of the river)
+	StampedeLanes = { { at(-230, -290), at(90, -590) }, { at(-560, -130), at(-300, -330) } },
 	StampedeDamage = 35,
 	StampedeEverySeconds = 30,
 	DustStormFogEnd = 90, -- how far you can see in a dust storm (studs)
@@ -506,19 +533,19 @@ Config.Bounties = {
 		Id = "HuntWanted",
 		Title = "Hunt a wanted outlaw",
 		Text = "Take down any player who is WANTED.",
-		Reward = { Gold = 15, Game = 15, Gunpowder = 15 },
+		Reward = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
 	},
 	{
 		Id = "EscortWagon",
 		Title = "Escort a supply wagon",
 		Text = "Stay with the next gunpowder wagon and keep at least one crate on it till the end of its trip.",
-		Reward = { Gold = 12, Game = 12, Gunpowder = 12 },
+		Reward = { Gold = 12, Meat = 6, Hide = 6, Gunpowder = 12 },
 	},
 	{
 		Id = "ClearCamp",
 		Title = "Clear a bandit camp",
 		Text = "Take out every bandit at a camp (or the ghost town).",
-		Reward = { Gold = 10, Game = 10, Gunpowder = 10 },
+		Reward = { Gold = 10, Meat = 5, Hide = 5, Gunpowder = 10 },
 	},
 }
 

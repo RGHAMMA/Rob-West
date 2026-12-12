@@ -11,31 +11,31 @@ blocks so the game loop can be tested before real art goes in.
 
 | Feature | How it works right now |
 | --- | --- |
-| **Map** | Three faction areas around a central no-man's-land, with a neutral Trading Post town in the middle (no fighting there). Warrior Lands to the north, Settler Valley to the south-west, Outlaw Badlands to the south-east. The ground is Roblox terrain with hills, and the map ends in high hills instead of a flat edge. |
-| **Biomes and landmarks** | No-man's-land has four related biomes (the on-screen area label tells you which one you're in): **Painted Desert** around town and to the south, **Sagebrush Flats** between the roads, **Sweetwater Prairie** to the west with the **Sweetwater River** coming out of a canyon and running into **Sweetwater Lake**, and **Red Rock Badlands** to the north-east with **Devil's Tower**, the **Twin Buttes**, **Broken Mesa** and the ghost town. More landmarks: **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills** and the **Sand Hills**. The railway crosses the river on a trestle, and there are two footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
+| **Map** | A big map (3400 studs across) drawn from Roy's biome sketch. Mountains run along the north and north-east edges, a big pine forest fills the north-west, the prairie covers the west and middle on both sides of the river, a sagebrush band runs down the middle, the badlands are in the south-east and the desert in the east. The neutral Trading Post town is in the middle (no fighting there). Each faction has a spawn area inside its biome with an organic (not round) shape, marked by boundary posts with banners in the faction colour: **Warriors** in the forest by the north-west edge, **Settlers** on the prairie south of the river (it runs right up to the bank and takes in part of the small south-west forest), **Outlaws** in the badlands by the south-east edge, next to the desert. The ground is Roblox terrain with hills, and the map ends in high hills and mountains instead of a flat edge. |
+| **Biomes and landmarks** | The on-screen area label tells you which biome you're in. The **Sweetwater River** starts at **Sweetwater Spring** below the mountains and runs south-west to the **River Mouth** on the west edge. Landmarks: **Devil's Tower**, the **Twin Buttes**, **Broken Mesa**, **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills**, the **Sand Hills** and the **Mountain Pass** where the railway comes in. The railway crosses the river on a trestle, roads cross on bridges, and there are three footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
 | **Picking a faction** | A menu appears when you join. A faction that already has 2 more players than the smallest one is greyed out. The smallest faction gets +25% gathering. |
-| **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). |
-| **Gunpowder** (Outlaws) | Hold **E** on a supply wagon to raid it. |
-| **Game** (Warriors) | Deer wander the Warrior Lands. Shoot or stab them. |
-| **Rich nodes** | No-man's-land has a gold vein near the Settlers, a buffalo herd near the Warriors, and powder depots. They give double. |
-| **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 10 Game and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
+| **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). Most gold rocks are along the south bank of the river; a few are inside the Settler spawn area. |
+| **Gunpowder** (Outlaws) | Hold **E** on a pile of powder kegs to take some. Most kegs are in the badlands. You can also raid the powder wagons (see below). |
+| **Meat and Hide** (Warriors) | Deer live in the forest and buffalo graze on the prairie north of the river. Shoot or stab them: a deer drops 1 Meat and 1 Hide, a buffalo 2 Meat and 2 Hide. (Old saves turn Game into half Meat and half Hide, rounded up. Every old Game cost is now split the same way.) |
+| **Rich nodes** | No-man's-land has a gold vein on the prairie south of the river, rich game trails by the two buffalo herds, and powder depots in the badlands and desert. They give double. |
+| **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 5 Meat, 5 Hide and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
 | **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack: the knife and spear thrust, the tomahawk and axe chop, and guns kick with recoil. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it blows up: it's wrecked, you take half of what it stored, and anyone within about 14 studs gets hurt (you too, so run!). Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
-| **Horses** | Wild horses roam the **Wild Horse Plains** in no-man's-land, just south-west of the Warrior Lands. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rare Appaloosa is wild-only. Hold **E** on your horse to ride; you can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses can be shot by other factions and come back at your base after a minute. |
-| **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train leaves the station south of town and does one loop of the railway through all three faction areas. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
+| **Horses** | Wild horses roam the whole prairie. Most are common horses; mustangs only roam north of the river, and the rare Appaloosa only roams the prairie near the mountains. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rare Appaloosa is wild-only. Hold **E** on your horse to ride; you can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses can be shot by other factions and come back at your base after a minute. |
+| **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train comes in through the mountain pass in the north, runs down the west side of the river, loops across it, stops by the station south of town and heads east into the desert. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
 | **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
 | **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown with their own button: **Q** on a keyboard, the **Throw** button on a phone, or **B** on a controller. You see it fly, and it comes back to your hand after a couple of seconds. Crafted weapons are saved. |
 | **Loot bags** | When anyone goes down, a bag drops where they fell with 20% of their resources and all their crafted weapons (starter weapons never drop). Anyone can hold **E** to pick it up and use the weapons, whatever their faction. Bags vanish after 2 minutes. |
 | **Bots** | Each faction is topped up with bots until it has 10 (real players + bots), up to 30 bots per server. They're named **Deputy** (Settlers) or **Drifter** (Warriors and Outlaws) and marked "(bot)". They wander their own area, shoot enemies who come close, rush to defend their faction's collectors, and some head out to fight the train guards when the Nitro Express runs. They're a bit weaker than players, drop a small bag of their faction's resource, and never drop weapons. When a real player joins a faction, one of its bots walks off and vanishes out of sight. |
-| **Supply wagons** | Covered gunpowder wagons roll along the road between the Trading Post and the Outlaw Badlands (one every minute, up to 2 at a time). Hold **E** on one to raid a crate of gunpowder (3 crates per wagon). No raiding inside town. |
+| **Powder wagons** | Covered gunpowder wagons come in from off the map on the desert side, drive the wagon trail to the Trading Post, stop for a while to sell their wares, then drive back out through the desert (one every 90 seconds, up to 2 at a time). Each has a **guard riding shotgun** who only fights back if you attack the wagon or him. Hold **E** on a wagon to raid a crate of gunpowder (3 crates per wagon); that makes the guard come after you. Kill the guard and he drops some gunpowder. No raiding inside town. |
 | **Powder depots** | Five small depots scattered around no-man's-land give 1 gunpowder per grab. |
 | **Bandit camps** | Three camps in no-man's-land, each with 3 bandits who shoot anyone close (they don't chase). Each bandit drops a small bag of a random resource. A cleared camp fills up again after 2 minutes. |
 | **Ghost town** | An abandoned town and mine in the far north-east corner of no-man's-land, haunted by 4 tough ghost outlaws. Clear them, then hold **E** on the strongbox at the mine entrance for 8 of each resource, with a 15% chance of the rare **Ghost Lantern** (a glowing lantern on your hip, saved forever). The ghosts and strongbox come back after 2 minutes. |
-| **Bounty board** | Walk up to the board in the Trading Post and hold **E** to see jobs: hunt a wanted player, escort a supply wagon, or clear a bandit camp. One job at a time; each pays all three resources. |
-| **Weekly events** | Each week features one event: **Gold Rush** (gold counts double and rich gold rocks pop up in no-man's-land), **Stampede** (buffalo herds charge across no-man's-land; they trample you but give lots of Game) or **Dust Storm** (thick dust, you can barely see). During its week the event runs every 20 minutes for 5 minutes. In Studio the first one starts a minute after Play; set `Config.Events.ForceEvent` (for example to `"Stampede"`) to choose which. |
+| **Bounty board** | Walk up to the board in the Trading Post and hold **E** to see jobs: hunt a wanted player, escort a supply wagon, or clear a bandit camp. One job at a time; each pays a mix of resources. |
+| **Weekly events** | Each week features one event: **Gold Rush** (gold counts double and rich gold rocks pop up in no-man's-land), **Stampede** (buffalo herds charge across no-man's-land; they trample you but give lots of meat and hides) or **Dust Storm** (thick dust, you can barely see). During its week the event runs every 20 minutes for 5 minutes. In Studio the first one starts a minute after Play; set `Config.Events.ForceEvent` (for example to `"Stampede"`) to choose which. |
 | **Server** | StreamingEnabled is on. |
 
 Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
@@ -53,22 +53,27 @@ Every command is checked on the server.
 - **Open it:** press **`** (the key left of 1) or click **Admin** at the top left.
 - **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, every weapon one
   by one, target dummies to practise on, horses, bots, bandits, ghosts, lawmen,
-  animals, gold rocks, loot bags), **Travel** (every
+  animals, gold rocks, powder kegs, wild mustangs and appaloosas, loot bags), **Travel** (every
   town and landmark, other players, Ctrl+click teleport), **Me** (fly, noclip, god
   mode, heal, speed, switch faction) and **World** (start the train, a supply wagon
   or an event now, refill camps, day/night).
 - **Command bar:** type a command and press Enter; Up/Down repeats old ones.
   `help` lists them all. A few examples:
-  `give all 500`, `give dynamite 10`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `horse mustang`,
+  `give all 500`, `give game 50` (meat and hide), `give dynamite 10`, `kegs 2`, `wildhorse appaloosa`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `horse mustang`,
   `bot outlaws 5`, `bandit 4`, `animal buffalo 3`, `tp ghosttown`, `tp camp2`,
   `tp <player>`, `bring <player>`, `fly 150`, `speed 3`, `god`, `event stampede`,
   `train`, `clear` (removes everything you spawned).
 - **Flying:** WASD (or the thumbstick) moves where the camera looks, Space goes up,
   Shift goes down.
-- **Map landmarks:** the Travel tab also has each biome (Painted Desert, Sagebrush
-  Flats, Prairie, Badlands), Devil's Tower and the other buttes and mesas (you
-  land on top), the river canyon, the rail bridge and the lake. `tp devilstower`
-  works too.
+- **Map landmarks:** the Travel tab also has each biome (Forest, Prairie North and
+  South, Sagebrush Flats, Badlands, Painted Desert, Mountains), Devil's Tower and
+  the other buttes and mesas (you land on top), Sweetwater Spring, the River Mouth,
+  the Mountain Pass and the rail bridge. `tp devilstower` works too.
+- **New spots:** each faction's spawn area (`tp warriors`), the three wild horse
+  ranges (`tp horsescommon`, `tp horsesmustang`, `tp horsesappaloosa`), the two
+  buffalo herds, the gold vein, the station, every bandit camp and powder depot,
+  and the start of the wagon trail out in the desert (`tp wagontrailstart`).
+  `tp wagon` takes you to a powder wagon on the road.
 
 ## How to try it in Roblox Studio
 
@@ -116,10 +121,10 @@ until you press Play. To turn it into real parts you can move and decorate:
 You only do this once. From then on the game uses your saved map exactly as you
 leave it. You can move, recolour, delete or add parts, and drop in models from
 the Toolbox. Some things to know:
-- Gold rocks, wagons and deer still appear when the game starts, because the
-  scripts spawn them.
-- The game decides where each faction's land is from the numbers in
-  `Config.Map`, and where the hills, rocks and river are from
+- Gold rocks, powder kegs, wagons, deer, buffalo and wild horses still appear
+  when the game starts, because the scripts spawn them.
+- The game decides where each faction's spawn area is from `Center` and
+  `AreaRadius` in `Config.Factions`, and where the hills, rocks and river are from
   `src/shared/Landscape.luau`, not from the parts or terrain. Decorating is
   fine, but if you move a whole faction area or a hill, ask for those to be
   changed to match.
@@ -162,7 +167,7 @@ place** (or **Server fill** settings) and set **Server size** to 45.
 default.project.json   Tells Rojo where each folder goes in Studio
 src/shared/            ReplicatedStorage.Shared   (used by server and client)
   Config.luau            all tunable numbers
-  Landscape.luau         biomes, hills, buttes, the river and lake (map shape)
+  Landscape.luau         biomes, spawn areas, hills, buttes, the river, railway (map shape)
   Zones.luau             which area a position is in
   Rules.luau             faction population balancing
   WeaponLooks.luau       weapon shapes, grips and which attack move each uses
@@ -170,7 +175,7 @@ src/server/            ServerScriptService.Server
   Main.server.luau       starts everything, handles joining and respawning
   MapBuilder.luau        builds the placeholder map
   FactionService.luau    teams and the faction choice
-  ResourceService.luau   gold rocks, powder wagons, deer and buffalo
+  ResourceService.luau   gold rocks, powder kegs, deer and buffalo
   BaseService.luau       placing and upgrading bases
   CombatService.luau     melee, gun and thrown-weapon hits
   TradeService.luau      player-to-player trading
@@ -183,7 +188,7 @@ src/server/            ServerScriptService.Server
   SaveService.luau       saving and loading player progress
   LootService.luau       loot bags dropped when players go down
   BotService.luau        faction bots
-  WagonService.luau      moving gunpowder supply wagons
+  WagonService.luau      powder wagons from the desert and their shotgun guards
   BanditService.luau     bandit camps
   NpcGun.luau            shooting for bandits
   GhostTownService.luau  the ghost town, its ghost gang and strongbox
@@ -191,7 +196,7 @@ src/server/            ServerScriptService.Server
   BountyService.luau     bounty board jobs
   EventService.luau      weekly events
   WeaponService.luau     builds the weapon tools, owned weapons, crafting
-  Inventory.luau         Gold / Game / Gunpowder per player
+  Inventory.luau         Gold / Meat / Hide / Gunpowder per player
 src/client/            StarterPlayerScripts.Client
   Main.client.luau       starts the interface
   Hud.luau               resource bar, area name, base button, messages

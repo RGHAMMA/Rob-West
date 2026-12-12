@@ -9,6 +9,17 @@ local Config = require(script.Parent.Config)
 
 local Rules = {}
 
+-- "3 Gold, 2 Meat, 2 Hide" (skips zeros). Shared so menus and server messages match.
+function Rules.CostText(cost: { [string]: number }): string
+	local parts = {}
+	for _, resource in Config.Resources do
+		if cost[resource] and cost[resource] > 0 then
+			table.insert(parts, `{cost[resource]} {Config.ResourceInfo[resource].DisplayName}`)
+		end
+	end
+	return if #parts > 0 then table.concat(parts, ", ") else "nothing"
+end
+
 function Rules.GetCounts(): { [string]: number }
 	local counts = {}
 	for _, name in Config.FactionOrder do

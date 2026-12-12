@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -381,9 +382,19 @@ end
 -- Wild horses and the horse trader
 ---------------------------------------------------------------------------
 
-local function plainsCenter(): Vector3
-	local a = math.rad(H.PlainsAngleDegrees)
-	return Vector3.new(math.cos(a), 0, math.sin(a)) * H.PlainsDistance
+-- A home spot for a wild horse of this breed: anywhere in the prairie for
+-- Commons, north of the river for Mustangs, near the mountains for Appaloosas.
+local function rangePoint(breed: string): Vector3
+	local p = Landscape.RandomFlatPoint(rng, function(q)
+		return Landscape.IsHorseRange(breed, q)
+	end, H.WanderRadius + 10)
+	if p then
+		return p
+	end
+	-- fall back to any prairie spot if the range is crowded
+	return Landscape.RandomFlatPoint(rng, function(q)
+		return Landscape.IsHorseRange("Common", q)
+	end, H.WanderRadius + 10) or Vector3.new(0, 0, -200)
 end
 
 local function randomBreed(): string
@@ -408,7 +419,7 @@ local function wildWander(model: Model, home: Vector3)
 		end
 		local current = model:GetPivot().Position
 		local a = rng:NextNumber(0, math.pi * 2)
-		local target = home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, H.PlainsRadius)
+		local target = home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, H.WanderRadius)
 		target = Vector3.new(target.X, BODY_HEIGHT, target.Z)
 		local flat = Vector3.new(target.X - current.X, 0, target.Z - current.Z)
 		if flat.Magnitude > 1 then
@@ -428,10 +439,9 @@ end
 
 -- at/forceBreed are for the admin console: a wild horse at a spot that isn't replaced once tamed.
 spawnWildHorse = function(at: Vector3?, forceBreed: string?)
-	local home = if at then at * Vector3.new(1, 0, 1) else plainsCenter()
-	local a = rng:NextNumber(0, math.pi * 2)
-	local spot = if at then home else home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, H.PlainsRadius)
 	local breed = forceBreed or randomBreed()
+	local home = if at then at * Vector3.new(1, 0, 1) else rangePoint(breed)
+	local spot = home
 	local model, body = buildHorseModel(breed, CFrame.new(spot) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
 	model:SetAttribute("WildHorse", true)
 	Parts.Label(body, `Wild {H.Breeds[breed].DisplayName}`, Color3.fromRGB(240, 230, 210), 50, 3)
@@ -506,18 +516,13 @@ local function buildHorseTrader()
 	end
 end
 
-local function plainsSign()
-	local p = plainsCenter()
-	local toCenter = -p.Unit
-	local post = Parts.Post(p + toCenter * (H.PlainsRadius + 10), 0.5, 8, {
-		Name = "PlainsSign",
-		Color = Color3.fromRGB(110, 80, 50),
-		Parent = folder,
-	})
-	Parts.Label(post, "Wild Horse Plains", Color3.fromRGB(255, 235, 200), 200, 5)
-end
 
 ---------------------------------------------------------------------------
+
+-- Admin console: a random spot in a breed's wild range.
+function HorseService.RangePoint(breed: string): Vector3
+	return rangePoint(breed)
+end
 
 -- For saving: the breed of the player's horse (nil if none).
 function HorseService.GetSaveData(player: Player): string?
@@ -557,7 +562,6 @@ function HorseService.Init()
 		spawnWildHorse()
 	end
 	buildHorseTrader()
-	plainsSign()
 
 	Remotes.HorseAction.OnServerEvent:Connect(function(player, action)
 		if action == "Dismount" then
