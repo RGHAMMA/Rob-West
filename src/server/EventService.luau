@@ -200,6 +200,33 @@ local RUNNERS = {
 	DustStorm = runDustStorm,
 }
 
+-- Admin console: starts an event right now (if none is running).
+function EventService.StartNow(name: string): (boolean, string)
+	local info = E.Info[name]
+	local runner = RUNNERS[name]
+	if not info or not runner then
+		return false, `No event called {name}.`
+	end
+	if Workspace:GetAttribute("EventActive") then
+		return false, "An event is already running."
+	end
+	local isStudioRun = isStudio
+	local duration = if isStudioRun then E.StudioDurationSeconds else E.DurationSeconds
+	local oldName, oldAt = Workspace:GetAttribute("Event"), Workspace:GetAttribute("EventAt")
+	task.spawn(function()
+		Workspace:SetAttribute("Event", name)
+		Workspace:SetAttribute("EventActive", true)
+		Workspace:SetAttribute("EventAt", Workspace:GetServerTimeNow() + duration)
+		notifyAll(`{info.DisplayName}! {info.Text}`)
+		runner(duration)
+		Workspace:SetAttribute("EventActive", false)
+		Workspace:SetAttribute("Event", oldName)
+		Workspace:SetAttribute("EventAt", oldAt)
+		notifyAll(`The {info.DisplayName} is over.`)
+	end)
+	return true, `{info.DisplayName} started.`
+end
+
 function EventService.Init()
 	folder = Instance.new("Folder")
 	folder.Name = "Events"
@@ -221,6 +248,9 @@ function EventService.Init()
 			name = eventOfTheWeek()
 			local info = E.Info[name]
 			local runner = RUNNERS[name]
+			while Workspace:GetAttribute("EventActive") do -- one started from the admin console
+				task.wait(1)
+			end
 			if info and runner then
 				Workspace:SetAttribute("Event", name)
 				Workspace:SetAttribute("EventActive", true)

@@ -42,6 +42,28 @@ Not in this slice yet (planned next): NPC traders, and base tiers 3 to 8.
 All the numbers (damage, costs, how many nodes, etc.) are in
 [`src/shared/Config.luau`](src/shared/Config.luau), so they're easy to tweak.
 
+## Admin console (for testing)
+
+A cheat console for testing. It only works in Roblox Studio. In a live game
+it's switched off unless you set `Config.Admin.AllowInLiveGames = true`, and
+then only the place's owner and the user IDs in `Config.Admin.UserIds` get it.
+Every command is checked on the server.
+
+- **Open it:** press **`** (the key left of 1) or click **Admin** at the top left.
+- **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, weapons, horses,
+  bots, bandits, ghosts, lawmen, animals, gold rocks, loot bags), **Travel** (every
+  town and landmark, other players, Ctrl+click teleport), **Me** (fly, noclip, god
+  mode, heal, speed, switch faction) and **World** (start the train, a supply wagon
+  or an event now, refill camps, day/night).
+- **Command bar:** type a command and press Enter; Up/Down repeats old ones.
+  `help` lists them all. A few examples:
+  `give all 500`, `give dynamite 10`, `weapon rifle`, `horse mustang`,
+  `bot outlaws 5`, `bandit 4`, `animal buffalo 3`, `tp ghosttown`, `tp camp2`,
+  `tp <player>`, `bring <player>`, `fly 150`, `speed 3`, `god`, `event stampede`,
+  `train`, `clear` (removes everything you spawned).
+- **Flying:** WASD (or the thumbstick) moves where the camera looks, Space goes up,
+  Shift goes down.
+
 ## How to try it in Roblox Studio
 
 You only need to do steps 1 to 3 once.

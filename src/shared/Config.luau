@@ -521,6 +521,20 @@ Config.Bounties = {
 }
 
 ---------------------------------------------------------------------------
+-- Admin console (testing cheats: spawning, teleporting, flying)
+---------------------------------------------------------------------------
+
+Config.Admin = {
+	-- In Roblox Studio everyone in the test session can use the console.
+	-- In a live game it is OFF unless you set this to true, and then only the
+	-- place's owner and the user IDs below can use it.
+	AllowInLiveGames = false,
+	UserIds = {}, -- e.g. { 123456789 } (your Roblox user ID is in your profile's web address)
+	MaxSpawnCount = 10, -- most things one command can spawn at once
+	MaxAmount = 100000, -- most resources one command can give
+}
+
+---------------------------------------------------------------------------
 -- Trading
 ---------------------------------------------------------------------------
 

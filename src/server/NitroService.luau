@@ -71,15 +71,17 @@ function NitroService.Detonate(player: Player, cause: Player?)
 end
 
 -- Base walk speed before nitro slows you down (horse speed while riding).
+-- (AdminSpeed is a multiplier set from the admin console.)
 local function baseSpeed(player: Player): number
+	local multiplier = player:GetAttribute("AdminSpeed") or 1
 	if player:GetAttribute("Riding") then
 		local breed = player:GetAttribute("HorseBreed")
 		local info = breed and Config.Horses.Breeds[breed]
 		if info then
-			return info.Speed
+			return info.Speed * multiplier
 		end
 	end
-	return DEFAULT_WALK_SPEED
+	return DEFAULT_WALK_SPEED * multiplier
 end
 
 local wasFalling: { [Player]: boolean } = {}
