@@ -93,7 +93,7 @@ local function spawnPointNear(player: Player): Vector3?
 		local a = rng:NextNumber(-1, 1)
 		local dir = (CFrame.Angles(0, a, 0) * (if back.Magnitude > 0.1 then back.Unit else Vector3.new(0, 0, 1)))
 		local p = root.Position * Vector3.new(1, 0, 1) + dir * L.SpawnDistance
-		if math.abs(p.X) < half and math.abs(p.Z) < half and not Zones.IsInTown(p) then
+		if math.abs(p.X) < half and math.abs(p.Z) < half and not Zones.IsInTown(p) and Zones.IsFlatGround(p, 6) then
 			return p
 		end
 	end

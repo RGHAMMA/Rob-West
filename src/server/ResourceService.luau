@@ -416,7 +416,7 @@ function ResourceService.Init()
 		createPromptNode("PowderWagon", Zones.RandomPointInFaction("Outlaws", rng), false)
 	end
 	for _ = 1, G.AnimalsPerArea do
-		local home = Zones.RandomPointInFaction("Warriors", rng)
+		local home = Zones.RandomPointInFaction("Warriors", rng, nil, nil, 50) -- room to wander on flat ground
 		spawnAnimal("Deer", home, 10)
 	end
 

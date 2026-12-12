@@ -536,6 +536,7 @@ local function buildTollBooth(player: Player)
 	end
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local spot = Vector3.new(pos.X, 0, pos.Z) + (if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)) * 6
+	spot = Vector3.new(spot.X, Zones.GroundY(spot.X, spot.Z, pos.Y + 10), spot.Z)
 	createCollector(player, "TollBooth", "Gunpowder", CFrame.new(spot), nil, false)
 	Notify.Send(player, "Toll booth built! It collects gunpowder from passing wagons.", "gain")
 end

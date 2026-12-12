@@ -11,7 +11,8 @@ blocks so the game loop can be tested before real art goes in.
 
 | Feature | How it works right now |
 | --- | --- |
-| **Map** | Three faction areas around a central no-man's-land, with a neutral Trading Post town in the middle (no fighting there). Warrior Lands to the north, Settler Valley to the south-west, Outlaw Badlands to the south-east. |
+| **Map** | Three faction areas around a central no-man's-land, with a neutral Trading Post town in the middle (no fighting there). Warrior Lands to the north, Settler Valley to the south-west, Outlaw Badlands to the south-east. The ground is Roblox terrain with hills, and the map ends in high hills instead of a flat edge. |
+| **Biomes and landmarks** | No-man's-land has four related biomes (the on-screen area label tells you which one you're in): **Painted Desert** around town and to the south, **Sagebrush Flats** between the roads, **Sweetwater Prairie** to the west with the **Sweetwater River** coming out of a canyon and running into **Sweetwater Lake**, and **Red Rock Badlands** to the north-east with **Devil's Tower**, the **Twin Buttes**, **Broken Mesa** and the ghost town. More landmarks: **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills** and the **Sand Hills**. The railway crosses the river on a trestle, and there are two footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
 | **Picking a faction** | A menu appears when you join. A faction that already has 2 more players than the smallest one is greyed out. The smallest faction gets +25% gathering. |
 | **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). |
 | **Gunpowder** (Outlaws) | Hold **E** on a supply wagon to raid it. |
@@ -52,7 +53,8 @@ Every command is checked on the server.
 - **Open it:** press **`** (the key left of 1) or click **Admin** at the top left.
 - **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, weapons, horses,
   bots, bandits, ghosts, lawmen, animals, gold rocks, loot bags), **Travel** (every
-  town and landmark, other players, Ctrl+click teleport), **Me** (fly, noclip, god
+  town and landmark, each biome, Devil's Tower and the other rocks (you land on
+  top), the river bridge and lake, other players, Ctrl+click teleport), **Me** (fly, noclip, god
   mode, heal, speed, switch faction) and **World** (start the train, a supply wagon
   or an event now, refill camps, day/night).
 - **Command bar:** type a command and press Enter; Up/Down repeats old ones.
@@ -113,10 +115,14 @@ the Toolbox. Some things to know:
 - Gold rocks, wagons and deer still appear when the game starts, because the
   scripts spawn them.
 - The game decides where each faction's land is from the numbers in
-  `Config.Map`, not from the coloured circles. Decorating is fine, but if you
-  move a whole faction area, ask for `Config.Map` to be changed to match.
-- To start over with a fresh map, delete the **Map** folder and run the
-  Command Bar line again.
+  `Config.Map`, and where the hills, rocks and river are from
+  `src/shared/Landscape.luau`, not from the parts or terrain. Decorating is
+  fine, but if you move a whole faction area or a hill, ask for those to be
+  changed to match.
+- To start over with a fresh map (for example after the map layout changes),
+  delete the **Map** folder, then run `workspace.Terrain:Clear()` in the Command
+  Bar to clear the old terrain, and run the Command Bar line again. If you never saved a
+  built map, there's nothing to do: the new map builds itself when you press Play.
 
 ### Turning on saving in Studio
 Saving uses Roblox DataStores, which Studio blocks until you allow it:
