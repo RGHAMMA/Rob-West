@@ -158,6 +158,11 @@ function WagonService.Init()
 	end)
 end
 
+-- Admin console: sends a supply wagon out right now.
+function WagonService.LaunchNow()
+	launch()
+end
+
 -- For bounty jobs: wagons on the road right now.
 function WagonService.GetActive(): { Model }
 	return folder:GetChildren() :: { any }

@@ -34,6 +34,7 @@ export type CampSpec = {
 	Damage: number,
 	Look: string, -- "Bandit" or "Ghost"
 	BuildScenery: boolean?,
+	NoRespawn: boolean?, -- admin-spawned: the camp is forgotten once cleared
 }
 
 type Camp = { Spec: CampSpec, Bandits: { Model }, Cleared: boolean }
@@ -134,15 +135,25 @@ local function spawnBandit(camp: Camp, index: number)
 		if alive == 0 and not camp.Cleared then
 			camp.Cleared = true
 			clearedEvent:Fire(spec.Name, spec.Position, killer)
-			task.delay(B.RespawnSeconds, function()
-				BanditService.Refill(camp)
-			end)
+			if spec.NoRespawn then
+				local index = table.find(camps, camp)
+				if index then
+					table.remove(camps, index)
+				end
+			else
+				task.delay(B.RespawnSeconds, function()
+					BanditService.Refill(camp)
+				end)
+			end
 		end
 	end)
 	table.insert(camp.Bandits, model)
 end
 
 function BanditService.Refill(camp: Camp)
+	for _, bandit in camp.Bandits do
+		bandit:Destroy() -- (only matters when the admin console refills a camp early)
+	end
 	camp.Bandits = {}
 	camp.Cleared = false
 	for i = 1, camp.Spec.Count do
@@ -163,6 +174,51 @@ end
 
 function BanditService.IsCleared(camp: Camp): boolean
 	return camp.Cleared
+end
+
+-- Admin console: a group of bandits (or ghost outlaws) at a spot. They don't come back.
+function BanditService.AdminSpawn(position: Vector3, count: number, ghost: boolean)
+	local GT = Config.GhostTown
+	BanditService.AddCamp({
+		Name = if ghost then "Admin Ghosts" else "Admin Bandits",
+		Position = position,
+		Count = count,
+		Health = if ghost then GT.Health else B.Health,
+		Damage = if ghost then GT.Damage else B.Damage,
+		Look = if ghost then "Ghost" else "Bandit",
+		BuildScenery = false,
+		NoRespawn = true,
+	})
+end
+
+-- Admin console: fill every regular camp (and the ghost town) back up right now.
+function BanditService.RefillAll(): number
+	local n = 0
+	for _, camp in camps do
+		if not camp.Spec.NoRespawn then
+			BanditService.Refill(camp)
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Admin console: removes admin-spawned bandits. Returns how many.
+function BanditService.AdminClear(): number
+	local n = 0
+	for i = #camps, 1, -1 do
+		local camp = camps[i]
+		if camp.Spec.NoRespawn then
+			for _, bandit in camp.Bandits do
+				if bandit.Parent then
+					n += 1
+				end
+				bandit:Destroy()
+			end
+			table.remove(camps, i)
+		end
+	end
+	return n
 end
 
 local function nearestTarget(from: Vector3, range: number): (Model?, Player?)

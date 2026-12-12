@@ -46,6 +46,7 @@ type Bot = {
 	LastPos: Vector3,
 	LeftAt: number,
 	Track: AnimationTrack?,
+	Admin: boolean?, -- spawned from the admin console: not counted for balancing, no respawn
 }
 
 local bots: { Bot } = {}
@@ -66,7 +67,7 @@ end
 local function countBots(faction: string?): number
 	local n = 0
 	for _, bot in bots do
-		if bot.State ~= "Leaving" and (faction == nil or bot.Faction == faction) then
+		if bot.State ~= "Leaving" and not bot.Admin and (faction == nil or bot.Faction == faction) then
 			n += 1
 		end
 	end
@@ -75,7 +76,7 @@ end
 
 local onBotDied: (Bot) -> ()
 
-local function spawnBot(faction: string)
+local function spawnBot(faction: string, at: Vector3?, admin: boolean?)
 	local info = Config.Factions[faction]
 	local description = Instance.new("HumanoidDescription")
 	local skin = Color3.fromRGB(210, 170, 130)
@@ -103,7 +104,7 @@ local function spawnBot(faction: string)
 	humanoid.WalkSpeed = BC.WalkSpeed
 	humanoid.NameDisplayDistance = 80
 
-	local spot = Zones.RandomPointInFaction(faction, rng, Config.Map.FactionCampRadius, 60)
+	local spot = at or Zones.RandomPointInFaction(faction, rng, Config.Map.FactionCampRadius, 60)
 	model:PivotTo(CFrame.new(spot + Vector3.new(0, 4, 0)))
 	model.Parent = folder
 	pcall(function()
@@ -128,6 +129,7 @@ local function spawnBot(faction: string)
 		LastPos = root.Position,
 		LeftAt = 0,
 		Track = nil,
+		Admin = admin,
 	}
 	local animator = humanoid:FindFirstChildOfClass("Animator")
 	if animator then
@@ -158,7 +160,7 @@ onBotDied = function(bot: Bot)
 	task.delay(2, function()
 		removeBot(bot)
 	end)
-	if not wasLeaving then
+	if not wasLeaving and not bot.Admin then
 		-- a replacement comes after a while (if still needed)
 		pendingRespawns[bot.Faction] = (pendingRespawns[bot.Faction] or 0) + 1
 		task.delay(BC.RespawnSeconds, function()
@@ -359,6 +361,29 @@ local function think(bot: Bot, enemies: { Enemy }, collectorSpots, heist: boolea
 	else
 		stop(bot) -- "gathering"
 	end
+end
+
+---------------------------------------------------------------------------
+-- Admin console helpers
+---------------------------------------------------------------------------
+
+-- Spawns an extra bot at a spot. It doesn't count towards the 10-per-faction
+-- top-up, so the balancer won't send it away, and it doesn't come back after dying.
+function BotService.AdminSpawn(faction: string, at: Vector3)
+	spawnBot(faction, at, true)
+end
+
+-- Removes every bot spawned from the admin console. Returns how many.
+function BotService.AdminClear(): number
+	local n = 0
+	for i = #bots, 1, -1 do
+		local bot = bots[i]
+		if bot.Admin then
+			n += 1
+			removeBot(bot)
+		end
+	end
+	return n
 end
 
 ---------------------------------------------------------------------------

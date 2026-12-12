@@ -265,7 +265,7 @@ end
 -- Game animals (deer and buffalo). Damaged by CombatService.
 ---------------------------------------------------------------------------
 
-local spawnAnimal: (string, Vector3, number) -> ()
+local spawnAnimal: (string, Vector3, number) -> Model
 
 local function buildAnimal(isBuffalo: boolean, cf: CFrame): Model
 	local model = Instance.new("Model")
@@ -362,6 +362,15 @@ spawnAnimal = function(kind: string, home: Vector3, homeRadius: number)
 	model.Parent = nodesFolder
 
 	task.spawn(wander, model, spot)
+	return model
+end
+
+-- Admin console: a deer or buffalo at a spot. It doesn't come back after being hunted.
+function ResourceService.AdminSpawnAnimal(kind: string, position: Vector3): Model
+	local model = spawnAnimal(kind, position * Vector3.new(1, 0, 1), 0)
+	model:SetAttribute("NoRespawn", true)
+	model:SetAttribute("AdminSpawned", true)
+	return model
 end
 
 -- Called by CombatService when a weapon hits an animal.

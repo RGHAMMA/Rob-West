@@ -398,7 +398,7 @@ local function randomBreed(): string
 	return "Common"
 end
 
-local spawnWildHorse: () -> ()
+local spawnWildHorse: (Vector3?, string?) -> ()
 
 local function wildWander(model: Model, home: Vector3)
 	while model.Parent do
@@ -426,11 +426,12 @@ local function wildWander(model: Model, home: Vector3)
 	end
 end
 
-spawnWildHorse = function()
-	local home = plainsCenter()
+-- at/forceBreed are for the admin console: a wild horse at a spot that isn't replaced once tamed.
+spawnWildHorse = function(at: Vector3?, forceBreed: string?)
+	local home = if at then at * Vector3.new(1, 0, 1) else plainsCenter()
 	local a = rng:NextNumber(0, math.pi * 2)
-	local spot = home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, H.PlainsRadius)
-	local breed = randomBreed()
+	local spot = if at then home else home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, H.PlainsRadius)
+	local breed = forceBreed or randomBreed()
 	local model, body = buildHorseModel(breed, CFrame.new(spot) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
 	model:SetAttribute("WildHorse", true)
 	Parts.Label(body, `Wild {H.Breeds[breed].DisplayName}`, Color3.fromRGB(240, 230, 210), 50, 3)
@@ -454,7 +455,9 @@ spawnWildHorse = function()
 			model:Destroy()
 			giveHorse(player, breed, spotCf)
 			Notify.Send(player, `You tamed a {H.Breeds[breed].DisplayName}! Hold E on it to ride.`, "gain")
-			task.delay(H.WildRespawnSeconds, spawnWildHorse)
+			if not at then
+				task.delay(H.WildRespawnSeconds, spawnWildHorse)
+			end
 		else
 			Notify.Send(player, "The horse bucked and got away! Try again in a moment.", "error")
 			prompt:SetAttribute("Active", false)
@@ -528,6 +531,17 @@ function HorseService.Restore(player: Player, breed: unknown)
 		return
 	end
 	giveHorse(player, breed, respawnPoint(player))
+end
+
+-- Admin console: replaces the player's horse with a new one of this breed, standing beside them.
+function HorseService.AdminGive(player: Player, breed: string, cf: CFrame)
+	removeHorse(player)
+	giveHorse(player, breed, cf)
+end
+
+-- Admin console: a tameable wild horse at a spot.
+function HorseService.AdminSpawnWild(position: Vector3, breed: string?)
+	spawnWildHorse(position, breed)
 end
 
 function HorseService.OnCharacterDied(player: Player)

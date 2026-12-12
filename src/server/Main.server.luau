@@ -28,6 +28,7 @@ local CosmeticService = require(script.Parent.CosmeticService)
 local GhostTownService = require(script.Parent.GhostTownService)
 local BountyService = require(script.Parent.BountyService)
 local EventService = require(script.Parent.EventService)
+local AdminService = require(script.Parent.AdminService)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -54,6 +55,7 @@ CosmeticService.Init()
 GhostTownService.Init()
 BountyService.Init()
 EventService.Init()
+AdminService.Init()
 
 -- Cosmetics are saved too
 SaveService.AddField(function(player, data)

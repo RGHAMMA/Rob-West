@@ -477,10 +477,28 @@ function TrainService.Init()
 			local when = if warning >= 60 then tostring(math.floor(warning / 60)) .. " minutes" else tostring(warning) .. " seconds"
 			notifyAll(`The Nitro Express leaves the station in {when}!`)
 			task.wait(math.min(warning, waitFor))
+			while train do -- the admin console started one early: let it finish
+				task.wait(1)
+			end
 			runTrain()
 			waitFor = interval
 		end
 	end)
+end
+
+-- Admin console: sends a train out right now (the normal schedule carries on).
+function TrainService.StartNow(): (boolean, string)
+	if train then
+		return false, "The Nitro Express is already running."
+	end
+	local status, nextAt = Workspace:GetAttribute("TrainStatus"), Workspace:GetAttribute("TrainNextAt")
+	task.spawn(function()
+		runTrain()
+		if status == "Waiting" and typeof(nextAt) == "number" and nextAt > Workspace:GetServerTimeNow() then
+			setStatus("Waiting", nextAt)
+		end
+	end)
+	return true, "The Nitro Express is leaving the station now."
 end
 
 -- For bots: is the train running, where are its cars, and which guards are alive.

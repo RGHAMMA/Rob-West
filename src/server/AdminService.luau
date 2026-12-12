@@ -1,0 +1,685 @@
+--[[
+	AdminService: the developer cheat console (server side).
+
+	Every command is checked and carried out here, on the server. The client
+	console (client/AdminConsole) only sends the typed text.
+
+	Who can use it:
+	  - In Roblox Studio: everyone in the test session.
+	  - In a live game: nobody, unless Config.Admin.AllowInLiveGames is true.
+	    Then only the place's owner and Config.Admin.UserIds.
+
+	Fly, noclip and click-teleport run on the client (they're movement), but
+	click-teleport still asks the server to move you ("tppos").
+]]
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Zones = require(ReplicatedStorage.Shared.Zones)
+local Inventory = require(script.Parent.Inventory)
+local FactionService = require(script.Parent.FactionService)
+local WeaponService = require(script.Parent.WeaponService)
+local HorseService = require(script.Parent.HorseService)
+local NitroService = require(script.Parent.NitroService)
+local BotService = require(script.Parent.BotService)
+local BanditService = require(script.Parent.BanditService)
+local LawService = require(script.Parent.LawService)
+local ResourceService = require(script.Parent.ResourceService)
+local TrainService = require(script.Parent.TrainService)
+local EventService = require(script.Parent.EventService)
+local WagonService = require(script.Parent.WagonService)
+local LootService = require(script.Parent.LootService)
+local CosmeticService = require(script.Parent.CosmeticService)
+local BaseService = require(script.Parent.BaseService)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local A = Config.Admin
+
+local AdminService = {}
+
+local isStudio = RunService:IsStudio()
+local adminSpawned: { Instance } = {} -- animals, gold rocks, loot bags... for "clear"
+local lastCommand: { [Player]: number } = {}
+
+---------------------------------------------------------------------------
+-- Who's allowed
+---------------------------------------------------------------------------
+
+function AdminService.IsAdmin(player: Player): boolean
+	if isStudio then
+		return true
+	end
+	if not A.AllowInLiveGames then
+		return false
+	end
+	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+		return true
+	end
+	return table.find(A.UserIds, player.UserId) ~= nil
+end
+
+---------------------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------------------
+
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if humanoid and humanoid.Health > 0 and root then
+		return root
+	end
+	return nil
+end
+
+-- Ground height at (x, z): the top of whatever is there, ignoring characters.
+local function groundAt(x: number, z: number): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(ignore, p.Character)
+		end
+	end
+	params.FilterDescendantsInstances = ignore
+	local hit = Workspace:Raycast(Vector3.new(x, 500, z), Vector3.new(0, -1000, 0), params)
+	return Vector3.new(x, if hit then hit.Position.Y else 0, z)
+end
+
+-- A spot on the ground a few studs in front of the player.
+local function spotInFront(root: BasePart, distance: number?): Vector3
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+	local p = root.Position + look * (distance or 14)
+	return groundAt(p.X, p.Z)
+end
+
+local function teleport(player: Player, position: Vector3): boolean
+	local character = player.Character
+	local root = rootOf(player)
+	if not character or not root then
+		return false
+	end
+	pcall(function()
+		player:RequestStreamAroundAsync(position)
+	end)
+	if player.Character ~= character then
+		return false
+	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	character:PivotTo(CFrame.new(position + Vector3.new(0, 4, 0)) * root.CFrame.Rotation)
+	return true
+end
+
+local function ring(angleDegrees: number, distance: number): Vector3
+	local a = math.rad(angleDegrees)
+	return Vector3.new(math.cos(a), 0, math.sin(a)) * distance
+end
+
+-- Matches what was typed against a list of names (case doesn't matter; the
+-- start of a name is enough if it only fits one).
+local function match(typed: string?, names: { string }): string?
+	if not typed or typed == "" then
+		return nil
+	end
+	local lower = string.lower(typed)
+	for _, name in names do
+		if string.lower(name) == lower then
+			return name
+		end
+	end
+	local found = nil
+	for _, name in names do
+		if string.sub(string.lower(name), 1, #lower) == lower then
+			if found then
+				return nil -- more than one fits
+			end
+			found = name
+		end
+	end
+	return found
+end
+
+local function findPlayer(typed: string?): Player?
+	if not typed or typed == "" then
+		return nil
+	end
+	local lower = string.lower(typed)
+	for _, p in Players:GetPlayers() do
+		if string.lower(p.Name) == lower or string.lower(p.DisplayName) == lower then
+			return p
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		if string.sub(string.lower(p.Name), 1, #lower) == lower or string.sub(string.lower(p.DisplayName), 1, #lower) == lower then
+			return p
+		end
+	end
+	return nil
+end
+
+local function count(typed: string?, default: number?): number
+	local n = tonumber(typed)
+	if not n or n ~= n then
+		return default or 1
+	end
+	return math.clamp(math.floor(n), 1, A.MaxSpawnCount)
+end
+
+local function keys(t: { [string]: any }): { string }
+	local list = {}
+	for k in t do
+		table.insert(list, k)
+	end
+	table.sort(list)
+	return list
+end
+
+---------------------------------------------------------------------------
+-- Named places to teleport to
+---------------------------------------------------------------------------
+
+local places: { [string]: () -> Vector3? } = {}
+local placeOrder: { string } = {}
+
+local function addPlace(name: string, get: () -> Vector3?)
+	places[name] = get
+	table.insert(placeOrder, name)
+end
+
+local function buildPlaces()
+	local nearBorder = Config.Map.FactionDistance - Config.Map.FactionRadius - 40
+	addPlace("Town", function()
+		return Vector3.new(0, 0, 12)
+	end)
+	for _, faction in Config.FactionOrder do
+		addPlace(faction, function()
+			return Config.Factions[faction].Center
+		end)
+	end
+	addPlace("Base", function()
+		return nil -- filled in per player below
+	end)
+	addPlace("HorsePlains", function()
+		return ring(Config.Horses.PlainsAngleDegrees, Config.Horses.PlainsDistance)
+	end)
+	addPlace("Station", function()
+		return ring(Config.Train.StationAngleDegrees, Config.Train.TrackRadius - 20)
+	end)
+	addPlace("GhostTown", function()
+		return ring(Config.GhostTown.AngleDegrees, Config.GhostTown.Distance - 25)
+	end)
+	addPlace("GoldVein", function()
+		return Zones.PointTowardFaction("Settlers", nearBorder) + Vector3.new(0, 0, 25)
+	end)
+	addPlace("BuffaloHerd", function()
+		return Zones.PointTowardFaction("Warriors", nearBorder) + Vector3.new(0, 0, 30)
+	end)
+	for i, spot in Config.Bandits.CampSpots do
+		addPlace(`Camp{i}`, function()
+			return ring(spot[1], spot[2] - 25)
+		end)
+	end
+	for i, spot in Config.Gathering.PowderDepotSpots do
+		addPlace(`Depot{i}`, function()
+			return ring(spot[1], spot[2] - 8)
+		end)
+	end
+	addPlace("Train", function()
+		local running, carPositions = TrainService.GetHeistInfo()
+		return if running and carPositions[#carPositions] then carPositions[#carPositions] + Vector3.new(0, 4, 0) else nil
+	end)
+	addPlace("Wagon", function()
+		local wagon = WagonService.GetActive()[1]
+		return if wagon then wagon:GetPivot().Position + Vector3.new(0, 0, 8) else nil
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Commands
+---------------------------------------------------------------------------
+
+type Command = {
+	Usage: string,
+	Text: string,
+	Run: (player: Player, args: { string }) -> (boolean, string),
+}
+
+local commands: { [string]: Command } = {}
+local commandOrder: { string } = {}
+local aliases: { [string]: string } = {}
+
+local function add(name: string, usage: string, text: string, run: (Player, { string }) -> (boolean, string), alias: { string }?)
+	commands[name] = { Usage = usage, Text = text, Run = run }
+	table.insert(commandOrder, name)
+	for _, a in alias or {} do
+		aliases[a] = name
+	end
+end
+
+local RESOURCE_NAMES = { "Gold", "Game", "Gunpowder", "Dynamite", "Nitro", "All" }
+
+add("give", "give <gold|game|gunpowder|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
+	local what = match(args[1] or "all", RESOURCE_NAMES)
+	if not what then
+		return false, "Give what? gold, game, gunpowder, dynamite, nitro or all."
+	end
+	local amount = tonumber(args[2]) or (if what == "Dynamite" or what == "Nitro" then 5 else 100)
+	amount = math.clamp(math.floor(amount), -A.MaxAmount, A.MaxAmount)
+	if what == "All" then
+		for _, resource in Config.Resources do
+			Inventory.Add(player, resource, amount)
+		end
+	elseif what == "Dynamite" then
+		Inventory.AddDynamite(player, amount)
+	elseif what == "Nitro" then
+		NitroService.Add(player, amount)
+	else
+		Inventory.Add(player, what, amount)
+	end
+	return true, `Gave {amount} {what}.`
+end, { "res", "money" })
+
+local WEAPON_NAMES = keys(Config.Weapons)
+table.insert(WEAPON_NAMES, "All")
+
+add("weapon", "weapon <name|all>", "Give yourself a weapon (" .. table.concat(keys(Config.Weapons), ", ") .. ")", function(player, args)
+	local name = match(args[1] or "all", WEAPON_NAMES)
+	if not name then
+		return false, "Which weapon? " .. table.concat(WEAPON_NAMES, ", ")
+	end
+	if name == "All" then
+		for _, weapon in Config.CraftableWeaponOrder do
+			WeaponService.Give(player, weapon)
+		end
+		return true, "Gave every craftable weapon."
+	end
+	if WeaponService.Give(player, name) then
+		return true, `Gave a {name}.`
+	end
+	return false, `You already have a {name}.`
+end, { "gun", "w" })
+
+local BREEDS = keys(Config.Horses.Breeds)
+
+add("horse", "horse [breed]", "Get your own horse, next to you (" .. table.concat(BREEDS, ", ") .. ")", function(player, args)
+	local breed = match(args[1] or "Appaloosa", BREEDS)
+	local root = rootOf(player)
+	if not breed then
+		return false, "Which breed? " .. table.concat(BREEDS, ", ")
+	end
+	if not root then
+		return false, "You need to be alive."
+	end
+	if not player:GetAttribute("Faction") then
+		return false, "Pick a faction first."
+	end
+	HorseService.AdminGive(player, breed, CFrame.new(spotInFront(root, 6)) * root.CFrame.Rotation)
+	return true, `Here's your {Config.Horses.Breeds[breed].DisplayName}. Hold E on it to ride.`
+end)
+
+add("wildhorse", "wildhorse [breed] [count]", "Spawn wild horses in front of you to tame", function(player, args)
+	local breed = match(args[1], BREEDS)
+	local n = count(if breed then args[2] else args[1])
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	for i = 1, n do
+		HorseService.AdminSpawnWild(spotInFront(root, 14 + i * 6), breed)
+	end
+	return true, `Spawned {n} wild horse{if n == 1 then "" else "s"}.`
+end)
+
+add("bot", "bot <warriors|settlers|outlaws> [count]", "Spawn faction bots in front of you (they fight other factions)", function(player, args)
+	local faction = match(args[1], Config.FactionOrder)
+	if not faction then
+		return false, "Which faction? Warriors, Settlers or Outlaws."
+	end
+	local n = count(args[2])
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	for i = 1, n do
+		BotService.AdminSpawn(faction, spotInFront(root, 16 + i * 3) + Vector3.new(0, 3, 0))
+	end
+	return true, `Spawned {n} {faction} bot{if n == 1 then "" else "s"}.`
+end, { "bots" })
+
+add("bandit", "bandit [count]", "Spawn bandits in front of you (they shoot, don't chase)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1], 3)
+	BanditService.AdminSpawn(spotInFront(root, 30), n, false)
+	return true, `Spawned {n} bandit{if n == 1 then "" else "s"} 30 studs ahead.`
+end, { "bandits" })
+
+add("ghost", "ghost [count]", "Spawn ghost outlaws in front of you", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1], 3)
+	BanditService.AdminSpawn(spotInFront(root, 30), n, true)
+	return true, `Spawned {n} ghost outlaw{if n == 1 then "" else "s"} 30 studs ahead.`
+end, { "ghosts" })
+
+add("lawmen", "lawmen", "Make yourself wanted so lawmen come after you", function(player)
+	if not player:GetAttribute("Faction") then
+		return false, "Pick a faction first."
+	end
+	LawService.MakeWanted(player, "testing the law")
+	return true, "You're wanted. Lawmen are on the way."
+end, { "wanted", "law" })
+
+add("clearwanted", "clearwanted", "Stop being wanted", function(player)
+	LawService.ClearWanted(player, "The admin console cleared your name.")
+	return true, "You're no longer wanted."
+end)
+
+local ANIMALS = { "Deer", "Buffalo" }
+
+add("animal", "animal <deer|buffalo> [count]", "Spawn animals to hunt for Game", function(player, args)
+	local kind = match(args[1] or "deer", ANIMALS)
+	if not kind then
+		return false, "Deer or Buffalo?"
+	end
+	local n = count(args[2])
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	for i = 1, n do
+		table.insert(adminSpawned, ResourceService.AdminSpawnAnimal(kind, spotInFront(root, 14 + i * 5)))
+	end
+	return true, `Spawned {n} {kind}.`
+end)
+
+add("goldrock", "goldrock [count]", "Spawn rich gold rocks in front of you", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1])
+	for i = 1, n do
+		table.insert(adminSpawned, ResourceService.AddEventGoldRock(spotInFront(root, 10 + i * 6)))
+	end
+	return true, `Spawned {n} rich gold rock{if n == 1 then "" else "s"}.`
+end, { "gold" })
+
+add("lootbag", "lootbag [amount]", "Drop a loot bag in front of you", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local amount = math.clamp(math.floor(tonumber(args[1]) or 10), 1, A.MaxAmount)
+	local resource = Config.Resources[math.random(1, #Config.Resources)]
+	LootService.DropBotLoot(spotInFront(root, 8) + Vector3.new(0, 1, 0), resource, amount, "Admin loot")
+	return true, `Dropped a bag with {amount} {resource}.`
+end, { "bag" })
+
+add("train", "train", "Send the Nitro Express out right now", function()
+	return TrainService.StartNow()
+end)
+
+local EVENTS = keys(Config.Events.Info)
+
+add("event", "event <" .. table.concat(EVENTS, "|") .. ">", "Start a weekly event right now", function(_, args)
+	local name = match(args[1], EVENTS)
+	if not name then
+		return false, "Which event? " .. table.concat(EVENTS, ", ")
+	end
+	return EventService.StartNow(name)
+end)
+
+add("wagon", "wagon", "Send a gunpowder supply wagon out right now", function()
+	WagonService.LaunchNow()
+	return true, "A supply wagon is leaving town."
+end)
+
+add("refill", "refill", "Refill every bandit camp and the ghost town now", function()
+	local n = BanditService.RefillAll()
+	return true, `Refilled {n} camps.`
+end)
+
+add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks)", function()
+	local n = BotService.AdminClear() + BanditService.AdminClear()
+	for _, thing in adminSpawned do
+		if thing.Parent then
+			n += 1
+			thing:Destroy()
+		end
+	end
+	table.clear(adminSpawned)
+	return true, `Removed {n} things.`
+end, { "cleanup" })
+
+add("tp", "tp <place|player>", "Teleport to a place or a player (type 'places' for the list)", function(player, args)
+	local typed = table.concat(args, " ")
+	if typed == "" then
+		return false, "Where to? Type 'places' for the list."
+	end
+	local place = match(typed, placeOrder)
+	local target: Vector3? = nil
+	local label = typed
+	if place == "Base" then
+		local cf = BaseService.GetSpawnCFrame(player)
+		if not cf then
+			return false, "You haven't placed a base."
+		end
+		target, label = cf.Position, "your base"
+	elseif place then
+		target, label = places[place](), place
+		if not target then
+			return false, `{place} isn't out right now.`
+		end
+	else
+		local other = findPlayer(typed)
+		local otherRoot = other and rootOf(other)
+		if other == player then
+			return false, "That's you."
+		elseif not other then
+			return false, `No place or player called "{typed}". Type 'places' for the list.`
+		elseif not otherRoot then
+			return false, `{other.DisplayName} isn't spawned in.`
+		end
+		target, label = otherRoot.Position - otherRoot.CFrame.LookVector * 5, other.DisplayName
+	end
+	local spot = target :: Vector3
+	if place and place ~= "Train" then
+		spot = groundAt(spot.X, spot.Z)
+	end
+	if teleport(player, spot) then
+		return true, `Teleported to {label}.`
+	end
+	return false, "You need to be alive."
+end, { "goto", "teleport" })
+
+add("places", "places", "List the places you can teleport to", function()
+	return true, "Places: " .. table.concat(placeOrder, ", ")
+end)
+
+add("bring", "bring <player>", "Bring a player to you", function(player, args)
+	local other = findPlayer(table.concat(args, " "))
+	local root = rootOf(player)
+	if not other or other == player then
+		return false, "Bring who?"
+	end
+	if not root then
+		return false, "You need to be alive."
+	end
+	if teleport(other, spotInFront(root, 5)) then
+		return true, `Brought {other.DisplayName}.`
+	end
+	return false, `{other.DisplayName} isn't spawned in.`
+end)
+
+add("tppos", "tppos <x> <y> <z>", "Teleport to a position (click-teleport uses this)", function(player, args)
+	local x, y, z = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
+	if not x or not y or not z or x ~= x or y ~= y or z ~= z then
+		return false, "tppos needs three numbers."
+	end
+	local limit = Config.Map.GroundSize / 2 + 300
+	if math.abs(x) > limit or math.abs(z) > limit or y < -50 or y > 2000 then
+		return false, "That's off the map."
+	end
+	if teleport(player, Vector3.new(x, y, z)) then
+		return true, string.format("Teleported to %.0f, %.0f, %.0f.", x, y, z)
+	end
+	return false, "You need to be alive."
+end)
+
+add("speed", "speed [multiplier]", "Walk/ride faster (1 = normal, max 10)", function(player, args)
+	local m = math.clamp(tonumber(args[1]) or (if player:GetAttribute("AdminSpeed") then 1 else 3), 0.25, 10)
+	player:SetAttribute("AdminSpeed", if m == 1 then nil else m)
+	return true, `Speed x{m}.`
+end)
+
+add("god", "god", "Toggle taking no damage (except nitro blowing up)", function(player)
+	local on = not player:GetAttribute("AdminGod")
+	player:SetAttribute("AdminGod", if on then true else nil)
+	local character = player.Character
+	if character then
+		local field = character:FindFirstChild("AdminGodField")
+		if on and not field then
+			local ff = Instance.new("ForceField")
+			ff.Name = "AdminGodField"
+			ff.Visible = false
+			ff.Parent = character
+		elseif not on and field then
+			field:Destroy()
+		end
+	end
+	return true, if on then "God mode on." else "God mode off."
+end)
+
+add("heal", "heal", "Full health", function(player)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return false, "You need to be alive."
+	end
+	humanoid.Health = humanoid.MaxHealth
+	return true, "Healed."
+end)
+
+add("faction", "faction <warriors|settlers|outlaws>", "Switch faction (you respawn)", function(player, args)
+	local faction = match(args[1], Config.FactionOrder)
+	if not faction then
+		return false, "Which faction? Warriors, Settlers or Outlaws."
+	end
+	LawService.ClearWanted(player)
+	FactionService.Join(player, faction)
+	player:LoadCharacter()
+	return true, `You're a {faction} now. (A base from your old faction stays where it was.)`
+end)
+
+add("cosmetic", "cosmetic <name>", "Give yourself a cosmetic (" .. table.concat(keys(Config.Cosmetics), ", ") .. ")", function(player, args)
+	local name = match(args[1] or keys(Config.Cosmetics)[1], keys(Config.Cosmetics))
+	if not name then
+		return false, "Which one? " .. table.concat(keys(Config.Cosmetics), ", ")
+	end
+	if CosmeticService.Give(player, name) then
+		return true, `Gave the {Config.Cosmetics[name].DisplayName}.`
+	end
+	return false, "You already have it."
+end)
+
+add("time", "time <0-24>", "Set the time of day", function(_, args)
+	local hour = tonumber(args[1])
+	if not hour then
+		return false, "time needs an hour, like 'time 12' or 'time 22'."
+	end
+	Lighting.ClockTime = hour % 24
+	return true, `Time set to {Lighting.ClockTime}.`
+end)
+
+add("help", "help", "List every command", function()
+	local lines = {}
+	for _, name in commandOrder do
+		local c = commands[name]
+		table.insert(lines, `{c.Usage}  -  {c.Text}`)
+	end
+	table.insert(lines, "fly [speed]  -  Toggle flying (WASD, Space up, Shift down)")
+	table.insert(lines, "noclip  -  Toggle walking through walls")
+	table.insert(lines, "clicktp  -  Toggle Ctrl+click to teleport")
+	return true, table.concat(lines, "\n")
+end, { "?", "commands" })
+
+---------------------------------------------------------------------------
+
+local function run(player: Player, text: unknown): (boolean, string)
+	if not AdminService.IsAdmin(player) then
+		return false, "You can't use the admin console."
+	end
+	if typeof(text) ~= "string" or #text == 0 or #text > 200 then
+		return false, "Type a command, or 'help'."
+	end
+	local now = os.clock()
+	if lastCommand[player] and now - lastCommand[player] < 0.15 then
+		return false, "Slow down a little."
+	end
+	lastCommand[player] = now
+
+	local args = string.split(string.gsub(text, "^%s+", ""), " ")
+	for i = #args, 1, -1 do
+		if args[i] == "" then
+			table.remove(args, i)
+		end
+	end
+	local name = string.lower(table.remove(args, 1) or "")
+	name = aliases[name] or name
+	local command = commands[name]
+	if not command then
+		return false, `Unknown command "{name}". Type 'help'.`
+	end
+	local ok, success, message = pcall(command.Run, player, args)
+	if not ok then
+		warn("Admin command failed:", text, success)
+		return false, "That command hit an error (see the Output window)."
+	end
+	return success, message
+end
+
+function AdminService.Init()
+	buildPlaces()
+
+	local remote = Remotes:WaitForChild("AdminCommand") :: RemoteFunction
+	remote.OnServerInvoke = run
+
+	local function setUp(player: Player)
+		if AdminService.IsAdmin(player) then
+			player:SetAttribute("AdminPlaces", table.concat(placeOrder, ","))
+			player:SetAttribute("IsAdmin", true)
+		end
+		player.CharacterAdded:Connect(function(character)
+			if player:GetAttribute("AdminGod") then
+				local ff = Instance.new("ForceField")
+				ff.Name = "AdminGodField"
+				ff.Visible = false
+				ff.Parent = character
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(setUp)
+	for _, player in Players:GetPlayers() do
+		setUp(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		lastCommand[player] = nil
+	end)
+
+	if isStudio then
+		print("[Admin] Console is on in Studio. Press ` (the key left of 1) in game to open it.")
+	end
+end
+
+return AdminService
