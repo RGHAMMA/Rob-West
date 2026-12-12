@@ -8,6 +8,7 @@
 	    tablet, or B on a controller. Only shows while you hold a throwable
 	    weapon (tomahawk, spear). The weapon is gone from your hand until it
 	    "comes back" when the throw cooldown ends.
+	  - Aim down the sights with guns and the bow: see AimController.
 ]]
 
 local Players = game:GetService("Players")
@@ -20,6 +21,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local WeaponLooks = require(ReplicatedStorage.Shared.WeaponLooks)
 local Hud = require(script.Parent.Hud)
 local CombatAnimation = require(script.Parent.CombatAnimation)
+local AimController = require(script.Parent.AimController)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
@@ -145,7 +147,10 @@ local function hookTool(tool: Tool)
 		end
 		lastUse[weaponName] = now
 
-		local aim = mouse.Hit.Position
+		-- aiming on a phone shoots at the middle of the screen
+		local aim = if AimController.IsAiming() and isTouch()
+			then throwAim(weapon.Range) or mouse.Hit.Position
+			else mouse.Hit.Position
 		local style = WeaponLooks.AttackStyle(weaponName, weapon.Kind)
 		if weapon.Kind == "Ranged" then
 			face(aim)
@@ -186,6 +191,7 @@ end
 
 function WeaponController.Start()
 	CombatAnimation.Start()
+	AimController.Start()
 	if player.Character then
 		watchCharacter(player.Character)
 	end

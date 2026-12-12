@@ -331,6 +331,14 @@ add("weapon", "weapon <name|all>", "Give yourself a weapon (" .. table.concat(ke
 		end
 		return true, "Gave every craftable weapon."
 	end
+	-- starter weapons (knife, bow, six-shooter) you might already be carrying
+	for _, container in { player:FindFirstChildOfClass("Backpack"), player.Character } do
+		for _, tool in if container then container:GetChildren() else {} do
+			if tool:IsA("Tool") and tool:GetAttribute("Weapon") == name then
+				return false, `You already have a {name}.`
+			end
+		end
+	end
 	if WeaponService.Give(player, name) then
 		return true, `Gave a {name}.`
 	end
