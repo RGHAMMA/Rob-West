@@ -13,6 +13,7 @@ blocks so the game loop can be tested before real art goes in.
 | --- | --- |
 | **Map** | A big map (3400 studs across) drawn from Roy's biome sketch. Mountains run along the north and north-east edges, a big pine forest fills the north-west, the prairie covers the west and middle on both sides of the river, a sagebrush band runs down the middle, the badlands are in the south-east and the desert in the east. The neutral Trading Post town is in the middle (no fighting there). Each faction has a spawn area inside its biome with an organic (not round) shape, marked by boundary posts with banners in the faction colour: **Warriors** in the forest by the north-west edge, **Settlers** on the prairie south of the river (it runs right up to the bank and takes in part of the small south-west forest), **Outlaws** in the badlands by the south-east edge, next to the desert. The ground is Roblox terrain with hills, and the map ends in high hills and mountains instead of a flat edge. |
 | **Biomes and landmarks** | The on-screen area label tells you which biome you're in. The **Sweetwater River** starts at **Sweetwater Spring** below the mountains and runs south-west to the **River Mouth** on the west edge. Landmarks: **Devil's Tower**, the **Twin Buttes**, **Broken Mesa**, **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills**, the **Sand Hills** and the **Mountain Pass** where the railway comes in. The railway crosses the river on a trestle, roads cross on bridges, and there are three footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
+| **Inventory and map** | Press **Inventory** on the right (or **B**) to see every weapon and tool you carry, with damage and range, and how much Gold, Meat, Hide, Gunpowder, dynamite and nitro you have. Click **Hold** on a weapon to take it out. Press **Map** (or **M**) for the map of the frontier: biomes, the river, railway, roads, faction areas, town and every landmark, with an arrow for you, dots for your faction mates and a star for your base. |
 | **Picking a faction** | A menu appears when you join. A faction that already has 2 more players than the smallest one is greyed out. The smallest faction gets +25% gathering. |
 | **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). Most gold rocks are along the south bank of the river; a few are inside the Settler spawn area. |
 | **Gunpowder** (Outlaws) | Hold **E** on a pile of powder kegs to take some. Most kegs are in the badlands. You can also raid the powder wagons (see below). |
@@ -62,7 +63,10 @@ Every command is checked on the server.
   `give all 500`, `give game 50` (meat and hide), `give dynamite 10`, `kegs 2`, `wildhorse appaloosa`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `horse mustang`,
   `bot outlaws 5`, `bandit 4`, `animal buffalo 3`, `tp ghosttown`, `tp camp2`,
   `tp <player>`, `bring <player>`, `fly 150`, `speed 3`, `god`, `event stampede`,
-  `train`, `clear` (removes everything you spawned).
+  `train`, `clear` (removes everything you spawned), `map` (open the map),
+  `tpmap <x> <z>` (teleport to a spot on the ground), `inv` (open the inventory).
+- **Map teleport:** as an admin, open the map (Travel tab, `map`, or **M**) and
+  click anywhere on it to teleport there.
 - **Flying:** WASD (or the thumbstick) moves where the camera looks, Space goes up,
   Shift goes down.
 - **Map landmarks:** the Travel tab also has each biome (Forest, Prairie North and
@@ -205,7 +209,9 @@ src/server/            ServerScriptService.Server
   Inventory.luau         Gold / Meat / Hide / Gunpowder per player
 src/client/            StarterPlayerScripts.Client
   Main.client.luau       starts the interface
-  Hud.luau               resource bar, area name, base button, messages
+  Hud.luau               area name, base button, messages
+  InventoryMenu.luau     Inventory button (B): weapons, tools and resources
+  MapScreen.luau         Map button (M): the drawn map with you, mates and your base
   FactionPicker.luau     the faction menu
   TradeUi.luau           trade prompts and trade window
   WeaponController.luau  attack and Throw buttons, sends attacks to the server

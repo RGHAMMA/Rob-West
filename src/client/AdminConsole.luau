@@ -17,6 +17,8 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Ui = require(script.Parent.Ui)
+local MapScreen = require(script.Parent.MapScreen)
+local InventoryMenu = require(script.Parent.InventoryMenu)
 
 local player = Players.LocalPlayer
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -258,6 +260,12 @@ local function runLocal(name: string, args: { string }): (boolean?, string?)
 	elseif name == "clicktp" then
 		setClickTp(not clickTp)
 		return true, if clickTp then "Click-teleport on: hold Ctrl and click where you want to go." else "Click-teleport off."
+	elseif name == "map" then
+		MapScreen.SetOpen(true)
+		return true, "Map open: click anywhere on it to teleport there."
+	elseif name == "inv" or name == "inventory" then
+		InventoryMenu.SetOpen(true)
+		return true, "Inventory open."
 	elseif name == "cls" then
 		for _, child in logFrame:GetChildren() do
 			if child:IsA("TextLabel") then
@@ -442,6 +450,7 @@ local function build()
 	addButton(spawnPage, "+5 Dynamite", "give dynamite 5")
 	addButton(spawnPage, "+3 Nitro", "give nitro 3")
 	addButton(spawnPage, "+50 Meat & Hide", "give game 50")
+	addButton(spawnPage, "Open inventory", "inv")
 	addButton(spawnPage, "All weapons", "weapon all")
 	addButton(spawnPage, "Tomahawk (throw)", "weapon tomahawk")
 	addButton(spawnPage, "Spear (throw)", "weapon spear")
@@ -475,6 +484,7 @@ local function build()
 
 	-- Travel
 	addButton(travelPage, "Ctrl+click TP", "clicktp", "clicktp")
+	addButton(travelPage, "Map (click TP)", "map")
 	local placeList = player:GetAttribute("AdminPlaces")
 	if typeof(placeList) == "string" then
 		for _, place in string.split(placeList, ",") do
