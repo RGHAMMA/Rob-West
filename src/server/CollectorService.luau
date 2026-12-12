@@ -104,7 +104,7 @@ local function setPromptOwner(prompt: ProximityPrompt, c: Collector)
 end
 
 local function refreshLabel(c: Collector)
-	local name = if c.Kind == "TollBooth" then "Toll Booth" else `{Config.ResourceInfo[c.Resource].DisplayName} Collector`
+	local name = if c.Kind == "TollBooth" then "Toll Booth" elseif c.Resource == "Meat" then "Trap" else `{Config.ResourceInfo[c.Resource].DisplayName} Collector`
 	if c.Wrecked then
 		c.Label.Text = `{c.Owner.DisplayName}'s {name}\n(WRECKED)`
 		c.Label.TextColor3 = Color3.fromRGB(255, 120, 100)
@@ -305,14 +305,30 @@ local function removeCollector(c: Collector)
 	c.Model:Destroy()
 end
 
+-- Gives `amount` of what a collector makes. Traps on game trails make meat and hides
+-- (half each); everything else makes its one resource. Returns text like "3 Meat, 2 Hide".
+local function payOut(c: Collector, player: Player, amount: number): string
+	if c.Resource == "Meat" then
+		local meat = math.ceil(amount / 2)
+		local hide = amount - meat
+		Inventory.Add(player, "Meat", meat)
+		if hide > 0 then
+			Inventory.Add(player, "Hide", hide)
+		end
+		return `{meat} Meat, {hide} Hide`
+	end
+	Inventory.Add(player, c.Resource, amount)
+	return `{amount} {Config.ResourceInfo[c.Resource].DisplayName}`
+end
+
 onCollect = function(c: Collector, player: Player)
 	if player ~= c.Owner or c.Wrecked or c.Stored <= 0 then
 		return
 	end
 	local amount = c.Stored
 	c.Stored = 0
-	Inventory.Add(player, c.Resource, amount)
-	Notify.Send(player, `+{amount} {Config.ResourceInfo[c.Resource].DisplayName} from your collector`, "gain")
+	local text = payOut(c, player, amount)
+	Notify.Send(player, `+{text} from your collector`, "gain")
 	refreshLabel(c)
 end
 
@@ -329,15 +345,16 @@ local function wreck(c: Collector, attacker: Player)
 	c.WreckedAt = os.clock()
 	local loot = math.floor(c.Stored * C.AttackerLootFraction)
 	c.Stored = 0
+	local lootText = ""
 	if attacker.Parent and loot > 0 then
-		Inventory.Add(attacker, c.Resource, loot)
+		lootText = payOut(c, attacker, loot)
 	end
 	setWreckLook(c, true)
 	refreshLabel(c)
 	refreshPrompts(c)
 	local what = if c.Kind == "TollBooth" then "toll booth" else "collector"
 	if attacker.Parent then
-		Notify.Send(attacker, `You wrecked {c.Owner.DisplayName}'s {what}` .. (if loot > 0 then ` and took {loot} {c.Resource}!` else "!"), "gain")
+		Notify.Send(attacker, `You wrecked {c.Owner.DisplayName}'s {what}` .. (if lootText ~= "" then ` and took {lootText}!` else "!"), "gain")
 	end
 	if c.Owner.Parent then
 		Notify.Send(c.Owner, `{attacker.DisplayName} blew up your {what}! Go back to repair it.`, "error")

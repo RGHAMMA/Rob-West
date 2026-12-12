@@ -118,11 +118,6 @@ local function teleport(player: Player, position: Vector3): boolean
 	return true
 end
 
-local function ring(angleDegrees: number, distance: number): Vector3
-	local a = math.rad(angleDegrees)
-	return Vector3.new(math.cos(a), 0, math.sin(a)) * distance
-end
-
 -- Matches what was typed against a list of names (case doesn't matter; the
 -- start of a name is enough if it only fits one).
 local function match(typed: string?, names: { string }): string?
@@ -195,11 +190,11 @@ local function addPlace(name: string, get: () -> Vector3?)
 end
 
 local function buildPlaces()
-	local nearBorder = Config.Map.FactionDistance - Config.Map.FactionRadius - 40
 	addPlace("Town", function()
 		return Vector3.new(0, 0, 12)
 	end)
 	for _, faction in Config.FactionOrder do
+		-- The middle of each faction's spawn area (its camp).
 		addPlace(faction, function()
 			return Config.Factions[faction].Center
 		end)
@@ -207,29 +202,46 @@ local function buildPlaces()
 	addPlace("Base", function()
 		return nil -- filled in per player below
 	end)
-	addPlace("HorsePlains", function()
-		return ring(Config.Horses.PlainsAngleDegrees, Config.Horses.PlainsDistance)
+	-- Wild horse ranges: commons anywhere on the prairie, mustangs north of
+	-- the river, appaloosas only near the mountains. A fresh spot each time.
+	addPlace("HorsesCommon", function()
+		return HorseService.RangePoint("Common")
+	end)
+	addPlace("HorsesMustang", function()
+		return HorseService.RangePoint("Mustang")
+	end)
+	addPlace("HorsesAppaloosa", function()
+		return HorseService.RangePoint("Appaloosa")
 	end)
 	addPlace("Station", function()
-		return ring(Config.Train.StationAngleDegrees, Config.Train.TrackRadius - 20)
+		-- On the platform, beside the track on the town side.
+		local p = Landscape.RailwayAt(Landscape.StationDistance)
+		local toTown = Vector3.new(-p.X, 0, -p.Z)
+		return p + (if toTown.Magnitude > 0 then toTown.Unit * 14 else Vector3.zero)
 	end)
 	addPlace("GhostTown", function()
-		return ring(Config.GhostTown.AngleDegrees, Config.GhostTown.Distance - 25)
+		return Config.GhostTown.Position
 	end)
 	addPlace("GoldVein", function()
-		return Zones.PointTowardFaction("Settlers", nearBorder) + Vector3.new(0, 0, 25)
+		return Config.Gathering.GoldVein + Vector3.new(0, 0, 20)
 	end)
-	addPlace("BuffaloHerd", function()
-		return Zones.PointTowardFaction("Warriors", nearBorder) + Vector3.new(0, 0, 30)
+	for i, herd in Config.Gathering.BuffaloHerds do
+		addPlace(`BuffaloHerd{i}`, function()
+			return herd + Vector3.new(0, 0, 25)
+		end)
+	end
+	-- Where the powder wagons come in from (desert edge) and where they sell.
+	addPlace("WagonTrailStart", function()
+		return Config.Wagons.RouteStart
 	end)
 	for i, spot in Config.Bandits.CampSpots do
 		addPlace(`Camp{i}`, function()
-			return ring(spot[1], spot[2] - 25)
+			return spot + Vector3.new(0, 0, 25)
 		end)
 	end
 	for i, spot in Config.Gathering.PowderDepotSpots do
 		addPlace(`Depot{i}`, function()
-			return ring(spot[1], spot[2] - 8)
+			return spot + Vector3.new(0, 0, 8)
 		end)
 	end
 	-- Landmarks and biomes from the landscape (Devil's Tower, buttes, mesas, the river, the lake...).
@@ -271,12 +283,12 @@ local function add(name: string, usage: string, text: string, run: (Player, { st
 	end
 end
 
-local RESOURCE_NAMES = { "Gold", "Game", "Gunpowder", "Dynamite", "Nitro", "All" }
+local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Dynamite", "Nitro", "All" }
 
-add("give", "give <gold|game|gunpowder|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
+add("give", "give <gold|meat|hide|game|gunpowder|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
 	local what = match(args[1] or "all", RESOURCE_NAMES)
 	if not what then
-		return false, "Give what? gold, game, gunpowder, dynamite, nitro or all."
+		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, dynamite, nitro or all."
 	end
 	local amount = tonumber(args[2]) or (if what == "Dynamite" or what == "Nitro" then 5 else 100)
 	amount = math.clamp(math.floor(amount), -A.MaxAmount, A.MaxAmount)
@@ -288,6 +300,10 @@ add("give", "give <gold|game|gunpowder|dynamite|nitro|all> [amount]", "Give your
 		Inventory.AddDynamite(player, amount)
 	elseif what == "Nitro" then
 		NitroService.Add(player, amount)
+	elseif what == "Game" then
+		Inventory.Add(player, "Meat", amount)
+		Inventory.Add(player, "Hide", amount)
+		return true, `Gave {amount} Meat and {amount} Hide.`
 	else
 		Inventory.Add(player, what, amount)
 	end
@@ -396,7 +412,7 @@ end)
 
 local ANIMALS = { "Deer", "Buffalo" }
 
-add("animal", "animal <deer|buffalo> [count]", "Spawn animals to hunt for Game", function(player, args)
+add("animal", "animal <deer|buffalo> [count]", "Spawn animals to hunt (deer drop 1 meat and 1 hide, buffalo 2 and 2)", function(player, args)
 	local kind = match(args[1] or "deer", ANIMALS)
 	if not kind then
 		return false, "Deer or Buffalo?"
@@ -501,6 +517,18 @@ add("goldrock", "goldrock [count]", "Spawn rich gold rocks in front of you", fun
 	return true, `Spawned {n} rich gold rock{if n == 1 then "" else "s"}.`
 end, { "gold" })
 
+add("kegs", "kegs [count]", "Spawn powder keg piles in front of you (take powder from them)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1])
+	for i = 1, n do
+		table.insert(adminSpawned, ResourceService.AdminSpawnKegs(spotInFront(root, 10 + i * 7)))
+	end
+	return true, `Spawned {n} powder keg pile{if n == 1 then "" else "s"}.`
+end, { "keg", "powder" })
+
 add("lootbag", "lootbag [amount]", "Drop a loot bag in front of you", function(player, args)
 	local root = rootOf(player)
 	if not root then
@@ -526,9 +554,9 @@ add("event", "event <" .. table.concat(EVENTS, "|") .. ">", "Start a weekly even
 	return EventService.StartNow(name)
 end)
 
-add("wagon", "wagon", "Send a gunpowder supply wagon out right now", function()
+add("wagon", "wagon", "Send a powder wagon (with a shotgun guard) in from the desert right now", function()
 	WagonService.LaunchNow()
-	return true, "A supply wagon is leaving town."
+	return true, "A powder wagon is rolling in from the desert. Type 'tp wagon' to meet it."
 end)
 
 add("refill", "refill", "Refill every bandit camp and the ghost town now", function()
@@ -536,7 +564,7 @@ add("refill", "refill", "Refill every bandit camp and the ghost town now", funct
 	return true, `Refilled {n} camps.`
 end)
 
-add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, dummies)", function()
+add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, kegs, dummies)", function()
 	local n = BotService.AdminClear() + BanditService.AdminClear()
 	for _, thing in adminSpawned do
 		if thing.Parent then

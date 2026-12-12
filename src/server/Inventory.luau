@@ -1,5 +1,5 @@
 --[[
-	Inventory: each player's Gold / Game / Gunpowder, stored in leaderstats
+	Inventory: each player's Gold / Meat / Hide / Gunpowder, stored in leaderstats
 	so they also show up in the player list.
 	(Not saved between sessions yet. Saving comes in a later layer.)
 ]]
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 
 local Inventory = {}
 
@@ -74,13 +75,7 @@ function Inventory.Spend(player: Player, cost: { [string]: number }): boolean
 end
 
 function Inventory.CostText(cost: { [string]: number }): string
-	local parts = {}
-	for _, resource in Config.Resources do
-		if cost[resource] and cost[resource] > 0 then
-			table.insert(parts, `{cost[resource]} {Config.ResourceInfo[resource].DisplayName}`)
-		end
-	end
-	return table.concat(parts, ", ")
+	return Rules.CostText(cost)
 end
 
 return Inventory

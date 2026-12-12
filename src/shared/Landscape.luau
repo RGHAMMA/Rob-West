@@ -1,18 +1,32 @@
 --[[
-	Landscape: the shape of the land. Biomes, hills, buttes, mesas, the river and
-	the lake all live here, so the map builder, the spawners and the admin
-	console agree on where they are.
+	Landscape: the shape of the land. Biomes, faction areas, mountains, hills,
+	buttes, the river, the railway and the roads all live here, so the map
+	builder, the spawners and the admin console agree on where everything is.
 
 	Used by both the server (MapBuilder builds the terrain from this; spawners
 	keep things off hills and out of the water) and the client (the area label
 	shows which biome you're in).
 
-	Coordinates are studs on the ground (X, Z). North is -Z. The flat ground's
-	top surface is Y = 0; hills rise above it and the river is cut into it.
+	Layout (north is up, -Z), traced from Roy's sketch:
+	  - Mountains along the north edge, with a spur running down the north-east
+	    between the river and the desert.
+	  - A big forest in the north-west (the Warriors' home is at its far corner)
+	    and a small forest strip on the south-west edge.
+	  - Prairie across the west and middle, on both sides of the river.
+	  - The river starts at a spring at the foot of the mountains and runs south-west
+	    to the west edge. The Settlers' home sits on its south bank.
+	  - A band of sagebrush flats from the north-east of town down to the south.
+	  - Badlands in the south-east (the Outlaws' home, next to the desert).
+	  - Desert in the east.
+	  - The Nitro Express comes in through a pass in the northern mountains, runs
+	    down the west side of the river, crosses it, swings east past town and
+	    leaves through the desert.
 
-	Gameplay spots (town, roads, railway, faction camps, horse plains, bandit
-	camps, depots, ghost town, rich nodes, stampede lanes) are always kept flat:
-	nothing here is placed on top of them.
+	Positions below are written on a ±1200 layout grid and scaled up by
+	Config.Map.Scale, so the whole map can be resized from Config.
+
+	Gameplay spots (town, roads, railway, camps, nodes, stampede lanes) are kept
+	flat automatically: hills and mountains are smoothed away around them.
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -21,10 +35,11 @@ local Config = require(script.Parent.Config)
 
 local Landscape = {}
 
-local function ring(deg: number, distance: number): Vector3
-	local a = math.rad(deg)
-	return Vector3.new(math.cos(a) * distance, 0, math.sin(a) * distance)
+local S = Config.Map.Scale
+local function at(x: number, z: number): Vector3
+	return Vector3.new(x * S, 0, z * S)
 end
+Landscape.At = at
 
 local function flatDistance(x1: number, z1: number, x2: number, z2: number): number
 	local dx, dz = x1 - x2, z1 - z2
@@ -41,88 +56,156 @@ local function segmentDistance(px: number, pz: number, ax: number, az: number, b
 	end
 	return flatDistance(px, pz, ax + t * dx, az + t * dz)
 end
+Landscape.SegmentDistance = segmentDistance
+
+-- Smooths a polyline with Catmull-Rom curves, `steps` points per segment.
+local function smoothPath(points: { Vector3 }, steps: number): { Vector3 }
+	local out = {}
+	local n = #points
+	for i = 1, n - 1 do
+		local p0 = points[math.max(1, i - 1)]
+		local p1 = points[i]
+		local p2 = points[i + 1]
+		local p3 = points[math.min(n, i + 2)]
+		for s = 0, steps - 1 do
+			local t = s / steps
+			local t2, t3 = t * t, t * t * t
+			local p = (p1 * 2 + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t2 + (p1 * 3 - p0 - p2 * 3 + p3) * t3) * 0.5
+			table.insert(out, Vector3.new(p.X, 0, p.Z))
+		end
+	end
+	table.insert(out, points[n])
+	return out
+end
+
+local function polylineDistance(points: { Vector3 }, x: number, z: number): (number, number)
+	local best, bestIndex = math.huge, 1
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local d = segmentDistance(x, z, a.X, a.Z, b.X, b.Z)
+		if d < best then
+			best, bestIndex = d, i
+		end
+	end
+	return best, bestIndex
+end
 
 ---------------------------------------------------------------------------
 -- Biomes
 ---------------------------------------------------------------------------
 
--- No-man's-land is split into a few related biomes. Each faction area keeps its own ground.
 Landscape.Biomes = {
-	Desert = {
-		DisplayName = "Painted Desert",
-		Material = Enum.Material.Sand,
-		Color = Color3.fromRGB(214, 180, 120),
+	Forest = {
+		DisplayName = "Pine Forest",
+		Material = Enum.Material.Grass,
+		Color = Color3.fromRGB(78, 112, 58),
+	},
+	Prairie = {
+		DisplayName = "Sweetwater Prairie",
+		Material = Enum.Material.LeafyGrass,
+		Color = Color3.fromRGB(150, 160, 86),
 	},
 	Scrub = {
 		DisplayName = "Sagebrush Flats",
 		Material = Enum.Material.Ground,
-		Color = Color3.fromRGB(150, 128, 88),
-	},
-	Prairie = {
-		DisplayName = "Sweetwater Prairie",
-		Material = Enum.Material.Mud, -- recoloured to dry golden grass
-		Color = Color3.fromRGB(186, 164, 96),
+		Color = Color3.fromRGB(176, 160, 104),
 	},
 	Badlands = {
 		DisplayName = "Red Rock Badlands",
-		Material = Enum.Material.Limestone,
-		Color = Color3.fromRGB(194, 136, 98),
+		Material = Enum.Material.Sandstone,
+		Color = Color3.fromRGB(186, 104, 64),
+	},
+	Desert = {
+		DisplayName = "Painted Desert",
+		Material = Enum.Material.Sand,
+		Color = Color3.fromRGB(222, 196, 140),
+	},
+	Mountains = {
+		DisplayName = "Granite Mountains",
+		Material = Enum.Material.Slate,
+		Color = Color3.fromRGB(118, 112, 108),
 	},
 }
 
--- Terrain material for each faction's area (colour comes from Config.Factions[...].GroundColor)
-Landscape.FactionMaterials = {
-	Warriors = Enum.Material.Grass,
-	Settlers = Enum.Material.LeafyGrass,
-	Outlaws = Enum.Material.Sandstone,
-}
-
--- Rock and riverbank materials
-Landscape.RockMaterial = Enum.Material.Rock
-Landscape.RockColor = Color3.fromRGB(128, 110, 96)
+Landscape.RockMaterial = Enum.Material.Rock -- bare rock on high ground
+Landscape.RockColor = Color3.fromRGB(122, 112, 104)
 Landscape.TowerMaterial = Enum.Material.Basalt
 Landscape.TowerColor = Color3.fromRGB(104, 92, 84)
-Landscape.ButteMaterial = Enum.Material.Sandstone -- same red rock as the Outlaw Badlands
-Landscape.BankMaterial = Enum.Material.Ground
+Landscape.ButteMaterial = Enum.Material.Sandstone -- same red rock as the badlands
+Landscape.BankMaterial = Enum.Material.Mud
+Landscape.BankColor = Color3.fromRGB(112, 92, 66)
 
--- Each spot in no-man's-land takes the biome of the nearest seed (with wavy edges).
+-- Each spot takes the biome of the nearest seed (with wavy edges). Traced from Roy's sketch.
 Landscape.BiomeSeeds = {
-	{ "Desert", 0, 0 },
-	{ "Desert", 0, 600 },
-	{ "Desert", 0, 1000 },
-	{ "Desert", 1000, 850 },
-	{ "Scrub", -230, 170 },
-	{ "Scrub", 260, 150 },
-	{ "Scrub", 0, -300 },
-	{ "Scrub", -1000, 800 },
-	{ "Scrub", -250, -1100 },
-	{ "Scrub", 1050, 450 },
-	{ "Prairie", -450, -160 },
-	{ "Prairie", -900, -150 },
-	{ "Prairie", -1000, -700 },
-	{ "Prairie", -1050, 300 },
-	{ "Badlands", 520, -330 },
-	{ "Badlands", 850, -550 },
-	{ "Badlands", 950, -50 },
-	{ "Badlands", 450, -1050 },
+	-- big forest, north-west
+	{ "Forest", -840, -630 },
+	{ "Forest", -440, -670 },
+	{ "Forest", -1000, -290 },
+	{ "Forest", -640, -300 },
+	{ "Forest", -260, -820 },
+	{ "Forest", -1050, -900 },
+	-- small forest, south-west edge
+	{ "Forest", -1080, 330 },
+	{ "Forest", -1020, 520 },
+	{ "Forest", -900, 760 },
+	{ "Forest", -800, 950 },
+	-- prairie, north of the river
+	{ "Prairie", -320, -330 },
+	{ "Prairie", -60, -520 },
+	{ "Prairie", 130, -760 },
+	{ "Prairie", 280, -900 },
+	{ "Prairie", -560, -80 },
+	-- prairie, south of the river
+	{ "Prairie", -1080, 80 },
+	{ "Prairie", -800, 300 },
+	{ "Prairie", -560, 330 },
+	{ "Prairie", -300, 160 },
+	{ "Prairie", -700, 620 },
+	{ "Prairie", -440, 640 },
+	{ "Prairie", -600, 900 },
+	-- sagebrush band, north-east of town down to the south
+	{ "Scrub", 380, -520 },
+	{ "Scrub", 240, -230 },
+	{ "Scrub", 70, 120 },
+	{ "Scrub", -110, 460 },
+	{ "Scrub", -300, 840 },
+	{ "Scrub", -420, 1100 },
+	-- badlands, south-east
+	{ "Badlands", 380, 220 },
+	{ "Badlands", 220, 560 },
+	{ "Badlands", 60, 900 },
+	{ "Badlands", 520, 600 },
+	{ "Badlands", 820, 640 },
+	{ "Badlands", 380, 1060 },
+	{ "Badlands", 760, 1000 },
+	-- desert, east
+	{ "Desert", 780, -380 },
+	{ "Desert", 1020, -100 },
+	{ "Desert", 700, 80 },
+	{ "Desert", 1030, 300 },
+	{ "Desert", 980, -700 },
+	-- mountains (the high ground itself comes from Landscape.Mountains below)
+	{ "Mountains", -300, -1150 },
+	{ "Mountains", 200, -1150 },
+	{ "Mountains", 650, -1100 },
+	{ "Mountains", 640, -760 },
 }
-
-local function warp(x: number, z: number): (number, number)
-	local wx = 70 * math.sin(x / 170 + 1.3) * math.cos(z / 210 - 0.7) + 35 * math.sin((x + z) / 95)
-	local wz = 70 * math.cos(x / 190 - 0.4) * math.sin(z / 160 + 2.1) + 35 * math.sin((x - z) / 105)
-	return x + wx, z + wz
+for _, seed in Landscape.BiomeSeeds do
+	seed[2] *= S
+	seed[3] *= S
 end
 
--- Faction name ("Warriors" etc.) inside a faction area, otherwise a key of Landscape.Biomes.
+local function warp(x: number, z: number): (number, number)
+	local u, v = x / S, z / S
+	local wx = 70 * math.sin(u / 170 + 1.3) * math.cos(v / 210 - 0.7) + 35 * math.sin((u + v) / 95)
+	local wz = 70 * math.cos(u / 190 - 0.4) * math.sin(v / 160 + 2.1) + 35 * math.sin((u - v) / 105)
+	return x + wx * S, z + wz * S
+end
+
+-- A key of Landscape.Biomes.
 function Landscape.BiomeAt(x: number, z: number): string
-	for _, name in Config.FactionOrder do
-		local c = Config.Factions[name].Center
-		if flatDistance(x, z, c.X, c.Z) <= Config.Map.FactionRadius then
-			return name
-		end
-	end
 	local wx, wz = warp(x, z)
-	local best, bestDistance = "Desert", math.huge
+	local best, bestDistance = "Prairie", math.huge
 	for _, seed in Landscape.BiomeSeeds do
 		local d = flatDistance(wx, wz, seed[2], seed[3])
 		if d < bestDistance then
@@ -138,125 +221,49 @@ function Landscape.BiomeName(position: Vector3): string
 end
 
 ---------------------------------------------------------------------------
--- Hills: smooth rounded bumps. Radius is the footprint, Height the top.
----------------------------------------------------------------------------
-
-Landscape.Hills = {
-	-- Sweetwater Prairie (west, between the Settlers and Warriors)
-	{ Name = "Buffalo Hills", X = -790, Z = -420, Radius = 75, Height = 22 },
-	{ X = -700, Z = -500, Radius = 55, Height = 16 },
-	{ X = -1000, Z = -620, Radius = 85, Height = 26 },
-	{ X = -560, Z = -540, Radius = 55, Height = 15 },
-	{ X = -140, Z = -500, Radius = 48, Height = 14 },
-	{ X = -650, Z = -880, Radius = 80, Height = 24 },
-	{ X = -1050, Z = 300, Radius = 70, Height = 20 },
-	-- Sagebrush Flats (around town)
-	{ X = -210, Z = -160, Radius = 55, Height = 15 },
-	{ X = 200, Z = -190, Radius = 60, Height = 17 },
-	{ X = 300, Z = 20, Radius = 50, Height = 13 },
-	{ X = 60, Z = 190, Radius = 40, Height = 10 },
-	{ X = -1000, Z = 950, Radius = 90, Height = 26 },
-	-- Painted Desert dunes (south)
-	{ Name = "Sand Hills", X = 170, Z = 850, Radius = 70, Height = 16 },
-	{ X = -60, Z = 880, Radius = 60, Height = 14 },
-	{ X = 0, Z = 1030, Radius = 80, Height = 18 },
-	{ X = -330, Z = 700, Radius = 45, Height = 10 },
-	{ X = 330, Z = 690, Radius = 45, Height = 11 },
-	-- Red Rock Badlands (north-east)
-	{ X = 700, Z = -230, Radius = 45, Height = 14 },
-	{ X = 760, Z = -150, Radius = 45, Height = 16 },
-	{ X = 800, Z = -115, Radius = 40, Height = 12 },
-	{ X = 980, Z = -930, Radius = 90, Height = 28 },
-	{ X = 1050, Z = 80, Radius = 60, Height = 18 },
-	{ X = 1000, Z = 950, Radius = 90, Height = 26 },
-	-- Warrior Lands
-	{ X = -210, Z = -830, Radius = 60, Height = 18 },
-	{ X = 190, Z = -890, Radius = 70, Height = 22 },
-	{ X = -150, Z = -470, Radius = 45, Height = 13 },
-	{ X = 170, Z = -1000, Radius = 55, Height = 15 },
-	-- Settler Valley
-	{ X = -810, Z = 190, Radius = 60, Height = 16 },
-	{ X = -460, Z = 560, Radius = 55, Height = 14 },
-	{ X = -760, Z = 560, Radius = 50, Height = 12 },
-	-- Outlaw Badlands
-	{ X = 700, Z = 560, Radius = 50, Height = 14 },
-}
-
----------------------------------------------------------------------------
--- Rocks: Devil's Tower, buttes and mesas. Steep sides you can't climb, so
--- they block line of sight. Kind is "Tower", "Butte" or "Mesa".
----------------------------------------------------------------------------
-
-Landscape.Rocks = {
-	{ Name = "Devil's Tower", Kind = "Tower", X = 620, Z = -620, Radius = 30, Height = 120 },
-	{ Name = "Twin Buttes", Kind = "Butte", X = 400, Z = -770, Radius = 20, Height = 62 },
-	{ Kind = "Butte", X = 455, Z = -725, Radius = 17, Height = 52 },
-	{ Name = "Broken Mesa", Kind = "Mesa", X = 1000, Z = -260, Radius = 70, Height = 40 },
-	{ Name = "Table Mesa", Kind = "Mesa", X = 235, Z = 330, Radius = 45, Height = 34 },
-	{ Name = "Sentinel Rock", Kind = "Butte", X = -100, Z = 250, Radius = 15, Height = 46 },
-	{ Name = "Red Spires", Kind = "Butte", X = 830, Z = 250, Radius = 22, Height = 44 },
-	{ Kind = "Butte", X = 500, Z = 570, Radius = 18, Height = 36 },
-	{ Name = "Lookout Butte", Kind = "Butte", X = -860, Z = -380, Radius = 22, Height = 50 },
-	-- The river comes out of a canyon between these two
-	{ Kind = "Mesa", X = -1080, Z = -360, Radius = 80, Height = 55 },
-	{ Kind = "Mesa", X = -1080, Z = -80, Radius = 80, Height = 50 },
-}
-
--- The rubble slope around a rock's foot (part of its footprint)
-function Landscape.ApronOf(rock): (number, number)
-	if rock.Kind == "Mesa" then
-		return rock.Radius + 25, 10
-	elseif rock.Kind == "Tower" then
-		return rock.Radius * 1.9 + 10, 18
-	end
-	return rock.Radius * 1.9 + 10, 12
-end
-
----------------------------------------------------------------------------
 -- Water
 ---------------------------------------------------------------------------
 
 Landscape.WaterLevel = -4 -- top of the water (the banks are at 0)
 
--- Comes out of the canyon at the west edge and runs into the lake.
+-- Starts at a spring by the mountains and runs south-west off the west edge.
 Landscape.River = {
 	Name = "Sweetwater River",
-	Width = 30, -- bank to bank
+	Width = 34, -- bank to bank
 	Depth = 9,
-	Points = {
-		Vector3.new(-1240, 0, -230),
-		Vector3.new(-1060, 0, -210),
-		Vector3.new(-930, 0, -250),
-		Vector3.new(-800, 0, -195),
-		Vector3.new(-690, 0, -135),
-		Vector3.new(-580, 0, -85),
-		Vector3.new(-470, 0, -55),
-		Vector3.new(-380, 0, -30),
-	},
+	Points = smoothPath({
+		at(470, -880),
+		at(390, -770),
+		at(320, -672),
+		at(200, -504),
+		at(80, -380),
+		at(-40, -252),
+		at(-180, -140),
+		at(-320, -42),
+		at(-460, 50),
+		at(-600, 126),
+		at(-720, 160),
+		at(-840, 210),
+		at(-940, 336),
+		at(-1040, 315),
+		at(-1260, 252),
+	}, 4),
 }
 
--- Two overlapping circles make a less perfectly round lake.
+-- The spring pool the river starts from
 Landscape.Lake = {
-	Name = "Sweetwater Lake",
-	Depth = 11,
+	Name = "Sweetwater Spring",
+	Depth = 9,
 	Circles = {
-		{ X = -330, Z = -15, Radius = 62 },
-		{ X = -290, Z = 20, Radius = 40 },
+		{ X = 480 * S, Z = -895 * S, Radius = 34 * S },
 	},
 }
 
--- How far (x, z) is from the river's middle line.
 function Landscape.RiverDistance(x: number, z: number): number
-	local points = Landscape.River.Points
-	local best = math.huge
-	for i = 1, #points - 1 do
-		local a, b = points[i], points[i + 1]
-		best = math.min(best, segmentDistance(x, z, a.X, a.Z, b.X, b.Z))
-	end
-	return best
+	return (polylineDistance(Landscape.River.Points, x, z))
 end
 
--- How far outside the lake (x, z) is (negative = inside).
+-- How far outside the pool (x, z) is (negative = inside).
 function Landscape.LakeDistance(x: number, z: number): number
 	local best = math.huge
 	for _, c in Landscape.Lake.Circles do
@@ -270,21 +277,133 @@ function Landscape.WaterDistance(x: number, z: number): number
 	return math.min(Landscape.RiverDistance(x, z) - Landscape.River.Width / 2, Landscape.LakeDistance(x, z))
 end
 
--- Where the river crosses the railway (for the bridge). There's one crossing.
-function Landscape.RiverTrackCrossings(): { { Position: Vector3, Along: Vector3 } }
-	local result = {}
-	local radius = Config.Train.TrackRadius
+--[[
+	True on the river's north (forest) side. The river runs south-west, so in
+	its upper reaches this is the west bank. Settlers live on the south side;
+	Mustangs, Appaloosas and buffalo only on the north side.
+]]
+function Landscape.IsNorthOfRiver(x: number, z: number): boolean
 	local points = Landscape.River.Points
-	for i = 1, #points - 1 do
-		local a, b = points[i], points[i + 1]
-		local ra, rb = (a * Vector3.new(1, 0, 1)).Magnitude, (b * Vector3.new(1, 0, 1)).Magnitude
-		if (ra - radius) * (rb - radius) < 0 then
-			local t = (radius - ra) / (rb - ra)
-			local p = a:Lerp(b, t)
-			table.insert(result, { Position = p, Along = (b - a).Unit })
+	local _, i = polylineDistance(points, x, z)
+	local a, b = points[i], points[i + 1]
+	local dx, dz = b.X - a.X, b.Z - a.Z
+	local px, pz = x - a.X, z - a.Z
+	return dx * pz - dz * px > 0
+end
+
+---------------------------------------------------------------------------
+-- Railway and roads
+---------------------------------------------------------------------------
+
+-- The Nitro Express route, from the north edge to the east edge (both ends off the map).
+Landscape.Railway = smoothPath({
+	at(300, -1330),
+	at(262, -1150),
+	at(180, -987),
+	at(80, -798),
+	at(-60, -610),
+	at(-180, -470),
+	at(-440, -250),
+	at(-640, -95),
+	at(-735, 60),
+	at(-700, 210),
+	at(-560, 290),
+	at(-340, 270),
+	at(-160, 200),
+	at(40, 170),
+	at(260, 120),
+	at(520, 0),
+	at(760, -150),
+	at(1000, -240),
+	at(1150, -265),
+	at(1330, -290),
+}, 6)
+
+-- Cumulative length along the railway, for moving the train
+Landscape.RailwayLengths = {}
+do
+	local total = 0
+	Landscape.RailwayLengths[1] = 0
+	for i = 2, #Landscape.Railway do
+		total += (Landscape.Railway[i] - Landscape.Railway[i - 1]).Magnitude
+		Landscape.RailwayLengths[i] = total
+	end
+	Landscape.RailwayLength = total
+end
+
+-- Position and direction of travel at `distance` studs along the railway.
+function Landscape.RailwayAt(distance: number): (Vector3, Vector3)
+	local points, lengths = Landscape.Railway, Landscape.RailwayLengths
+	local n = #points
+	if distance <= 0 then
+		local dir = (points[2] - points[1]).Unit
+		return points[1] + dir * distance, dir
+	elseif distance >= lengths[n] then
+		local dir = (points[n] - points[n - 1]).Unit
+		return points[n] + dir * (distance - lengths[n]), dir
+	end
+	local lo, hi = 1, n
+	while hi - lo > 1 do
+		local mid = (lo + hi) // 2
+		if lengths[mid] <= distance then
+			lo = mid
+		else
+			hi = mid
 		end
 	end
-	return result
+	local a, b = points[lo], points[hi]
+	local t = (distance - lengths[lo]) / math.max(lengths[hi] - lengths[lo], 0.001)
+	return a:Lerp(b, t), (b - a).Unit
+end
+
+function Landscape.RailwayDistance(x: number, z: number): number
+	return (polylineDistance(Landscape.Railway, x, z))
+end
+
+-- How far along the railway the point closest to (x, z) is.
+function Landscape.RailwayDistanceAlong(x: number, z: number): number
+	local _, i = polylineDistance(Landscape.Railway, x, z)
+	local a, b = Landscape.Railway[i], Landscape.Railway[i + 1]
+	local ab = b - a
+	local t = math.clamp(((x - a.X) * ab.X + (z - a.Z) * ab.Z) / math.max(ab.X * ab.X + ab.Z * ab.Z, 0.001), 0, 1)
+	return Landscape.RailwayLengths[i] + ab.Magnitude * t
+end
+
+-- The station: on the railway, at the point closest to town
+Landscape.StationDistance = Landscape.RailwayDistanceAlong(0, 0)
+
+-- Roads: dirt roads from town to each faction's camp, and the wagon trail out through the desert.
+Landscape.Roads = {}
+for _, name in Config.FactionOrder do
+	table.insert(Landscape.Roads, { Name = "Road", A = Vector3.zero, B = Config.Factions[name].Center, Width = 14 })
+end
+table.insert(Landscape.Roads, { Name = "WagonTrail", A = Config.Wagons.RouteStart, B = Config.Wagons.RouteEnd, Width = 12 })
+
+---------------------------------------------------------------------------
+-- Faction home areas: organic shapes inside their biomes, marked by posts.
+---------------------------------------------------------------------------
+
+-- How far the area's edge is from its centre in direction `angle` (radians).
+function Landscape.FactionEdgeRadius(name: string, angle: number): number
+	local f = Config.Factions[name]
+	local seed = f.AreaSeed or 0
+	local wobble = 1 + 0.13 * math.sin(3 * angle + seed) + 0.08 * math.sin(5 * angle + seed * 1.7) + 0.06 * math.sin(2 * angle - seed * 0.6)
+	return f.AreaRadius * wobble
+end
+
+-- Which faction's home area (x, z) is in, or nil.
+function Landscape.FactionAt(x: number, z: number): string?
+	for _, name in Config.FactionOrder do
+		local f = Config.Factions[name]
+		local dx, dz = x - f.Center.X, z - f.Center.Z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d <= f.AreaRadius * 1.3 and d <= Landscape.FactionEdgeRadius(name, math.atan2(dz, dx)) then
+			if not (f.SouthOfRiverOnly and (Landscape.IsNorthOfRiver(x, z) or Landscape.WaterDistance(x, z) < 0)) then
+				return name
+			end
+		end
+	end
+	return nil
 end
 
 ---------------------------------------------------------------------------
@@ -308,115 +427,235 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 	end
 	local s: { Spot } = {}
 	local l: { Lane } = {}
-	local map = Config.Map
-	addSpot(s, Vector3.zero, map.TownRadius + 30)
+	local G = Config.Gathering
+	addSpot(s, Vector3.zero, Config.Map.TownRadius + 30)
 	for _, name in Config.FactionOrder do
-		local c = Config.Factions[name].Center
-		addSpot(s, c, map.FactionCampRadius + 60)
-		table.insert(l, { A = Vector3.zero, B = c, HalfWidth = 7 + 18 }) -- roads
+		addSpot(s, Config.Factions[name].Center, Config.Map.FactionCampRadius + 60)
 	end
-	addSpot(s, ring(Config.Train.StationAngleDegrees, Config.Train.TrackRadius - 10), 55)
-	addSpot(s, ring(Config.Horses.PlainsAngleDegrees, Config.Horses.PlainsDistance), Config.Horses.PlainsRadius + 50)
-	for _, spot in Config.Bandits.CampSpots do
-		addSpot(s, ring(spot[1], spot[2]), 55)
+	for _, road in Landscape.Roads do
+		table.insert(l, { A = road.A, B = road.B, HalfWidth = road.Width / 2 + 10 })
 	end
-	for _, spot in Config.Gathering.PowderDepotSpots do
-		addSpot(s, ring(spot[1], spot[2]), 25)
+	addSpot(s, (Landscape.RailwayAt(Landscape.StationDistance)), 60)
+	for _, p in Config.Bandits.CampSpots do
+		addSpot(s, p, 55)
 	end
-	addSpot(s, ring(Config.GhostTown.AngleDegrees, Config.GhostTown.Distance), 110)
-	local nearBorder = map.FactionDistance - map.FactionRadius - 40
-	local function toward(faction: string): Vector3
-		local c = Config.Factions[faction].Center
-		return Vector3.new(c.X, 0, c.Z).Unit * nearBorder
+	for _, p in G.PowderDepotSpots do
+		addSpot(s, p, 25)
 	end
-	addSpot(s, toward("Settlers"), 40) -- gold vein
-	addSpot(s, toward("Warriors"), 85) -- buffalo herd and its game trails
-	-- Stampede lanes across the three gaps between factions
-	local E = Config.Events
-	for _, g in { 90, 210, 330 } do
-		local mid = ring(g, E.StampedeDistance)
-		local a = math.rad(g)
-		local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
-		table.insert(l, { A = mid - tangent * E.StampedeHalfLength, B = mid + tangent * E.StampedeHalfLength, HalfWidth = 22 })
+	addSpot(s, Config.GhostTown.Position, 115)
+	addSpot(s, G.GoldVein, 40)
+	for _, herd in G.BuffaloHerds do
+		addSpot(s, herd, G.AnimalWanderRadius * 1.5 + 30)
+	end
+	for _, lane in Config.Events.StampedeLanes do
+		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22 })
 	end
 	spots, lanes = s, l
 	return s, l
 end
 
--- True if (position) is on or near a gameplay spot, road, the railway or a stampede lane.
-function Landscape.IsNearGameplay(position: Vector3, margin: number?): boolean
-	local m = margin or 0
-	local x, z = position.X, position.Z
+-- How far (x, z) is outside the nearest gameplay spot, road, railway or stampede lane
+-- (negative = inside one). Used to flatten the land around them.
+function Landscape.GameplayClearance(x: number, z: number): number
 	local s, l = gameplaySpots()
-	if math.abs(flatDistance(x, z, 0, 0) - Config.Train.TrackRadius) < Config.Train.TrackClearance + m then
-		return true
-	end
+	local best = Landscape.RailwayDistance(x, z) - (Config.Train.TrackClearance + 6)
 	for _, spot in s do
-		if flatDistance(x, z, spot.X, spot.Z) < spot.Radius + m then
-			return true
-		end
+		best = math.min(best, flatDistance(x, z, spot.X, spot.Z) - spot.Radius)
 	end
 	for _, lane in l do
-		if segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) < lane.HalfWidth + m then
-			return true
-		end
+		best = math.min(best, segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) - lane.HalfWidth)
 	end
-	return false
+	return best
+end
+
+-- Every keep-flat shape, for MapBuilder to filter per chunk:
+-- circles { X, Z, Radius } and segments { A, B, HalfWidth } (the railway is split into segments).
+function Landscape.Keepouts(): ({ Spot }, { Lane })
+	local s, l = gameplaySpots()
+	local segments = table.clone(l)
+	local rail = Landscape.Railway
+	for i = 1, #rail - 1 do
+		table.insert(segments, { A = rail[i], B = rail[i + 1], HalfWidth = Config.Train.TrackClearance + 6 })
+	end
+	return s, segments
+end
+
+-- True if (position) is on or near a gameplay spot, road, the railway or a stampede lane.
+function Landscape.IsNearGameplay(position: Vector3, margin: number?): boolean
+	return Landscape.GameplayClearance(position.X, position.Z) < (margin or 0)
 end
 
 ---------------------------------------------------------------------------
--- Hills around the map edge, so the world ends in high ground instead of
--- an invisible wall. Made the same way every time (fixed seed).
+-- High ground: hills, mountains and rocks
 ---------------------------------------------------------------------------
 
+type Bump = { X: number, Z: number, Radius: number, Height: number, Name: string? }
+
+local function hill(x: number, z: number, radius: number, height: number, name: string?): Bump
+	return { X = x * S, Z = z * S, Radius = radius * S, Height = height, Name = name }
+end
+
+-- Smooth rounded hills. Radius is the footprint, Height the top.
+Landscape.Hills = {
+	-- Prairie, north of the river
+	hill(-120, -560, 70, 20, "Buffalo Hills"),
+	hill(-40, -700, 55, 16),
+	hill(-360, -150, 55, 14),
+	hill(300, -830, 60, 18),
+	-- Prairie, south of the river
+	hill(-560, 470, 70, 20),
+	hill(-380, 420, 50, 14),
+	hill(-1120, 120, 60, 18),
+	hill(-620, 1000, 70, 18),
+	hill(-200, 300, 45, 12),
+	-- Forest
+	hill(-700, -470, 75, 24),
+	hill(-960, -460, 65, 20),
+	hill(-500, -820, 70, 22),
+	hill(-1080, -620, 60, 18),
+	hill(-1000, 620, 55, 16),
+	-- Sagebrush
+	hill(330, -380, 55, 15),
+	hill(-120, 640, 55, 14),
+	hill(-360, 960, 60, 16),
+	-- Badlands
+	hill(300, 700, 60, 18),
+	hill(600, 1080, 70, 20),
+	hill(120, 1080, 60, 16),
+	-- Desert dunes
+	hill(860, -100, 70, 16, "Sand Hills"),
+	hill(1050, 150, 60, 14),
+	hill(760, 260, 50, 12),
+	hill(1100, -500, 60, 15),
+}
+
+-- The Granite Mountains: a high range along the north edge and a spur down the
+-- north-east between the river and the desert. The railway goes through a pass.
+Landscape.Mountains = {}
+do
+	local rng = Random.new(91)
+	local function range(points: { Vector3 }, spacing: number, radius: { number }, height: { number })
+		for i = 1, #points - 1 do
+			local a, b = points[i], points[i + 1]
+			local length = (b - a).Magnitude
+			for d = 0, length, spacing * S do
+				local p = a:Lerp(b, d / length)
+				table.insert(Landscape.Mountains, {
+					X = p.X + rng:NextNumber(-30, 30) * S,
+					Z = p.Z + rng:NextNumber(-30, 30) * S,
+					Radius = rng:NextNumber(radius[1], radius[2]) * S,
+					Height = rng:NextNumber(height[1], height[2]),
+				})
+			end
+		end
+	end
+	-- along the north edge, from the forest's north-east corner to the north-east corner
+	range({ at(-560, -1170), at(0, -1140), at(500, -1150), at(1250, -1180) }, 90, { 150, 210 }, { 95, 170 })
+	-- the north-east spur
+	range({ at(560, -1040), at(820, -760), at(760, -540), at(640, -420) }, 80, { 100, 140 }, { 70, 130 })
+end
+
+-- Rolling hills around the rest of the map edge, so the world ends in high ground.
 Landscape.EdgeHills = {}
 do
 	local rng = Random.new(77)
 	local half = Config.Map.GroundSize / 2
 	local function tryAdd(x: number, z: number)
-		local radius = rng:NextNumber(110, 160)
-		local height = rng:NextNumber(35, 80)
-		-- leave a gap where the river comes in
-		if x < 0 and math.abs(x) > half - 200 and z > -330 and z < -130 then
-			return
-		end
+		local radius = rng:NextNumber(110, 170) * S
+		local height = rng:NextNumber(35, 75)
 		table.insert(Landscape.EdgeHills, { X = x, Z = z, Radius = radius, Height = height })
 	end
-	local step = 150
+	local step = 150 * S
 	for along = -half, half, step do
-		local jitter = rng:NextNumber(-30, 30)
-		tryAdd(along + jitter, -half + rng:NextNumber(-10, 30))
-		tryAdd(along - jitter, half - rng:NextNumber(-10, 30))
-		tryAdd(-half + rng:NextNumber(-10, 30), along + jitter)
-		tryAdd(half - rng:NextNumber(-10, 30), along - jitter)
+		local jitter = rng:NextNumber(-30, 30) * S
+		tryAdd(-half + rng:NextNumber(-10, 30) * S, along + jitter) -- west edge
+		tryAdd(along - jitter, half - rng:NextNumber(-10, 30) * S) -- south edge
+		if along > -700 * S then
+			tryAdd(half - rng:NextNumber(-10, 30) * S, along - jitter) -- east edge (north of that is mountains)
+		end
+		if along < -560 * S then
+			tryAdd(along + jitter, -half + rng:NextNumber(-10, 30) * S) -- north-west edge (east of that is mountains)
+		end
 	end
 end
 
----------------------------------------------------------------------------
--- Height of the ground (hills, rock aprons and the water channels; not the
--- steep rock bodies themselves). Used to build the terrain.
----------------------------------------------------------------------------
+-- Devil's Tower, buttes and mesas: steep sides you can't climb, so they block line of sight.
+-- Kind is "Tower", "Butte" or "Mesa".
+local function rock(kind: string, x: number, z: number, radius: number, height: number, name: string?)
+	return { Kind = kind, X = x * S, Z = z * S, Radius = radius * S, Height = height * math.min(S, 1.25), Name = name }
+end
 
-local function bump(d: number, radius: number, height: number): number
+Landscape.Rocks = {
+	rock("Tower", 430, -470, 30, 120, "Devil's Tower"),
+	rock("Butte", 500, 420, 20, 62, "Twin Buttes"),
+	rock("Butte", 560, 470, 17, 52),
+	rock("Mesa", 1040, 820, 70, 42, "Broken Mesa"),
+	rock("Mesa", 920, -270, 50, 36, "Table Mesa"),
+	rock("Butte", 140, 420, 16, 48, "Sentinel Rock"),
+	rock("Butte", 700, 860, 22, 46, "Red Spires"),
+	rock("Butte", 240, 900, 18, 40),
+	rock("Butte", -560, -580, 20, 50, "Lookout Butte"),
+	rock("Mesa", 1100, 380, 55, 38),
+	rock("Butte", 1040, 560, 16, 40),
+}
+
+-- The rubble slope around a rock's foot (part of its footprint)
+function Landscape.ApronOf(r): (number, number)
+	if r.Kind == "Mesa" then
+		return r.Radius + 25 * S, 10
+	elseif r.Kind == "Tower" then
+		return r.Radius * 1.9 + 10 * S, 18
+	end
+	return r.Radius * 1.9 + 10 * S, 12
+end
+
+-- Every bump (hills, mountains, edge hills, rock aprons) as one list, for building the terrain.
+-- Material is set for rock aprons; otherwise the ground takes its biome's material.
+function Landscape.AllBumps(): { { X: number, Z: number, R: number, H: number, Material: Enum.Material? } }
+	local list = {}
+	for _, group in { Landscape.Hills, Landscape.Mountains, Landscape.EdgeHills } do
+		for _, b in group do
+			table.insert(list, { X = b.X, Z = b.Z, R = b.Radius, H = b.Height })
+		end
+	end
+	for _, r in Landscape.Rocks do
+		local radius, height = Landscape.ApronOf(r)
+		local material = if r.Kind == "Tower" then Landscape.RockMaterial else Landscape.ButteMaterial
+		table.insert(list, { X = r.X, Z = r.Z, R = radius, H = height, Material = material })
+	end
+	return list
+end
+
+local allBumps = Landscape.AllBumps()
+
+Landscape.FlatBlend = 45 -- studs (before scaling) over which hills fade down to flat ground beside roads and spots
+
+-- 0 inside a gameplay spot, rising smoothly to 1 at FlatBlend studs outside it.
+function Landscape.FlatMask(clearance: number): number
+	local t = math.clamp(clearance / (Landscape.FlatBlend * S), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+function Landscape.BumpHeight(d: number, radius: number, height: number): number
 	if d >= radius then
 		return 0
 	end
 	return height * 0.5 * (1 + math.cos(math.pi * d / radius))
 end
 
+-- Height of the ground at (x, z): hills, mountains and rock aprons (smoothed flat around
+-- gameplay spots), and the water channels. Not the steep rock bodies themselves.
 function Landscape.HeightAt(x: number, z: number): number
 	local h = 0
-	for _, hill in Landscape.Hills do
-		h = math.max(h, bump(flatDistance(x, z, hill.X, hill.Z), hill.Radius, hill.Height))
+	for _, b in allBumps do
+		local dx, dz = x - b.X, z - b.Z
+		if math.abs(dx) < b.R and math.abs(dz) < b.R then
+			h = math.max(h, Landscape.BumpHeight(math.sqrt(dx * dx + dz * dz), b.R, b.H))
+		end
 	end
-	for _, hill in Landscape.EdgeHills do
-		h = math.max(h, bump(flatDistance(x, z, hill.X, hill.Z), hill.Radius, hill.Height))
+	if h > 0 then
+		h *= Landscape.FlatMask(Landscape.GameplayClearance(x, z))
 	end
-	for _, rock in Landscape.Rocks do
-		local radius, height = Landscape.ApronOf(rock)
-		h = math.max(h, bump(flatDistance(x, z, rock.X, rock.Z), radius, height))
-	end
-	-- Water channels: a smooth dip with the deepest part in the middle
 	local river = Landscape.River
 	local rd = Landscape.RiverDistance(x, z)
 	local halfWidth = river.Width / 2
@@ -427,36 +666,30 @@ function Landscape.HeightAt(x: number, z: number): number
 	local ld = Landscape.LakeDistance(x, z)
 	if ld < 0 then
 		local depth = Landscape.Lake.Depth
-		h = math.min(h, -math.min(depth, (-ld) / 12 * depth))
+		h = math.min(h, -math.min(depth, (-ld) / 10 * depth))
 	end
 	return h
 end
 
--- Every hill-like thing as { X, Z, Radius }, for footprint checks
-local footprints: { { X: number, Z: number, Radius: number, Rock: boolean } } = {}
-for _, hill in Landscape.Hills do
-	table.insert(footprints, { X = hill.X, Z = hill.Z, Radius = hill.Radius, Rock = false })
-end
-for _, hill in Landscape.EdgeHills do
-	table.insert(footprints, { X = hill.X, Z = hill.Z, Radius = hill.Radius, Rock = false })
-end
-for _, rock in Landscape.Rocks do
-	local radius = Landscape.ApronOf(rock)
-	table.insert(footprints, { X = rock.X, Z = rock.Z, Radius = radius, Rock = true })
-end
-
 --[[
-	True if (position) is on a hill, a rock or in the water (within margin studs).
-	Spawners use this so things that sit at ground level (Y = 0) are never
-	buried in a hill or dropped in the river.
-	With rocksOnly, gentle hills don't count (for scenery, which can sit on hills).
+	True if (position) is on a hill, mountain, rock or in the water (within margin studs).
+	Spawners use this so things that sit at ground level are never buried in a
+	hill or dropped in the river. With rocksOnly, gentle hills don't count (for
+	scenery, which can sit on hills).
 ]]
 function Landscape.IsOnFeature(position: Vector3, margin: number?, rocksOnly: boolean?): boolean
 	local m = margin or 0
 	local x, z = position.X, position.Z
-	for _, f in footprints do
-		if (f.Rock or not rocksOnly) and flatDistance(x, z, f.X, f.Z) < f.Radius + m then
+	for _, r in Landscape.Rocks do
+		if flatDistance(x, z, r.X, r.Z) < (Landscape.ApronOf(r)) + m then
 			return true
+		end
+	end
+	if not rocksOnly then
+		for _, b in allBumps do
+			if flatDistance(x, z, b.X, b.Z) < b.R + m then
+				return true
+			end
 		end
 	end
 	return Landscape.WaterDistance(x, z) < m + 4
@@ -478,10 +711,89 @@ function Landscape.GroundY(x: number, z: number, fromY: number?): number
 	return if hit then hit.Position.Y else 0
 end
 
+-- A random spot on flat open ground that passes `accept` (or nil if none is found).
+function Landscape.RandomFlatPoint(rng: Random, accept: (Vector3) -> boolean, clearance: number?, tries: number?): Vector3?
+	local half = Config.Map.GroundSize / 2 - 80
+	for _ = 1, tries or 400 do
+		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
+		if accept(p) and not Landscape.IsOnFeature(p, clearance or 10) and not Landscape.IsNearGameplay(p, 6) then
+			return p
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------
+-- Wild horse ranges (all in the prairie)
+---------------------------------------------------------------------------
+
+-- Common horses roam the whole prairie, Mustangs only north of the river, and
+-- Appaloosas only in the prairie close under the mountains.
+function Landscape.IsHorseRange(breed: string, p: Vector3): boolean
+	if Landscape.BiomeAt(p.X, p.Z) ~= "Prairie" or Landscape.FactionAt(p.X, p.Z) then
+		return false
+	end
+	if breed == "Common" then
+		return true
+	end
+	if not Landscape.IsNorthOfRiver(p.X, p.Z) then
+		return false
+	end
+	if breed == "Mustang" then
+		return true
+	end
+	-- Appaloosa: near the mountains
+	for _, m in Landscape.Mountains do
+		if flatDistance(p.X, p.Z, m.X, m.Z) < m.Radius + Config.Horses.AppaloosaMountainDistance * S then
+			return true
+		end
+	end
+	return false
+end
+
+---------------------------------------------------------------------------
+-- Where the river crosses the railway and the roads (for bridges)
+---------------------------------------------------------------------------
+
+local function crossings(path: { Vector3 }): { { Position: Vector3, Along: Vector3 } }
+	local result = {}
+	local river = Landscape.River.Points
+	for i = 1, #path - 1 do
+		local a, b = path[i], path[i + 1]
+		for j = 1, #river - 1 do
+			local c, d = river[j], river[j + 1]
+			local r = b - a
+			local s = d - c
+			local denom = r.X * s.Z - r.Z * s.X
+			if math.abs(denom) > 1e-6 then
+				local t = ((c.X - a.X) * s.Z - (c.Z - a.Z) * s.X) / denom
+				local u = ((c.X - a.X) * r.Z - (c.Z - a.Z) * r.X) / denom
+				if t >= 0 and t <= 1 and u >= 0 and u <= 1 then
+					table.insert(result, { Position = a + r * t, Along = r.Unit })
+				end
+			end
+		end
+	end
+	return result
+end
+
+function Landscape.RiverTrackCrossings(): { { Position: Vector3, Along: Vector3 } }
+	return crossings(Landscape.Railway)
+end
+
+function Landscape.RiverRoadCrossings(): { { Position: Vector3, Along: Vector3 } }
+	local result = {}
+	for _, road in Landscape.Roads do
+		for _, c in crossings({ road.A, road.B }) do
+			table.insert(result, c)
+		end
+	end
+	return result
+end
+
 ---------------------------------------------------------------------------
 -- Landmarks: named places, shown on signs and in the admin console's Travel tab.
--- Key is the admin travel name (no spaces). Position is on the ground nearby,
--- except OnTop ones, which the admin console drops you on top of.
+-- Key is the admin travel name (no spaces). Rocks and named hills put you on top.
 ---------------------------------------------------------------------------
 
 local function keyOf(name: string): string
@@ -493,29 +805,32 @@ do
 	local function add(name: string, position: Vector3, onTop: boolean?)
 		table.insert(Landscape.Landmarks, { Key = keyOf(name), Name = name, Position = position, OnTop = onTop == true })
 	end
-	for _, rock in Landscape.Rocks do
-		if rock.Name then
-			add(rock.Name, Vector3.new(rock.X, 0, rock.Z), true)
+	for _, r in Landscape.Rocks do
+		if r.Name then
+			add(r.Name, Vector3.new(r.X, 0, r.Z), true)
 		end
 	end
-	for _, hill in Landscape.Hills do
-		if hill.Name then
-			add(hill.Name, Vector3.new(hill.X, 0, hill.Z), true)
+	for _, h in Landscape.Hills do
+		if h.Name then
+			add(h.Name, Vector3.new(h.X, 0, h.Z), true)
 		end
 	end
-	-- the rail bridge, the canyon mouth and the lakeshore
 	local crossing = Landscape.RiverTrackCrossings()[1]
 	if crossing then
 		add("River Bridge", crossing.Position)
 	end
-	add("River Canyon", Vector3.new(-1060, 0, -170))
-	local lake = Landscape.Lake.Circles[1]
-	add(Landscape.Lake.Name, Vector3.new(lake.X, 0, lake.Z - lake.Radius - 14))
-	-- one spot in the middle of each no-man's-land biome
-	add("Sagebrush Flats", Vector3.new(-200, 0, 150))
-	add("Prairie", Vector3.new(-640, 0, -330))
-	add("Badlands", Vector3.new(560, 0, -440))
-	add("Painted Desert", Vector3.new(-120, 0, 960))
+	local spring = Landscape.Lake.Circles[1]
+	add(Landscape.Lake.Name, Vector3.new(spring.X - spring.Radius - 16, 0, spring.Z + 20))
+	add("River Mouth", at(-1120, 230))
+	add("Mountain Pass", at(240, -1100))
+	-- one spot in the middle of each biome
+	add("Forest", at(-820, -620))
+	add("Prairie North", at(-260, -380))
+	add("Prairie South", at(-520, 640))
+	add("Sagebrush Flats", at(220, -150))
+	add("Badlands", at(380, 760))
+	add("Painted Desert", at(980, 40))
+	add("Mountains", at(200, -1080), true)
 end
 
 return Landscape

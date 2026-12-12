@@ -242,11 +242,10 @@ function BanditService.Init()
 	folder.Name = "BanditCamps"
 	folder.Parent = Workspace
 
-	for i, spot in B.CampSpots do
-		local a = math.rad(spot[1])
+	for _, spot in B.CampSpots do
 		BanditService.AddCamp({
 			Name = "Bandit Camp",
-			Position = Vector3.new(math.cos(a), 0, math.sin(a)) * spot[2],
+			Position = spot,
 			Count = B.BanditsPerCamp,
 			Health = B.Health,
 			Damage = B.Damage,

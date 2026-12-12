@@ -9,7 +9,7 @@
 	  Gold Rush:  gold counts double, and extra rich gold rocks appear in
 	              no-man's-land while it lasts.
 	  Stampede:   buffalo herds charge across no-man's-land. They hurt anyone
-	              they run into, and give lots of Game if you bring one down.
+	              they run into, and give meat and hides if you bring one down.
 	  Dust Storm: thick dust cuts how far everyone can see.
 ]]
 
@@ -98,20 +98,19 @@ local function buildBuffalo(cf: CFrame): Model
 end
 
 local function runOneStampede()
-	-- charge across one of the three gaps between factions
-	local gaps = { 90, 210, 330 }
-	local g = math.rad(gaps[rng:NextInteger(1, #gaps)])
-	local mid = Vector3.new(math.cos(g), 0, math.sin(g)) * E.StampedeDistance
-	local tangent = Vector3.new(-math.sin(g), 0, math.cos(g))
+	-- charge along one of the stampede lanes across the buffalo prairie
+	local lane = E.StampedeLanes[rng:NextInteger(1, #E.StampedeLanes)]
+	local from, to = lane[1], lane[2]
 	if rng:NextNumber() < 0.5 then
-		tangent = -tangent
+		from, to = to, from
 	end
-	local from = mid - tangent * E.StampedeHalfLength
-	local length = E.StampedeHalfLength * 2
+	local tangent = (to - from).Unit
+	local across = Vector3.new(-tangent.Z, 0, tangent.X)
+	local length = (to - from).Magnitude
 
 	local herd = {}
 	for i = 1, E.StampedeBuffalo do
-		local offset = Vector3.new(math.cos(g), 0, math.sin(g)) * rng:NextNumber(-18, 18) - tangent * (i * 4)
+		local offset = across * rng:NextNumber(-18, 18) - tangent * (i * 4)
 		local start = from + offset
 		local model = buildBuffalo(CFrame.lookAt(start, start + tangent))
 		model.Parent = folder

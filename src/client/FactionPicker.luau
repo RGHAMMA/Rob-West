@@ -99,7 +99,7 @@ function FactionPicker.Start()
 		Ui.Label({
 			Position = UDim2.fromOffset(10, 136),
 			Size = UDim2.new(1, -20, 0, 50),
-			Text = `Resource: {Config.ResourceInfo[faction.Resource].DisplayName}\nStarter: Knife + {WEAPON_NAMES[faction.RangedWeapon]}`,
+			Text = `Resource: {faction.ResourceText or Config.ResourceInfo[faction.Resource].DisplayName}\nStarter: Knife + {WEAPON_NAMES[faction.RangedWeapon]}`,
 			TextWrapped = true,
 			MaxTextSize = 17,
 			Parent = card,

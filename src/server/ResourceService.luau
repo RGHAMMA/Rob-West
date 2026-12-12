@@ -1,14 +1,16 @@
 --[[
 	ResourceService: resource nodes and how players gather from them.
 
-	  Gold (Settler Valley)     - hold the prompt on a gold rock to mine it.
-	  Gunpowder (Outlaw Badlands) - hold the prompt on a supply wagon to raid a crate.
-	                              (Stand-in for the moving supply wagons in the design doc.)
-	  Game (Warrior Lands)      - deer wander around; shoot or stab them.
+	  Gold        - hold the prompt on a gold rock to mine it. Most gold rocks are
+	                along the south bank of the river; a few are in Settler Valley.
+	  Gunpowder   - hold the prompt on a stack of powder kegs. Most are in the
+	                badlands (a few in the desert and sagebrush), plus small
+	                depots. The moving supply wagons are in WagonService.
+	  Meat & Hide - hunt deer (in the forest) and buffalo (in herds on the prairie
+	                north of the river). Every kill drops both.
 
-	Nodes only spawn in their own area, but anyone from any faction can gather.
-	No-man's-land has contested rich nodes that give double: a gold vein near the
-	Settler border, a buffalo herd near the Warrior border, and powder depots.
+	Anyone from any faction can gather anything. The gold vein on the south bank
+	gives double.
 
 	The "mini game" for gathering is a simple hold-to-gather prompt for now
 	(works the same on phone, PC and console).
@@ -20,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -94,40 +97,30 @@ local function buildGoldRock(model: Model, pos: Vector3, rich: boolean): BasePar
 	return rock
 end
 
-local function buildPowderWagon(model: Model, pos: Vector3): BasePart
-	local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
-	local base = CFrame.new(pos) * yaw
-	local bed = Parts.Block({
-		Name = "WagonBed",
-		Size = Vector3.new(6, 1.5, 10),
-		CFrame = base * CFrame.new(0, 2.5, 0),
-		Color = Color3.fromRGB(120, 82, 50),
-		Material = Enum.Material.Wood,
+-- A stack of powder kegs on a pallet
+local function buildPowderKegs(model: Model, pos: Vector3): BasePart
+	local base = CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+	local pallet = Parts.Block({
+		Name = "Pallet",
+		Size = Vector3.new(7, 0.6, 7),
+		CFrame = base * CFrame.new(0, 0.3, 0),
+		Color = Color3.fromRGB(110, 80, 52),
+		Material = Enum.Material.WoodPlanks,
 		Parent = model,
 	})
-	for _, offset in { Vector3.new(3.3, 1.6, 3.5), Vector3.new(-3.3, 1.6, 3.5), Vector3.new(3.3, 1.6, -3.5), Vector3.new(-3.3, 1.6, -3.5) } do
-		Parts.Block({
-			Name = "Wheel",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.4, 3.2, 3.2),
-			CFrame = base * CFrame.new(offset),
-			Color = Color3.fromRGB(70, 50, 30),
-			Material = Enum.Material.Wood,
-			Parent = model,
-		})
-	end
-	for i = -1, 1 do
+	local spots = { Vector3.new(-1.6, 1.8, -1.6), Vector3.new(1.6, 1.8, -1.6), Vector3.new(-1.6, 1.8, 1.6), Vector3.new(1.6, 1.8, 1.6), Vector3.new(0, 4.6, 0) }
+	for _, offset in spots do
 		Parts.Block({
 			Name = "PowderKeg",
 			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(2.2, 2, 2),
-			CFrame = base * CFrame.new(0, 4.3, i * 2.6) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Config.ResourceInfo.Gunpowder.Color,
+			Size = Vector3.new(2.8, 2.6, 2.6),
+			CFrame = base * CFrame.new(offset) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(96, 70, 46),
 			Material = Enum.Material.Wood,
 			Parent = model,
 		})
 	end
-	return bed
+	return pallet
 end
 
 local function buildPowderDepot(model: Model, pos: Vector3): BasePart
@@ -151,7 +144,7 @@ local function buildPowderDepot(model: Model, pos: Vector3): BasePart
 	return crate
 end
 
--- kind: "GoldRock", "EventGoldRock" (Gold Rush only), "PowderWagon" or "PowderDepot"
+-- kind: "GoldRock", "EventGoldRock" (Gold Rush only), "PowderKegs" or "PowderDepot"
 local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Model
 	local isGold = kind == "GoldRock" or kind == "EventGoldRock"
 	local resource = if isGold then "Gold" else "Gunpowder"
@@ -161,15 +154,15 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Mode
 	local mainPart
 	if isGold then
 		mainPart = buildGoldRock(model, pos, rich)
-	elseif kind == "PowderWagon" then
-		mainPart = buildPowderWagon(model, pos)
+	elseif kind == "PowderKegs" then
+		mainPart = buildPowderKegs(model, pos)
 	else
 		mainPart = buildPowderDepot(model, pos)
 	end
 	model.PrimaryPart = mainPart
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = if isGold then "Mine gold" elseif kind == "PowderWagon" then "Raid wagon" else "Take powder"
+	prompt.ActionText = if isGold then "Mine gold" else "Take powder"
 	prompt.ObjectText = if rich then "Rich node (x2)" else ""
 	prompt.HoldDuration = G.PromptHoldSeconds
 	prompt.MaxActivationDistance = 10
@@ -218,7 +211,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean): Mode
 end
 
 ---------------------------------------------------------------------------
--- Game trails: where hunters set a trap collector for passive Game.
+-- Game trails: where hunters set a trap collector for passive meat and hides.
 -- (Animals wander, so the trap needs a fixed spot of its own.)
 ---------------------------------------------------------------------------
 
@@ -247,7 +240,7 @@ local function createGameTrail(pos: Vector3, rich: boolean)
 	Parts.Label(post, if rich then "Game trail (rich)" else "Game trail", Color3.fromRGB(230, 200, 160), 60, 3)
 	model.PrimaryPart = patch
 	model:SetAttribute("Rich", rich)
-	model:SetAttribute("CollectorResource", "Game")
+	model:SetAttribute("CollectorResource", "Meat") -- traps give meat and hides (see CollectorService)
 	model.Parent = nodesFolder
 	table.insert(collectorNodes, model)
 end
@@ -391,10 +384,14 @@ function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Pl
 		local kind = model:GetAttribute("Animal")
 		local home = model:GetAttribute("Home")
 		local homeRadius = model:GetAttribute("HomeRadius")
-		local amount = if kind == "Buffalo" then G.GamePerBuffalo else G.GamePerDeer
+		local drops = if kind == "Buffalo" then G.BuffaloDrops else G.DeerDrops
 		local respawn = not model:GetAttribute("NoRespawn") -- stampede buffalo don't come back
 		model:Destroy()
-		give(attacker, "Game", amount)
+		for _, resource in { "Meat", "Hide" } do
+			if (drops[resource] or 0) > 0 then
+				give(attacker, resource, drops[resource])
+			end
+		end
 		if respawn then
 			task.delay(G.AnimalRespawnSeconds, spawnAnimal, kind, home, homeRadius)
 		end
@@ -403,50 +400,94 @@ end
 
 ---------------------------------------------------------------------------
 
+-- A random flat spot that passes `accept`, or nil
+local function flatSpot(accept: (Vector3) -> boolean, clearance: number?): Vector3?
+	return Landscape.RandomFlatPoint(rng, accept, clearance or 8)
+end
+
+-- Where gold is: within a band along the south bank of the river (outside Settler Valley)
+local function isGoldBank(p: Vector3): boolean
+	local d = Landscape.WaterDistance(p.X, p.Z)
+	local band = G.GoldRiverBankDistance
+	return d > band[1]
+		and d < band[2]
+		and not Landscape.IsNorthOfRiver(p.X, p.Z)
+		and Zones.GetZone(p) == "NoMansLand"
+end
+
 function ResourceService.Init()
 	nodesFolder = Instance.new("Folder")
 	nodesFolder.Name = "ResourceNodes"
 	nodesFolder.Parent = Workspace
 
-	-- Home-area nodes
-	for _ = 1, G.GoldNodesPerArea do
+	-- Gold: mostly along the south bank of the river, a few in Settler Valley
+	for _ = 1, G.GoldRiverNodes do
+		local p = flatSpot(isGoldBank, 6)
+		if p then
+			createPromptNode("GoldRock", p, false)
+		end
+	end
+	for _ = 1, G.GoldSettlerNodes do
 		createPromptNode("GoldRock", Zones.RandomPointInFaction("Settlers", rng), false)
 	end
-	for _ = 1, G.PowderWagonsPerArea do
-		createPromptNode("PowderWagon", Zones.RandomPointInFaction("Outlaws", rng), false)
-	end
-	for _ = 1, G.AnimalsPerArea do
-		local home = Zones.RandomPointInFaction("Warriors", rng, nil, nil, 50) -- room to wander on flat ground
-		spawnAnimal("Deer", home, 10)
-	end
-
-	-- Contested rich nodes in no-man's-land
-	local nearBorder = Config.Map.FactionDistance - Config.Map.FactionRadius - 40
-	local goldVein = Zones.PointTowardFaction("Settlers", nearBorder)
+	-- the rich vein (double)
 	for i = 1, G.RichGoldNodes do
 		local a = (i / G.RichGoldNodes) * math.pi * 2
-		createPromptNode("GoldRock", goldVein + Vector3.new(math.cos(a), 0, math.sin(a)) * 14, true)
+		createPromptNode("GoldRock", G.GoldVein + Vector3.new(math.cos(a), 0, math.sin(a)) * 14, true)
 	end
 
-	local herd = Zones.PointTowardFaction("Warriors", nearBorder)
-	for _ = 1, G.Buffalo do
-		spawnAnimal("Buffalo", herd, 20)
+	-- Powder kegs: mostly in the badlands, the rest in the desert and sagebrush
+	for i = 1, G.PowderKegs do
+		local inBadlands = i <= math.floor(G.PowderKegs * G.PowderKegsInBadlands + 0.5)
+		local p = flatSpot(function(q)
+			local biome = Landscape.BiomeAt(q.X, q.Z)
+			if inBadlands then
+				return biome == "Badlands"
+			end
+			return biome == "Desert" or biome == "Scrub"
+		end, 6)
+		if p then
+			createPromptNode("PowderKegs", p, false)
+		end
+	end
+	-- small powder depots
+	for _, spot in G.PowderDepotSpots do
+		createPromptNode("PowderDepot", spot, false)
 	end
 
-	-- Game trails for trap collectors
+	-- Deer in the forest (with room to wander on flat ground)
+	for _ = 1, G.Deer do
+		local home = flatSpot(function(q)
+			return Landscape.BiomeAt(q.X, q.Z) == "Forest" and not Zones.IsInFactionCamp(q, "Warriors")
+		end, G.AnimalWanderRadius * 1.5 + 12)
+		if home then
+			spawnAnimal("Deer", home, 10)
+		end
+	end
+
+	-- Buffalo herds on the prairie north of the river
+	for _, herd in G.BuffaloHerds do
+		for _ = 1, G.BuffaloPerHerd do
+			spawnAnimal("Buffalo", herd, 20)
+		end
+	end
+
+	-- Game trails for trap collectors: in the Warrior Lands, and rich ones by the buffalo herds
 	for _ = 1, Config.Collectors.GameTrailsPerArea do
 		createGameTrail(Zones.RandomPointInFaction("Warriors", rng), false)
 	end
 	for i = 1, Config.Collectors.RichGameTrails do
+		local herd = G.BuffaloHerds[(i - 1) % #G.BuffaloHerds + 1]
 		local side = if i % 2 == 0 then 1 else -1
 		createGameTrail(herd + Vector3.new(side * 30, 0, 0), true)
 	end
+end
 
-	-- A few powder depots scattered in no-man's-land (small amounts)
-	for _, spot in G.PowderDepotSpots do
-		local a = math.rad(spot[1])
-		createPromptNode("PowderDepot", Vector3.new(math.cos(a), 0, math.sin(a)) * spot[2], false)
-	end
+-- Admin console: a stack of powder kegs at a spot (removed by the admin "clear" command).
+function ResourceService.AdminSpawnKegs(position: Vector3): Model
+	local model = createPromptNode("PowderKegs", position * Vector3.new(1, 0, 1), false)
+	model:SetAttribute("AdminSpawned", true)
+	return model
 end
 
 return ResourceService

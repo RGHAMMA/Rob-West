@@ -26,8 +26,7 @@ local GhostTownService = {}
 local rng = Random.new()
 
 local function center(): Vector3
-	local a = math.rad(GT.AngleDegrees)
-	return Vector3.new(math.cos(a), 0, math.sin(a)) * GT.Distance
+	return GT.Position
 end
 
 local function buildTown(folder: Folder)

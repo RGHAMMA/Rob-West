@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Ui = require(script.Parent.Ui)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -103,7 +104,7 @@ function WeaponsMenu.Start()
 				Ui.Label({
 					Position = UDim2.fromOffset(10, 36),
 					Size = UDim2.new(0.6, -10, 0, 28),
-					Text = `{ROLES[name] or ""}  Cost: {cost.Gold} Gold, {cost.Game} Game, {cost.Gunpowder} Gunpowder`,
+					Text = `{ROLES[name] or ""}  Cost: {Rules.CostText(cost)}`,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextWrapped = true,
 					TextColor3 = Ui.Colors.Muted,

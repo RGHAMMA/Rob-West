@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Ui = require(script.Parent.Ui)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -15,7 +16,7 @@ local player = Players.LocalPlayer
 local BountyBoard = {}
 
 local function rewardText(reward): string
-	return `{reward.Gold} Gold, {reward.Game} Game, {reward.Gunpowder} Gunpowder`
+	return Rules.CostText(reward)
 end
 
 function BountyBoard.Start()

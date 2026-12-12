@@ -1,18 +1,17 @@
 --[[
 	MapBuilder: builds the map when the server starts.
 
-	Layout (seen from above):
-	  - Warrior Lands to the north, Settler Valley to the south-west,
-	    Outlaw Badlands to the south-east. Each is a big circle with its own ground.
-	  - Everything between them is No-Man's-Land, split into a few biomes:
-	    Painted Desert (south and around town), Sagebrush Flats (between the
-	    roads), Sweetwater Prairie (west, with the river and lake) and Red Rock
-	    Badlands (north-east, with Devil's Tower and the ghost town).
-	  - The neutral Trading Post town sits in the very centre (no fighting).
+	The layout (biomes, mountains, the river, the railway, faction home areas)
+	is described in Shared/Landscape; see the notes at the top of that file.
+	In short: mountains along the north, a big forest in the north-west (the
+	Warriors), prairie across the west and middle with the river running
+	through it (the Settlers on its south bank), sagebrush flats down the
+	middle, badlands in the south-east (the Outlaws) and desert in the east.
+	The neutral Trading Post town sits in the very centre (no fighting).
 
-	The ground is Roblox terrain: hills, buttes, mesas, the river and the lake
-	all come from the shapes in Shared/Landscape. Trees, rocks and buildings are
-	simple placeholder parts.
+	The ground is Roblox terrain. Faction home areas use the ground of the
+	biome they're in, and their edges are marked with coloured posts. Trees,
+	rocks and buildings are simple placeholder parts.
 
 	The game logic only cares about the positions in Config and Landscape, not
 	about these parts.
@@ -47,7 +46,7 @@ end
 ---------------------------------------------------------------------------
 
 local RES = 4 -- terrain voxel size
-local CHUNK = 120 -- studs of ground written at a time
+local CHUNK = 136 -- studs of ground written at a time (the map size divides by this)
 local BOTTOM = -16 -- the ground is this thick
 
 -- Top of the terrain at (x, z), ignoring parts (scenery sits on this)
@@ -61,22 +60,16 @@ local function onGround(p: Vector3): Vector3
 	return Vector3.new(p.X, if hit then hit.Position.Y else 0, p.Z)
 end
 
+-- Faction home areas take the ground of the biome they're in.
 local function groundMaterialAt(x: number, z: number): Enum.Material
-	local biome = Landscape.BiomeAt(x, z)
-	local factionMaterial = Landscape.FactionMaterials[biome]
-	if factionMaterial then
-		return factionMaterial
-	end
-	return Landscape.Biomes[biome].Material
+	return Landscape.Biomes[Landscape.BiomeAt(x, z)].Material
 end
 
 local function setTerrainLook(terrain: Terrain)
 	for _, biome in Landscape.Biomes do
 		terrain:SetMaterialColor(biome.Material, biome.Color)
 	end
-	for name, material in Landscape.FactionMaterials do
-		terrain:SetMaterialColor(material, Config.Factions[name].GroundColor)
-	end
+	terrain:SetMaterialColor(Landscape.BankMaterial, Landscape.BankColor)
 	terrain:SetMaterialColor(Landscape.RockMaterial, Landscape.RockColor)
 	terrain:SetMaterialColor(Landscape.TowerMaterial, Landscape.TowerColor)
 	terrain.WaterColor = Color3.fromRGB(58, 104, 112)
@@ -85,7 +78,7 @@ local function setTerrainLook(terrain: Terrain)
 	terrain.WaterWaveSize = 0.08
 	terrain.WaterWaveSpeed = 6
 	pcall(function()
-		terrain.Decoration = true -- grass blades on the Warrior Lands
+		terrain.Decoration = true -- grass blades on the forest floor
 	end)
 end
 
@@ -94,18 +87,9 @@ type Bump = { X: number, Z: number, R: number, H: number, Material: Enum.Materia
 -- Flat ground, hills, rubble slopes and the water channels, written as voxels.
 local function buildGroundTerrain(terrain: Terrain)
 	local half = Config.Map.GroundSize / 2
-	local bumps: { Bump } = {}
-	for _, hill in Landscape.Hills do
-		table.insert(bumps, { X = hill.X, Z = hill.Z, R = hill.Radius, H = hill.Height })
-	end
-	for _, hill in Landscape.EdgeHills do
-		table.insert(bumps, { X = hill.X, Z = hill.Z, R = hill.Radius, H = hill.Height })
-	end
-	for _, rock in Landscape.Rocks do
-		local radius, height = Landscape.ApronOf(rock)
-		local material = if rock.Kind == "Tower" then Landscape.RockMaterial else Landscape.ButteMaterial
-		table.insert(bumps, { X = rock.X, Z = rock.Z, R = radius, H = height, Material = material })
-	end
+	local bumps: { Bump } = Landscape.AllBumps()
+	local keepCircles, keepSegments = Landscape.Keepouts()
+	local blend = Landscape.FlatBlend * Config.Map.Scale
 
 	-- Box around all the water, so most chunks can skip the water maths
 	local wMinX, wMaxX, wMinZ, wMaxZ = math.huge, -math.huge, math.huge, -math.huge
@@ -132,6 +116,25 @@ local function buildGroundTerrain(terrain: Terrain)
 			end
 			local checkWater = x0 + CHUNK > wMinX and x0 < wMaxX and z0 + CHUNK > wMinZ and z0 < wMaxZ
 
+			-- Gameplay spots near this chunk: hills are smoothed flat around them
+			local reach = blend + 4
+			local nearCircles, nearSegments = {}, {}
+			for _, c in keepCircles do
+				local r = c.Radius + reach
+				if c.X + r > x0 and c.X - r < x0 + CHUNK and c.Z + r > z0 and c.Z - r < z0 + CHUNK then
+					table.insert(nearCircles, c)
+				end
+			end
+			for _, seg in keepSegments do
+				local r = seg.HalfWidth + reach
+				local minX, maxX = math.min(seg.A.X, seg.B.X) - r, math.max(seg.A.X, seg.B.X) + r
+				local minZ, maxZ = math.min(seg.A.Z, seg.B.Z) - r, math.max(seg.A.Z, seg.B.Z) + r
+				if maxX > x0 and minX < x0 + CHUNK and maxZ > z0 and minZ < z0 + CHUNK then
+					table.insert(nearSegments, seg)
+				end
+			end
+			local hasKeepouts = #nearCircles > 0 or #nearSegments > 0
+
 			-- Work out each column's height and material
 			local heights, materials, wet = {}, {}, {}
 			local maxH = 0
@@ -154,8 +157,19 @@ local function buildGroundTerrain(terrain: Terrain)
 							end
 						end
 					end
-					if h > 42 then
-						material = Landscape.RockMaterial -- rocky tops on the big edge hills
+					if h > 0 and hasKeepouts then
+						local clearance = math.huge
+						for _, c in nearCircles do
+							local dx, dz = x - c.X, z - c.Z
+							clearance = math.min(clearance, math.sqrt(dx * dx + dz * dz) - c.Radius)
+						end
+						for _, seg in nearSegments do
+							clearance = math.min(clearance, Landscape.SegmentDistance(x, z, seg.A.X, seg.A.Z, seg.B.X, seg.B.Z) - seg.HalfWidth)
+						end
+						h *= Landscape.FlatMask(clearance)
+					end
+					if h > 55 then
+						material = Landscape.RockMaterial -- bare rock up high
 					end
 					local inWater = false
 					if checkWater then
@@ -305,12 +319,12 @@ local function buildPine(parent: Instance, pos: Vector3)
 	local height = rng:NextNumber(16, 26)
 	local green = Color3.fromRGB(46, 78, 44)
 	Parts.Post(pos, 0.7, height * 0.5, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = parent })
-	for i = 0, 2 do
-		local size = (1 - i * 0.28) * rng:NextNumber(9, 11)
+	for i = 0, 1 do
+		local size = (1 - i * 0.4) * rng:NextNumber(9, 11)
 		Parts.Block({
 			Name = "Needles",
-			Size = Vector3.new(size, height * 0.28, size),
-			CFrame = CFrame.new(pos + Vector3.new(0, height * (0.35 + i * 0.22), 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+			Size = Vector3.new(size, height * 0.36, size),
+			CFrame = CFrame.new(pos + Vector3.new(0, height * (0.42 + i * 0.3), 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
 			Color = green,
 			Material = Enum.Material.Grass,
 			CanCollide = false,
@@ -508,6 +522,7 @@ local function buildBarn(parent: Instance, pos: Vector3)
 end
 
 -- A random point inside a faction's area that's off the roads, rails and camp
+-- A random point inside a faction's area that's off the roads, rails and camp
 local function sceneryPointInFaction(name: string, margin: number): Vector3
 	local point = Zones.RandomPointInFaction(name, rng, nil, nil, 0)
 	for _ = 1, 20 do
@@ -519,25 +534,70 @@ local function sceneryPointInFaction(name: string, margin: number): Vector3
 	return point
 end
 
+-- Points around a faction area's organic edge, every `spacing` studs
+local function factionEdgePoints(name: string, spacing: number): { Vector3 }
+	local faction = Config.Factions[name]
+	local center = faction.Center
+	local points = {}
+	local steps = math.floor(2 * math.pi * faction.AreaRadius / spacing)
+	for i = 0, steps - 1 do
+		local a = (i / steps) * math.pi * 2
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		-- walk outwards until we leave the area (handles the river edge too)
+		local r = Config.Map.FactionCampRadius
+		local limit = faction.AreaRadius * 1.3
+		while r < limit and Zones.GetZone(center + dir * (r + 4)) == name do
+			r += 4
+		end
+		table.insert(points, center + dir * r)
+	end
+	return points
+end
+
 local function buildFactionArea(map: Folder, name: string)
 	local faction = Config.Factions[name]
 	local area = folder(name .. "Area", map)
 	local center = faction.Center
 
-	-- (The ground itself is terrain in the faction's colour; see buildTerrain.)
-
-	-- Border posts in the faction's colour
-	for deg = 0, 355, 6 do
-		local a = math.rad(deg)
-		local p = center + Vector3.new(math.cos(a), 0, math.sin(a)) * Config.Map.FactionRadius
-		if Landscape.WaterDistance(p.X, p.Z) > 2 then
-			Parts.Post(onGround(p) - Vector3.new(0, 0.5, 0), 0.5, 6.5, { Name = "BorderPost", Color = faction.Color, Material = Enum.Material.Wood, Parent = area })
+	-- The ground is the biome the area sits in. Its edge is marked with posts
+	-- carrying the faction's colour, with gaps where roads and the river pass.
+	local markers = folder("Boundary", area)
+	for i, p in factionEdgePoints(name, 22) do
+		if Landscape.WaterDistance(p.X, p.Z) > 3 and not Landscape.IsNearGameplay(p, -4) then
+			local base = onGround(p) - Vector3.new(0, 0.5, 0)
+			local post = Parts.Post(base, 0.45, 7, { Name = "BoundaryPost", Color = WOOD, Material = Enum.Material.Wood, Parent = markers })
+			if i % 2 == 0 then
+				Parts.Block({
+					Name = "Banner",
+					Size = Vector3.new(0.15, 2.4, 1.6),
+					CFrame = CFrame.new(post.Position + Vector3.new(0, 2.2, 0)) * CFrame.Angles(0, (i * 0.7) % math.pi, 0) * CFrame.new(0, 0, 0.9),
+					Color = faction.Color,
+					Material = Enum.Material.Fabric,
+					CanCollide = false,
+					Parent = markers,
+				})
+			else
+				Parts.Block({
+					Name = "Band",
+					Size = Vector3.new(1.05, 0.6, 1.05),
+					Position = post.Position + Vector3.new(0, 2.6, 0),
+					Color = faction.Color,
+					Material = Enum.Material.Fabric,
+					CanCollide = false,
+					Parent = markers,
+				})
+			end
 		end
 	end
 
-	-- Big sign at the border facing the map centre
-	local signPos = Zones.PointTowardFaction(name, Config.Map.FactionDistance - Config.Map.FactionRadius + 4)
-	local signPost = Parts.Post(signPos, 0.6, 10, { Name = "SignPost", Color = WOOD, Parent = area })
+	-- Sign where the road from town enters the area
+	local toTown = -Vector3.new(center.X, 0, center.Z).Unit
+	local r = Config.Map.FactionCampRadius
+	while r < faction.AreaRadius * 1.3 and Zones.GetZone(center + toTown * (r + 4)) == name do
+		r += 4
+	end
+	local signPos = center + toTown * r + Vector3.new(-toTown.Z, 0, toTown.X) * 12
+	local signPost = Parts.Post(onGround(signPos), 0.6, 10, { Name = "SignPost", Color = WOOD, Parent = area })
 	Parts.Label(signPost, faction.AreaName, faction.Color, 250, 7)
 
 	-- Spawn camp in the centre of the area
@@ -567,30 +627,25 @@ local function buildFactionArea(map: Folder, name: string)
 	})
 	Parts.Label(pole, faction.DisplayName, faction.Color, 300, 14)
 
-	-- Scenery. Groves, barns and rock piles give cover and break up long sight lines.
+	-- A little faction flavour on top of the biome's own scenery
 	local decor = folder("Decor", area)
 	if name == "Warriors" then
-		for _ = 1, 45 do
-			buildTree(decor, sceneryPointInFaction(name, 3), Color3.fromRGB(58, 98, 48))
-		end
-		for _ = 1, 8 do -- pine groves
-			local grove = sceneryPointInFaction(name, 22)
-			for _ = 1, rng:NextInteger(6, 10) do
-				local a = rng:NextNumber(0, math.pi * 2)
-				local p = grove + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, 22)
-				if not Landscape.IsNearGameplay(p, 3) then
-					buildPine(decor, p)
-				end
+		for _ = 1, 6 do -- tipis
+			local p = onGround(sceneryPointInFaction(name, 12))
+			for level = 0, 3 do
+				Parts.Block({
+					Name = "Tipi",
+					Shape = Enum.PartType.Cylinder,
+					Size = Vector3.new(2.4, 9 - level * 2.2, 9 - level * 2.2),
+					CFrame = CFrame.new(p + Vector3.new(0, 1.2 + level * 2.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+					Color = Color3.fromRGB(214, 196, 160):Lerp(faction.Color, level == 3 and 0.6 or 0),
+					Material = Enum.Material.Fabric,
+					Parent = decor,
+				})
 			end
 		end
-		for _ = 1, 10 do
-			buildRock(decor, sceneryPointInFaction(name, 6), Color3.fromRGB(130, 120, 105), 4, 9)
-		end
 	elseif name == "Settlers" then
-		for _ = 1, 20 do
-			buildTree(decor, sceneryPointInFaction(name, 3), Color3.fromRGB(90, 140, 60))
-		end
-		for _ = 1, 16 do
+		for _ = 1, 14 do
 			buildHayBale(decor, sceneryPointInFaction(name, 3))
 		end
 		for _ = 1, 4 do
@@ -602,35 +657,35 @@ local function buildFactionArea(map: Folder, name: string)
 			for row = 0, 2 do
 				for col = 0, 3 do
 					local p = corner + yaw:VectorToWorldSpace(Vector3.new(col * 10, 0, row * 10))
-					if not Landscape.IsNearGameplay(p, 3) and not Landscape.IsOnFeature(p, 0, true) then
+					if Zones.GetZone(p) == name and not Landscape.IsNearGameplay(p, 3) and not Landscape.IsOnFeature(p, 0, true) then
 						buildTree(decor, p, Color3.fromRGB(110, 150, 60))
 					end
 				end
 			end
 		end
-		-- a few fence runs
-		for _ = 1, 8 do
+		for _ = 1, 8 do -- fence runs
 			local start = onGround(sceneryPointInFaction(name, 14))
-			local yaw = rng:NextNumber(0, math.pi)
 			Parts.Block({
 				Name = "Fence",
 				Size = Vector3.new(24, 3, 0.4),
-				CFrame = CFrame.new(start + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, yaw, 0),
+				CFrame = CFrame.new(start + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
 				Color = WOOD,
 				Material = Enum.Material.Wood,
 				Parent = decor,
 			})
 		end
 	elseif name == "Outlaws" then
-		local red = Color3.fromRGB(160, 82, 50)
-		for _ = 1, 30 do
-			buildRock(decor, sceneryPointInFaction(name, 8), red, 8, 22)
-		end
-		for _ = 1, 12 do
-			buildHoodoo(decor, sceneryPointInFaction(name, 4), red)
-		end
-		for _ = 1, 18 do
-			buildCactus(decor, sceneryPointInFaction(name, 3))
+		for _ = 1, 4 do -- hideout shacks
+			local p = onGround(sceneryPointInFaction(name, 16))
+			local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+			Parts.Block({
+				Name = "Shack",
+				Size = Vector3.new(14, 9, 11),
+				CFrame = CFrame.new(p + Vector3.new(0, 4, 0)) * yaw,
+				Color = Color3.fromRGB(96, 74, 56),
+				Material = Enum.Material.WoodPlanks,
+				Parent = decor,
+			})
 		end
 	end
 end
@@ -661,13 +716,13 @@ local function buildTown(map: Folder)
 
 	-- Buildings around the square (solid placeholder blocks with signs)
 	local buildings = {
-		{ "Trading Post", 70, Vector3.new(26, 16, 18), Color3.fromRGB(150, 100, 60) },
-		{ "Saloon", 110, Vector3.new(22, 20, 18), Color3.fromRGB(120, 70, 50) },
+		{ "Trading Post", 80, Vector3.new(26, 16, 18), Color3.fromRGB(150, 100, 60) },
+		{ "Saloon", 115, Vector3.new(22, 20, 18), Color3.fromRGB(120, 70, 50) },
 		{ "Bounty Board", 190, Vector3.new(12, 10, 2), DARK_WOOD },
-		{ "General Store", 230, Vector3.new(20, 14, 16), Color3.fromRGB(170, 130, 80) },
-		{ "Stables", 330, Vector3.new(24, 12, 16), Color3.fromRGB(110, 80, 50) },
+		{ "General Store", 270, Vector3.new(20, 14, 16), Color3.fromRGB(170, 130, 80) },
+		{ "Stables", 305, Vector3.new(24, 12, 16), Color3.fromRGB(110, 80, 50) },
 	}
-	-- Angles avoid 30, 150 and 270 degrees, where the roads to each faction leave town
+	-- Angles keep clear of the roads leaving town (about 37, 152, 220 and 358 degrees)
 	for _, b in buildings do
 		local label, deg, size, color = b[1], b[2], b[3], b[4]
 		local a = math.rad(deg)
@@ -687,21 +742,35 @@ local function buildTown(map: Folder)
 	local sign = Parts.Post(Vector3.new(0, 0, 14), 0.5, 9, { Name = "TownSign", Color = WOOD, Parent = town })
 	Parts.Label(sign, "Trading Post - No Fighting", Color3.fromRGB(255, 240, 200), 120, 6)
 
-	-- Dirt roads from the town toward each faction
-	for _, name in Config.FactionOrder do
-		local target = Config.Factions[name].Center
-		local dir = Vector3.new(target.X, 0, target.Z).Unit
-		local length = Config.Map.FactionDistance - Config.Map.TownRadius
-		local mid = dir * (Config.Map.TownRadius + length / 2)
-		Parts.Block({
-			Name = "Road",
-			Size = Vector3.new(14, 0.2, length),
-			CFrame = CFrame.lookAt(mid + Vector3.new(0, 0.05, 0), mid + dir + Vector3.new(0, 0.05, 0)),
-			Color = Color3.fromRGB(150, 115, 80),
-			Material = Enum.Material.Ground,
-			CanCollide = false,
-			Parent = town,
-		})
+	-- Dirt roads from town to each faction's camp, and the wagon trail out through the desert
+	local half = Config.Map.GroundSize / 2
+	for _, road in Landscape.Roads do
+		local a, b = road.A, road.B
+		local dir = (b - a).Unit
+		-- clip to outside the town square and inside the map
+		local function inside(p: Vector3): boolean
+			return math.abs(p.X) < half and math.abs(p.Z) < half and p.Magnitude > Config.Map.TownRadius
+		end
+		local length = (b - a).Magnitude
+		local from, to = 0, length
+		while from < length and not inside(a + dir * from) do
+			from += 2
+		end
+		while to > from and not inside(a + dir * to) do
+			to -= 2
+		end
+		if to - from > 4 then
+			local mid = a + dir * ((from + to) / 2)
+			Parts.Block({
+				Name = road.Name,
+				Size = Vector3.new(road.Width, 0.2, to - from),
+				CFrame = CFrame.lookAt(mid + Vector3.new(0, 0.05, 0), mid + dir + Vector3.new(0, 0.05, 0)),
+				Color = Color3.fromRGB(150, 115, 80),
+				Material = Enum.Material.Ground,
+				CanCollide = false,
+				Parent = town,
+			})
+		end
 	end
 end
 
@@ -712,7 +781,7 @@ local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
 		if roll < 0.6 then
 			buildCactus(parent, p)
 		elseif roll < 0.85 then
-			buildRock(parent, p, Color3.fromRGB(190, 150, 105), 3, 7)
+			buildRock(parent, p, Color3.fromRGB(196, 160, 112), 3, 7)
 		else
 			buildDeadTree(parent, p)
 		end
@@ -725,7 +794,7 @@ local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
 			buildRock(parent, p, Color3.fromRGB(150, 135, 115), 3, 8)
 		end
 	elseif biome == "Prairie" then
-		if roll < 0.55 then
+		if roll < 0.6 then
 			buildGrassTuft(parent, p)
 		elseif roll < 0.8 then
 			buildCottonwood(parent, p)
@@ -743,24 +812,41 @@ local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
 		else
 			buildCactus(parent, p)
 		end
+	elseif biome == "Forest" then
+		if roll < 0.7 then
+			buildPine(parent, p)
+		elseif roll < 0.85 then
+			buildTree(parent, p, Color3.fromRGB(70, 110, 52))
+		else
+			buildRock(parent, p, Color3.fromRGB(120, 116, 106), 3, 7)
+		end
+	elseif biome == "Mountains" then
+		if roll < 0.5 then
+			buildPine(parent, p)
+		else
+			buildRock(parent, p, Color3.fromRGB(120, 114, 108), 5, 14)
+		end
 	end
 end
 
 local OUTCROP_COLORS = {
-	Desert = Color3.fromRGB(196, 156, 108),
+	Desert = Color3.fromRGB(200, 162, 112),
 	Scrub = Color3.fromRGB(140, 128, 112),
 	Prairie = Color3.fromRGB(130, 122, 110),
 	Badlands = Color3.fromRGB(170, 96, 64),
+	Forest = Color3.fromRGB(116, 112, 104),
+	Mountains = Color3.fromRGB(120, 114, 108),
 }
 
-local function randomNoMansLandSpot(margin: number, avoidHills: boolean): Vector3?
-	local half = Config.Map.GroundSize / 2 - 50
-	for _ = 1, 30 do
+-- A random spot for scenery: not in a camp, on a road, the railway or another gameplay spot.
+local function randomScenerySpot(margin: number, biomeWanted: string?): Vector3?
+	local half = Config.Map.GroundSize / 2 - 40
+	for _ = 1, 40 do
 		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
 		if
-			Zones.GetZone(p) == "NoMansLand"
+			(not biomeWanted or Landscape.BiomeAt(p.X, p.Z) == biomeWanted)
 			and not Landscape.IsNearGameplay(p, margin)
-			and not Landscape.IsOnFeature(p, if avoidHills then margin else 2, not avoidHills)
+			and not Landscape.IsOnFeature(p, 2, true)
 		then
 			return p
 		end
@@ -768,20 +854,40 @@ local function randomNoMansLandSpot(margin: number, avoidHills: boolean): Vector
 	return nil
 end
 
-local function buildNoMansLand(map: Folder)
-	local decor = folder("NoMansLandDecor", map)
+local function isClearForScenery(p: Vector3): boolean
+	local half = Config.Map.GroundSize / 2 - 10
+	return math.abs(p.X) < half and math.abs(p.Z) < half and not Landscape.IsNearGameplay(p, 3) and not Landscape.IsOnFeature(p, 1, true)
+end
 
-	-- Scattered small scenery, by biome
-	for _ = 1, 700 do
-		local p = randomNoMansLandSpot(2, false)
+local function buildScenery(map: Folder)
+	local decor = folder("Scenery", map)
+	local scale = Config.Map.Scale
+
+	-- The forest: clumps of pines
+	for _ = 1, math.floor(300 * scale) do
+		local p = randomScenerySpot(4, "Forest")
+		if p then
+			for _ = 1, rng:NextInteger(3, 6) do
+				local a = rng:NextNumber(0, math.pi * 2)
+				local t = p + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, 16)
+				if isClearForScenery(t) then
+					buildPine(decor, t)
+				end
+			end
+		end
+	end
+
+	-- Scattered small scenery everywhere, by biome
+	for _ = 1, math.floor(1000 * scale) do
+		local p = randomScenerySpot(2)
 		if p then
 			buildBiomeScenery(decor, Landscape.BiomeAt(p.X, p.Z), p)
 		end
 	end
 
 	-- Big boulder piles: cover and line-of-sight breaks
-	for _ = 1, 40 do
-		local p = randomNoMansLandSpot(22, false)
+	for _ = 1, math.floor(50 * scale) do
+		local p = randomScenerySpot(22)
 		if p then
 			buildOutcrop(decor, p, OUTCROP_COLORS[Landscape.BiomeAt(p.X, p.Z)] or OUTCROP_COLORS.Scrub)
 		end
@@ -789,18 +895,18 @@ local function buildNoMansLand(map: Folder)
 
 	-- Tree groves in the prairie and sagebrush
 	local groves = 0
-	for _ = 1, 200 do
-		if groves >= 18 then
+	for _ = 1, 400 do
+		if groves >= math.floor(24 * scale) then
 			break
 		end
-		local p = randomNoMansLandSpot(25, false)
+		local p = randomScenerySpot(25)
 		local biome = p and Landscape.BiomeAt(p.X, p.Z)
 		if p and (biome == "Prairie" or biome == "Scrub") then
 			groves += 1
 			for _ = 1, rng:NextInteger(6, 11) do
 				local a = rng:NextNumber(0, math.pi * 2)
 				local t = p + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, 24)
-				if not Landscape.IsNearGameplay(t, 3) and not Landscape.IsOnFeature(t, 1, true) then
+				if isClearForScenery(t) then
 					if biome == "Prairie" then
 						buildCottonwood(decor, t)
 					else
@@ -811,7 +917,7 @@ local function buildNoMansLand(map: Folder)
 		end
 	end
 
-	-- Cottonwoods along the river and around the lake
+	-- Cottonwoods along the river and around the spring
 	local points = Landscape.River.Points
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
@@ -819,10 +925,9 @@ local function buildNoMansLand(map: Folder)
 		local side = Vector3.new(-along.Z, 0, along.X).Unit
 		for d = 0, along.Magnitude, 30 do
 			for _, sign in { -1, 1 } do
-				if rng:NextNumber() < 0.6 then
-					local t = a + along.Unit * (d + rng:NextNumber(-8, 8)) + side * sign * rng:NextNumber(24, 44)
-					local half = Config.Map.GroundSize / 2 - 10
-					if math.abs(t.X) < half and not Landscape.IsNearGameplay(t, 3) and not Landscape.IsOnFeature(t, 1, true) then
+				if rng:NextNumber() < 0.55 then
+					local t = a + along.Unit * (d + rng:NextNumber(-8, 8)) + side * sign * rng:NextNumber(26, 46)
+					if isClearForScenery(t) then
 						buildCottonwood(decor, t)
 					end
 				end
@@ -833,7 +938,7 @@ local function buildNoMansLand(map: Folder)
 		for _ = 1, 8 do
 			local a = rng:NextNumber(0, math.pi * 2)
 			local t = Vector3.new(c.X, 0, c.Z) + Vector3.new(math.cos(a), 0, math.sin(a)) * (c.Radius + rng:NextNumber(14, 30))
-			if not Landscape.IsNearGameplay(t, 3) and not Landscape.IsOnFeature(t, 1, true) then
+			if isClearForScenery(t) then
 				buildCottonwood(decor, t)
 			end
 		end
@@ -841,7 +946,7 @@ local function buildNoMansLand(map: Folder)
 end
 
 -- A plank bridge with rails and pilings, centred on `center`, running along `dir`
-local function buildBridge(parent: Instance, name: string, center: Vector3, dir: Vector3, length: number, width: number)
+local function buildBridge(parent: Instance, name: string, center: Vector3, dir: Vector3, length: number, width: number, railings: boolean)
 	local cf = CFrame.lookAt(center, center + dir)
 	Parts.Block({
 		Name = name,
@@ -852,19 +957,21 @@ local function buildBridge(parent: Instance, name: string, center: Vector3, dir:
 		Parent = parent,
 	})
 	for _, side in { -1, 1 } do
-		Parts.Block({
-			Name = "Railing",
-			Size = Vector3.new(0.4, 0.4, length),
-			CFrame = cf * CFrame.new(side * (width / 2 - 0.2), 3, 0),
-			Color = DARK_WOOD,
-			Material = Enum.Material.Wood,
-			Parent = parent,
-		})
+		if railings then
+			Parts.Block({
+				Name = "Railing",
+				Size = Vector3.new(0.4, 0.4, length),
+				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), 3, 0),
+				Color = DARK_WOOD,
+				Material = Enum.Material.Wood,
+				Parent = parent,
+			})
+		end
 		for z = -length / 2 + 2, length / 2 - 2, 8 do
 			Parts.Block({
 				Name = "Piling",
-				Size = Vector3.new(0.8, 16, 0.8),
-				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), -5, z),
+				Size = Vector3.new(0.8, if railings then 16 else 12.6, 0.8),
+				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), if railings then -5 else -7, z),
 				Color = DARK_WOOD,
 				Material = Enum.Material.Wood,
 				Parent = parent,
@@ -875,20 +982,25 @@ end
 
 local function buildRiverCrossings(map: Folder)
 	local bridges = folder("Bridges", map)
-	-- The railway crosses on a trestle
+	local span = Landscape.River.Width + 34
+	-- The railway crosses on a trestle (no railings: the train is wider than the deck)
 	for _, crossing in Landscape.RiverTrackCrossings() do
-		local radial = (crossing.Position * Vector3.new(1, 0, 1)).Unit
-		local onTrack = radial * Config.Train.TrackRadius
-		local tangent = Vector3.new(-radial.Z, 0, radial.X)
-		buildBridge(bridges, "RailBridge", onTrack, tangent, Landscape.River.Width + 34, 14)
+		buildBridge(bridges, "RailBridge", crossing.Position, crossing.Along, span, 14, false)
 	end
-	-- Two footbridges further up the river
+	-- Roads cross on wooden bridges
+	for _, crossing in Landscape.RiverRoadCrossings() do
+		buildBridge(bridges, "RoadBridge", crossing.Position, crossing.Along, span, 16, true)
+	end
+	-- Footbridges along the river
 	local points = Landscape.River.Points
-	for _, i in { 2, 4 } do
+	for _, fraction in { 0.25, 0.55, 0.85 } do
+		local i = math.clamp(math.floor(#points * fraction), 1, #points - 1)
 		local a, b = points[i], points[i + 1]
 		local mid = (a + b) / 2
-		local across = Vector3.new(-(b - a).Z, 0, (b - a).X).Unit
-		buildBridge(bridges, "FootBridge", mid, across, Landscape.River.Width + 16, 7)
+		if not Landscape.IsNearGameplay(mid, 20) then
+			local across = Vector3.new(-(b - a).Z, 0, (b - a).X).Unit
+			buildBridge(bridges, "FootBridge", mid, across, Landscape.River.Width + 18, 7, true)
+		end
 	end
 end
 
@@ -916,8 +1028,10 @@ local function buildLandmarkSigns(map: Folder)
 		end
 	end
 	for _, mark in Landscape.Landmarks do
-		if mark.Key == "RiverCanyon" or mark.Key == "SweetwaterLake" then
-			sign(if mark.Key == "RiverCanyon" then Landscape.River.Name else mark.Name, mark.Position)
+		if mark.Key == "RiverMouth" then
+			sign(Landscape.River.Name, mark.Position)
+		elseif mark.Key == "SweetwaterSpring" or mark.Key == "MountainPass" then
+			sign(mark.Name, mark.Position)
 		end
 	end
 end
@@ -991,7 +1105,7 @@ function MapBuilder.Build()
 	buildTown(map)
 	buildRiverCrossings(map)
 	buildLandmarkSigns(map)
-	buildNoMansLand(map)
+	buildScenery(map)
 	return map
 end
 

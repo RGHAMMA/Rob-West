@@ -157,7 +157,7 @@ local function buildWindow(gui: ScreenGui)
 	window = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.55),
-		Size = UDim2.fromOffset(640, 380),
+		Size = UDim2.fromOffset(640, 380 + (#Config.Resources - 3) * 62),
 		BackgroundColor3 = Ui.Colors.Panel,
 		Visible = false,
 		Parent = gui,

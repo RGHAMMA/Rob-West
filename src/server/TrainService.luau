@@ -2,9 +2,10 @@
 	TrainService: the Nitro Express (design doc section 9).
 
 	  - Every hour (every 3 minutes in Studio) a warning goes out to the whole
-	    server, then the train leaves the station south of town.
-	  - It runs once around a loop of track that passes through all three faction
-	    areas and no-man's-land.
+	    server, then the train comes in through the pass in the northern mountains.
+	  - It runs down the west side of the river, crosses it, swings east past the
+	    station by town and leaves through the desert. The route is
+	    Landscape.Railway in Shared/Landscape.
 	  - Guards ride on the flatcars and shoot anyone close by.
 	  - Once every guard is down, hold the prompt on the cargo car's safe to
 	    crack it. Each crack gives one vial of nitroglycerin. Only a few per train.
@@ -22,6 +23,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Notify = require(script.Parent.Notify)
 local FilteredPrompt = require(script.Parent.FilteredPrompt)
@@ -32,7 +34,6 @@ local T = Config.Train
 
 local TrainService = {}
 
-local R = T.TrackRadius
 local FLOOR_Y = 3.5 -- flatcar floor height
 local CAR_LENGTH = 16
 local CAR_GAP = 3
@@ -45,62 +46,69 @@ local train: { Cars: { { Root: BasePart, Align: AlignPosition, Orient: AlignOrie
 -- Track
 ---------------------------------------------------------------------------
 
-local function ringPoint(angle: number, y: number): Vector3
-	return Vector3.new(math.cos(angle) * R, y, math.sin(angle) * R)
-end
-
--- CFrame on the track, facing the direction of travel (counter-clockwise from above).
-local function ringCFrame(angle: number, y: number): CFrame
-	local pos = ringPoint(angle, y)
-	local ahead = ringPoint(angle + 0.01, y)
-	return CFrame.lookAt(pos, ahead)
+-- CFrame on the track `distance` studs along it, facing the direction of travel.
+-- Looks from a little behind to a little ahead so cars turn smoothly on curves.
+local function trackCFrame(distance: number, y: number): CFrame
+	local pos = Landscape.RailwayAt(distance)
+	local behind = Landscape.RailwayAt(distance - 5)
+	local ahead = Landscape.RailwayAt(distance + 5)
+	local lift = Vector3.new(0, y, 0)
+	return CFrame.lookAt(pos + lift, pos + lift + (ahead - behind))
 end
 
 local function buildTrack()
-	local segments = 120
 	local steel = Color3.fromRGB(90, 90, 95)
 	local wood = Color3.fromRGB(90, 65, 40)
-	for i = 0, segments - 1 do
-		local a1 = (i / segments) * math.pi * 2
-		local a2 = ((i + 1) / segments) * math.pi * 2
-		for _, offset in { -2.5, 2.5 } do
-			local p1 = Vector3.new(math.cos(a1) * (R + offset), 0.45, math.sin(a1) * (R + offset))
-			local p2 = Vector3.new(math.cos(a2) * (R + offset), 0.45, math.sin(a2) * (R + offset))
+	local points = Landscape.Railway
+	local half = Config.Map.GroundSize / 2 + 40
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		if math.max(math.abs(a.X), math.abs(a.Z)) < half or math.max(math.abs(b.X), math.abs(b.Z)) < half then
+			local dir = (b - a).Unit
+			local side = Vector3.new(-dir.Z, 0, dir.X)
+			for _, offset in { -2.5, 2.5 } do
+				local p1 = a + side * offset + Vector3.new(0, 0.45, 0)
+				local p2 = b + side * offset + Vector3.new(0, 0.45, 0)
+				Parts.Block({
+					Name = "Rail",
+					Size = Vector3.new(0.4, 0.4, (p2 - p1).Magnitude + 0.6),
+					CFrame = CFrame.lookAt((p1 + p2) / 2, p2),
+					Color = steel,
+					Material = Enum.Material.Metal,
+					CanCollide = false,
+					Parent = railFolder,
+				})
+			end
+		end
+	end
+	for d = 0, Landscape.RailwayLength, 16 do
+		local cf = trackCFrame(d, 0.25)
+		if math.max(math.abs(cf.Position.X), math.abs(cf.Position.Z)) < half then
 			Parts.Block({
-				Name = "Rail",
-				Size = Vector3.new(0.4, 0.4, (p2 - p1).Magnitude + 0.3),
-				CFrame = CFrame.lookAt((p1 + p2) / 2, p2),
-				Color = steel,
-				Material = Enum.Material.Metal,
+				Name = "Tie",
+				Size = Vector3.new(7, 0.3, 1.2),
+				CFrame = cf,
+				Color = wood,
+				Material = Enum.Material.Wood,
 				CanCollide = false,
 				Parent = railFolder,
 			})
 		end
-		local mid = ringPoint((a1 + a2) / 2, 0.25)
-		Parts.Block({
-			Name = "Tie",
-			Size = Vector3.new(7, 0.3, 1.2),
-			CFrame = CFrame.lookAt(mid, mid + (ringPoint(a2, 0.25) - ringPoint(a1, 0.25))),
-			Color = wood,
-			Material = Enum.Material.Wood,
-			CanCollide = false,
-			Parent = railFolder,
-		})
 	end
 
-	-- Station platform in no-man's-land
-	local a = math.rad(T.StationAngleDegrees)
-	local outward = Vector3.new(math.cos(a), 0, math.sin(a))
-	local platformCf = CFrame.lookAt(ringPoint(a, 1) - outward * 9, ringPoint(a, 1) - outward * 9 + (ringPoint(a + 0.01, 1) - ringPoint(a, 1)))
+	-- Station platform beside the track, closest to town
+	local stationCf = trackCFrame(Landscape.StationDistance, 1)
+	local toTown = -stationCf.Position * Vector3.new(1, 0, 1)
+	local sideSign = if stationCf.RightVector:Dot(toTown) > 0 then 1 else -1
 	local platform = Parts.Block({
 		Name = "StationPlatform",
 		Size = Vector3.new(8, 2, 40),
-		CFrame = platformCf,
+		CFrame = stationCf * CFrame.new(sideSign * 9, 0, 0),
 		Color = Color3.fromRGB(140, 100, 65),
 		Material = Enum.Material.WoodPlanks,
 		Parent = railFolder,
 	})
-	local sign = Parts.Post(platform.Position - outward * 5 + Vector3.new(0, -1, 0), 0.4, 10, {
+	local sign = Parts.Post(platform.Position + stationCf.RightVector * sideSign * 5 + Vector3.new(0, -1, 0), 0.4, 10, {
 		Name = "StationSign",
 		Color = wood,
 		Parent = railFolder,
@@ -403,12 +411,11 @@ local function runTrain()
 	local model = Instance.new("Folder")
 	model.Name = "NitroExpress"
 	local guards = {}
-	local startAngle = math.rad(T.StationAngleDegrees)
+	local spacing = CAR_LENGTH + CAR_GAP
 	local order = { "Engine", "Flatcar", "Flatcar", "Cargo" }
 	local cars = {}
 	for i, kind in order do
-		local behind = (i - 1) * (CAR_LENGTH + CAR_GAP) / R
-		local car = buildCar(kind, ringCFrame(startAngle - behind, 0), model, guards)
+		local car = buildCar(kind, trackCFrame(-(i - 1) * spacing, 0), model, guards)
 		table.insert(cars, { Root = car, Index = i })
 	end
 	model.Parent = Workspace
@@ -418,17 +425,16 @@ local function runTrain()
 	end
 	train = { Cars = cars, Model = model, Guards = guards, VialsLeft = T.VialsPerTrain }
 	setStatus("Running", nil)
-	notifyAll("The Nitro Express is leaving the station!")
+	notifyAll("The Nitro Express is coming through the mountain pass!")
 
 	local travelled = 0
-	local total = math.pi * 2 * R * T.Loops
+	local total = Landscape.RailwayLength + #cars * spacing -- until the last car is off the map
 	local fireTimer = 0
 	local connection
 	connection = RunService.Heartbeat:Connect(function(dt)
 		travelled += T.Speed * dt
 		for _, car in cars do
-			local angle = startAngle + (travelled - (car.Index - 1) * (CAR_LENGTH + CAR_GAP)) / R
-			local cf = ringCFrame(angle, FLOOR_Y - 0.5)
+			local cf = trackCFrame(travelled - (car.Index - 1) * spacing, FLOOR_Y - 0.5)
 			car.Align.Position = cf.Position
 			car.Orient.CFrame = cf.Rotation
 		end
@@ -475,7 +481,7 @@ function TrainService.Init()
 			setStatus("Waiting", departAt)
 			task.wait(math.max(0, waitFor - warning))
 			local when = if warning >= 60 then tostring(math.floor(warning / 60)) .. " minutes" else tostring(warning) .. " seconds"
-			notifyAll(`The Nitro Express leaves the station in {when}!`)
+			notifyAll(`The Nitro Express comes through the mountain pass in {when}!`)
 			task.wait(math.min(warning, waitFor))
 			while train do -- the admin console started one early: let it finish
 				task.wait(1)
@@ -498,7 +504,7 @@ function TrainService.StartNow(): (boolean, string)
 			setStatus("Waiting", nextAt)
 		end
 	end)
-	return true, "The Nitro Express is leaving the station now."
+	return true, "The Nitro Express is coming through the mountain pass now."
 end
 
 -- For bots: is the train running, where are its cars, and which guards are alive.

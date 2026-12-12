@@ -1,7 +1,7 @@
 --[[
 	SaveService: saves each player's progress with Roblox DataStores.
 
-	Saved: faction, Gold / Game / Gunpowder, dynamite, base (spot and tier),
+	Saved: faction, Gold / Meat / Hide / Gunpowder, dynamite, base (spot and tier),
 	horse (breed), and collectors (as free "collector credits" to place again,
 	because nodes are different on every server). Unlocked weapons are added
 	by WeaponService when that part exists.
@@ -111,6 +111,13 @@ end
 -- which need the player to be in their faction first.
 function SaveService.ApplyBasics(player: Player, data: { [string]: any })
 	if typeof(data.Resources) == "table" then
+		-- Old saves had one "Game" resource; it's now Meat and Hide, split in half (rounded up).
+		local oldGame = tonumber(data.Resources.Game)
+		if oldGame and data.Resources.Meat == nil and data.Resources.Hide == nil then
+			local half = math.ceil(math.max(0, oldGame) / 2)
+			data.Resources.Meat = half
+			data.Resources.Hide = half
+		end
 		for _, resource in Config.Resources do
 			local amount = tonumber(data.Resources[resource])
 			if amount then

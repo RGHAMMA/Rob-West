@@ -54,7 +54,7 @@ function FactionService.Init()
 
 		FactionService.Join(player, factionName)
 		player:LoadCharacter()
-		Notify.Send(player, `Welcome to the {factionName}! Gather {Config.Factions[factionName].Resource} at home and trade for the rest.`)
+		Notify.Send(player, `Welcome to the {factionName}! Gather {Config.Factions[factionName].ResourceText or Config.Factions[factionName].Resource} at home and trade for the rest.`)
 	end)
 end
 
