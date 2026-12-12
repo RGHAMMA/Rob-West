@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local WeaponLooks = require(ReplicatedStorage.Shared.WeaponLooks)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 
@@ -25,22 +26,10 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local WeaponService = {}
 
-local LOOKS = {
-	Knife = { Size = Vector3.new(0.25, 0.4, 1.8), Color = Color3.fromRGB(190, 190, 195), Material = Enum.Material.Metal },
-	Bow = { Size = Vector3.new(0.25, 4.2, 0.35), Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Wood },
-	SixShooter = { Size = Vector3.new(0.3, 0.7, 1.4), Color = Color3.fromRGB(60, 60, 65), Material = Enum.Material.Metal },
-	Tomahawk = { Size = Vector3.new(0.3, 0.8, 2.2), Color = Color3.fromRGB(110, 80, 55), Material = Enum.Material.Wood },
-	Spear = { Size = Vector3.new(0.3, 0.3, 7), Color = Color3.fromRGB(130, 95, 60), Material = Enum.Material.Wood },
-	Axe = { Size = Vector3.new(0.4, 1.2, 3), Color = Color3.fromRGB(150, 150, 155), Material = Enum.Material.Metal },
-	Shotgun = { Size = Vector3.new(0.35, 0.6, 3.4), Color = Color3.fromRGB(80, 55, 35), Material = Enum.Material.Wood },
-	Rifle = { Size = Vector3.new(0.3, 0.5, 4.6), Color = Color3.fromRGB(90, 60, 40), Material = Enum.Material.Wood },
-}
-
 local owned: { [Player]: { [string]: boolean } } = {}
 
 local function makeTool(weaponName: string, starter: boolean): Tool
 	local stats = Config.Weapons[weaponName]
-	local look = LOOKS[weaponName]
 
 	local tool = Instance.new("Tool")
 	tool.Name = stats.DisplayName
@@ -50,14 +39,12 @@ local function makeTool(weaponName: string, starter: boolean): Tool
 	tool:SetAttribute("Weapon", weaponName)
 	tool:SetAttribute("Starter", starter)
 
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = look.Size
-	handle.Color = look.Color
-	handle.Material = look.Material
-	handle.CanCollide = false
+	tool.Grip = WeaponLooks.Grip(weaponName)
+
+	local handle = WeaponLooks.MakeHandle(weaponName)
 	handle.Massless = true
 	handle.Parent = tool
+	WeaponLooks.AddExtras(weaponName, handle, tool, true)
 
 	return tool
 end

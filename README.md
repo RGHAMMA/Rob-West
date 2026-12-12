@@ -18,7 +18,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Game** (Warriors) | Deer wander the Warrior Lands. Shoot or stab them. |
 | **Rich nodes** | No-man's-land has a gold vein near the Settlers, a buffalo herd near the Warriors, and powder depots. They give double. |
 | **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 10 Game and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
-| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
+| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack: the knife and spear thrust, the tomahawk and axe chop, and guns kick with recoil. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it blows up: it's wrecked, you take half of what it stored, and anyone within about 14 studs gets hurt (you too, so run!). Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
@@ -26,7 +26,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train leaves the station south of town and does one loop of the railway through all three faction areas. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
 | **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
-| **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown: click close to strike, or further away to throw. Crafted weapons are saved. |
+| **More weapons** | Open the **Weapons** menu (button on the left) to craft your faction's weapons with all three resources. Warriors: tomahawk, spear, rifle. Settlers: axe, rifle. Outlaws: shotgun, rifle. The rifle needs a tier 2 base, and upgrading to tier 2 gives your faction's signature weapon (tomahawk, axe or shotgun) free. Tomahawks and spears can be thrown with their own button: **Q** on a keyboard, the **Throw** button on a phone, or **B** on a controller. You see it fly, and it comes back to your hand after a couple of seconds. Crafted weapons are saved. |
 | **Loot bags** | When anyone goes down, a bag drops where they fell with 20% of their resources and all their crafted weapons (starter weapons never drop). Anyone can hold **E** to pick it up and use the weapons, whatever their faction. Bags vanish after 2 minutes. |
 | **Bots** | Each faction is topped up with bots until it has 10 (real players + bots), up to 30 bots per server. They're named **Deputy** (Settlers) or **Drifter** (Warriors and Outlaws) and marked "(bot)". They wander their own area, shoot enemies who come close, rush to defend their faction's collectors, and some head out to fight the train guards when the Nitro Express runs. They're a bit weaker than players, drop a small bag of their faction's resource, and never drop weapons. When a real player joins a faction, one of its bots walks off and vanishes out of sight. |
 | **Supply wagons** | Covered gunpowder wagons roll along the road between the Trading Post and the Outlaw Badlands (one every minute, up to 2 at a time). Hold **E** on one to raid a crate of gunpowder (3 crates per wagon). No raiding inside town. |
@@ -50,14 +50,15 @@ then only the place's owner and the user IDs in `Config.Admin.UserIds` get it.
 Every command is checked on the server.
 
 - **Open it:** press **`** (the key left of 1) or click **Admin** at the top left.
-- **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, weapons, horses,
-  bots, bandits, ghosts, lawmen, animals, gold rocks, loot bags), **Travel** (every
+- **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, every weapon one
+  by one, target dummies to practise on, horses, bots, bandits, ghosts, lawmen,
+  animals, gold rocks, loot bags), **Travel** (every
   town and landmark, other players, Ctrl+click teleport), **Me** (fly, noclip, god
   mode, heal, speed, switch faction) and **World** (start the train, a supply wagon
   or an event now, refill camps, day/night).
 - **Command bar:** type a command and press Enter; Up/Down repeats old ones.
   `help` lists them all. A few examples:
-  `give all 500`, `give dynamite 10`, `weapon rifle`, `horse mustang`,
+  `give all 500`, `give dynamite 10`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `horse mustang`,
   `bot outlaws 5`, `bandit 4`, `animal buffalo 3`, `tp ghosttown`, `tp camp2`,
   `tp <player>`, `bring <player>`, `fly 150`, `speed 3`, `god`, `event stampede`,
   `train`, `clear` (removes everything you spawned).
@@ -154,13 +155,14 @@ src/shared/            ReplicatedStorage.Shared   (used by server and client)
   Config.luau            all tunable numbers
   Zones.luau             which area a position is in
   Rules.luau             faction population balancing
+  WeaponLooks.luau       weapon shapes, grips and which attack move each uses
 src/server/            ServerScriptService.Server
   Main.server.luau       starts everything, handles joining and respawning
   MapBuilder.luau        builds the placeholder map
   FactionService.luau    teams and the faction choice
   ResourceService.luau   gold rocks, powder wagons, deer and buffalo
   BaseService.luau       placing and upgrading bases
-  CombatService.luau     knife, bow and six-shooter hits
+  CombatService.luau     melee, gun and thrown-weapon hits
   TradeService.luau      player-to-player trading
   CollectorService.luau  collectors, toll booths, dynamite, wreckage and repair
   HorseService.luau      wild horses, taming, the horse trader, riding, stealing
@@ -185,8 +187,9 @@ src/client/            StarterPlayerScripts.Client
   Hud.luau               resource bar, area name, base button, messages
   FactionPicker.luau     the faction menu
   TradeUi.luau           trade prompts and trade window
-  WeaponController.luau  sends attacks to the server
-  Effects.luau           bullet and arrow tracers, hit marker
+  WeaponController.luau  attack and Throw buttons, sends attacks to the server
+  CombatAnimation.luau   knife/spear thrusts, chops, throws, gun recoil (in code)
+  Effects.luau           tracers, hit marker, thrown weapons in flight
   PromptFilter.luau      shows each player only the prompts meant for them
   HorseControls.luau     riding pose, Dismount and Whistle buttons
   WeaponsMenu.luau       the weapon crafting menu

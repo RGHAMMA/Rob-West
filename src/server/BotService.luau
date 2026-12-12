@@ -252,6 +252,7 @@ local function shoot(bot: Bot, target: Model, targetRoot: BasePart, targetHumano
 	local result = Workspace:Raycast(from, direction * BC.Range, params)
 	local hitPos = if result then result.Position else from + direction * BC.Range
 	Remotes.Effect:FireAllClients("Tracer", weaponName, from, hitPos)
+	Remotes.Effect:FireAllClients("Swing", bot.Model, weaponName, "Shoot") -- recoil
 	if not result or not result.Instance:IsDescendantOf(target) then
 		return
 	end

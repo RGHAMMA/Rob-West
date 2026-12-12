@@ -15,8 +15,8 @@ local player = Players.LocalPlayer
 local WeaponsMenu = {}
 
 local ROLES = {
-	Tomahawk = "Hits hard up close. Can be thrown.",
-	Spear = "Long reach. Can be thrown.",
+	Tomahawk = "Hits hard up close. Press Q (or Throw) to throw it.",
+	Spear = "Long reach. Press Q (or Throw) to throw it.",
 	Axe = "Hits hard up close.",
 	Shotgun = "Devastating up close.",
 	Rifle = "Slow, but long range.",

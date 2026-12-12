@@ -404,6 +404,83 @@ add("animal", "animal <deer|buffalo> [count]", "Spawn animals to hunt for Game",
 	return true, `Spawned {n} {kind}.`
 end)
 
+-- A target dummy: stands still, can't fight back, heals itself after a few
+-- seconds without being hit. For trying out swings, throws and guns.
+local function spawnDummy(position: Vector3, facing: Vector3): Model?
+	local description = Instance.new("HumanoidDescription")
+	local straw = Color3.fromRGB(205, 175, 95)
+	description.HeadColor = straw
+	description.LeftArmColor = straw
+	description.RightArmColor = straw
+	description.LeftLegColor = straw
+	description.RightLegColor = straw
+	description.TorsoColor = Color3.fromRGB(150, 60, 45)
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not model then
+		warn("Couldn't create a target dummy:", model)
+		return nil
+	end
+	model.Name = "Target Dummy"
+	model:SetAttribute("TargetDummy", true)
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	humanoid.DisplayName = "Target Dummy"
+	humanoid.MaxHealth = 300
+	humanoid.Health = 300
+	humanoid.WalkSpeed = 0
+	humanoid.JumpPower = 0
+	humanoid.BreakJointsOnDeath = false
+	model:PivotTo(CFrame.lookAt(position + Vector3.new(0, 3, 0), position + Vector3.new(facing.X, 3, facing.Z)))
+	model.Parent = Workspace
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		pcall(function()
+			root:SetNetworkOwner(nil)
+		end)
+	end
+	local lastHealth = humanoid.Health
+	local lastHit = 0
+	humanoid.HealthChanged:Connect(function(health)
+		if health < lastHealth then
+			lastHit = os.clock()
+		end
+		lastHealth = health
+	end)
+	task.spawn(function()
+		while model.Parent do
+			task.wait(0.5)
+			if humanoid.Health <= 0 then
+				task.wait(2)
+				model:Destroy()
+				break
+			end
+			if os.clock() - lastHit > 4 and humanoid.Health < humanoid.MaxHealth then
+				humanoid.Health = humanoid.MaxHealth
+			end
+		end
+	end)
+	return model
+end
+
+add("dummy", "dummy [count]", "Spawn target dummies to practise on (they heal after 4 seconds)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1])
+	local right = root.CFrame.RightVector * Vector3.new(1, 0, 1)
+	for i = 1, n do
+		local offset = (i - (n + 1) / 2) * 6
+		local spot = spotInFront(root, 24) + right * offset
+		local dummy = spawnDummy(spot, root.Position - spot)
+		if dummy then
+			table.insert(adminSpawned, dummy)
+		end
+	end
+	return true, `Spawned {n} target dumm{if n == 1 then "y" else "ies"} 24 studs ahead.`
+end, { "dummies", "target" })
+
 add("goldrock", "goldrock [count]", "Spawn rich gold rocks in front of you", function(player, args)
 	local root = rootOf(player)
 	if not root then
@@ -451,7 +528,7 @@ add("refill", "refill", "Refill every bandit camp and the ghost town now", funct
 	return true, `Refilled {n} camps.`
 end)
 
-add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks)", function()
+add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, dummies)", function()
 	local n = BotService.AdminClear() + BanditService.AdminClear()
 	for _, thing in adminSpawned do
 		if thing.Parent then
