@@ -19,7 +19,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Meat and Hide** (Warriors) | Deer live in the forest and buffalo graze on the prairie north of the river. Shoot or stab them: a deer drops 1 Meat and 1 Hide, a buffalo 2 Meat and 2 Hide. (Old saves turn Game into half Meat and half Hide, rounded up. Every old Game cost is now split the same way.) |
 | **Rich nodes** | No-man's-land has a gold vein on the prairie south of the river, rich game trails by the two buffalo herds, and powder depots in the badlands and desert. They give double. |
 | **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 5 Meat, 5 Hide and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
-| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack: the knife and spear thrust, the tomahawk and axe chop, and guns kick with recoil. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
+| **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack: the knife and spear thrust, the tomahawk and axe chop, guns kick with recoil, and the bow shoots arrows you can see fly. Hold **right-click** (L2 on a controller, the **Aim** button on a phone) to aim down the sights with a gun or bow: the camera zooms over your shoulder and your shots are tighter. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it blows up: it's wrecked, you take half of what it stored, and anyone within about 14 studs gets hurt (you too, so run!). Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
@@ -209,6 +209,7 @@ src/client/            StarterPlayerScripts.Client
   FactionPicker.luau     the faction menu
   TradeUi.luau           trade prompts and trade window
   WeaponController.luau  attack and Throw buttons, sends attacks to the server
+  AimController.luau     aim down the sights (right-click / L2 / Aim button)
   CombatAnimation.luau   knife/spear thrusts, chops, throws, gun recoil (in code)
   Effects.luau           tracers, hit marker, thrown weapons in flight
   PromptFilter.luau      shows each player only the prompts meant for them
