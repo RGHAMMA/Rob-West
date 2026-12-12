@@ -113,25 +113,31 @@ until you press Play. To turn it into real parts you can move and decorate:
 2. On the **View** tab, click **Command Bar**. A text box opens at the bottom.
 3. Paste this line into it and press **Enter**:
    ```
-   require(game.ServerScriptService.Server.MapBuilder).Build()
+   require(game.ServerScriptService.Server.MapBuilder).Rebuild()
    ```
+   Studio freezes for a few seconds while it builds (the Output window says
+   when it's done). It clears any old map and terrain first.
 4. The whole map appears in the **Workspace > Map** folder. Press **Ctrl+S**
    (Cmd+S on Mac) to save it into your place file.
 
-You only do this once. From then on the game uses your saved map exactly as you
-leave it. You can move, recolour, delete or add parts, and drop in models from
-the Toolbox. Some things to know:
-- Gold rocks, powder kegs, wagons, deer, buffalo and wild horses still appear
-  when the game starts, because the scripts spawn them.
+From then on the game uses your saved map exactly as you leave it. You can move,
+recolour, delete or add parts, and drop in models from the Toolbox. Some things
+to know:
+- The railway, gold rocks, powder kegs, wagons, deer, buffalo and wild horses
+  still only appear when the game starts, because the scripts spawn them.
 - The game decides where each faction's spawn area is from `Center` and
   `AreaRadius` in `Config.Factions`, and where the hills, rocks and river are from
   `src/shared/Landscape.luau`, not from the parts or terrain. Decorating is
   fine, but if you move a whole faction area or a hill, ask for those to be
   changed to match.
-- To start over with a fresh map (for example after the map layout changes),
-  delete the **Map** folder, then run `workspace.Terrain:Clear()` in the Command
-  Bar to clear the old terrain, and run the Command Bar line again. If you never saved a
-  built map, there's nothing to do: the new map builds itself when you press Play.
+- When the map layout changes in a future update, `Config.Map.LayoutVersion`
+  goes up. A saved map from an older layout is then thrown away and rebuilt
+  when you press Play (the Output window says so), so you never get stuck on an
+  old map. Run the Command Bar line again to see the new one in edit mode. If
+  you've decorated your map and want to keep it anyway, select **Workspace >
+  Map** and tick **KeepCustomMap** in its Attributes.
+- If the Command Bar builds an old version of the map after you pulled new
+  code, close and reopen the place, then run the line again.
 
 ### Turning on saving in Studio
 Saving uses Roblox DataStores, which Studio blocks until you allow it:

@@ -109,6 +109,10 @@ Config.Map = {
 	Scale = MAP_SCALE, -- positions in Landscape and here are on a ±1200 grid times this
 	TownRadius = 60, -- neutral trading post town at the centre (no fighting)
 	FactionCampRadius = 35, -- no bases inside a faction's own spawn camp
+	-- Bump this whenever the map layout changes. A map saved in the place file
+	-- with an older number is thrown away and rebuilt when the game starts
+	-- (unless you tick KeepCustomMap on Workspace > Map).
+	LayoutVersion = 2,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
