@@ -48,11 +48,12 @@ local train: { Cars: { { Root: BasePart, Align: AlignPosition, Orient: AlignOrie
 
 -- CFrame on the track `distance` studs along it, facing the direction of travel.
 -- Looks from a little behind to a little ahead so cars turn smoothly on curves.
+-- y is measured from the top of the gravel track bed (MapBuilder builds the bed).
 local function trackCFrame(distance: number, y: number): CFrame
 	local pos = Landscape.RailwayAt(distance)
 	local behind = Landscape.RailwayAt(distance - 5)
 	local ahead = Landscape.RailwayAt(distance + 5)
-	local lift = Vector3.new(0, y, 0)
+	local lift = Vector3.new(0, y + Config.Train.TrackBedHeight, 0)
 	return CFrame.lookAt(pos + lift, pos + lift + (ahead - behind))
 end
 
@@ -67,8 +68,8 @@ local function buildTrack()
 			local dir = (b - a).Unit
 			local side = Vector3.new(-dir.Z, 0, dir.X)
 			for _, offset in { -2.5, 2.5 } do
-				local p1 = a + side * offset + Vector3.new(0, 0.45, 0)
-				local p2 = b + side * offset + Vector3.new(0, 0.45, 0)
+				local p1 = a + side * offset + Vector3.new(0, Config.Train.TrackBedHeight + 0.45, 0)
+				local p2 = b + side * offset + Vector3.new(0, Config.Train.TrackBedHeight + 0.45, 0)
 				Parts.Block({
 					Name = "Rail",
 					Size = Vector3.new(0.4, 0.4, (p2 - p1).Magnitude + 0.6),

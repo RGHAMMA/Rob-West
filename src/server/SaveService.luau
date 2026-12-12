@@ -1,7 +1,8 @@
 --[[
 	SaveService: saves each player's progress with Roblox DataStores.
 
-	Saved: faction, Gold / Meat / Hide / Gunpowder, dynamite, base (spot and tier),
+	Saved: faction, Gold / Meat / Hide / Gunpowder, dynamite, pickaxe, base (spot,
+	tier and land claim tier),
 	horse (breed), and collectors (as free "collector credits" to place again,
 	because nodes are different on every server). Unlocked weapons are added
 	by WeaponService when that part exists.
@@ -25,6 +26,7 @@ local Notify = require(script.Parent.Notify)
 local BaseService = require(script.Parent.BaseService)
 local HorseService = require(script.Parent.HorseService)
 local CollectorService = require(script.Parent.CollectorService)
+local GearService = require(script.Parent.GearService)
 
 local SaveService = {}
 
@@ -59,6 +61,8 @@ local function snapshot(player: Player): { [string]: any }
 		CollectorCredits = (player:GetAttribute("CollectorCredits") or 0) + CollectorService.CountWorking(player),
 		Base = BaseService.GetSaveData(player),
 		PendingBaseTier = player:GetAttribute("PendingBaseTier"),
+		PendingClaimTier = player:GetAttribute("PendingClaimTier"),
+		Pickaxe = if GearService.Has(player) then true else nil,
 		Horse = HorseService.GetSaveData(player),
 	}
 	for _, saver in extraSavers do
@@ -136,6 +140,13 @@ function SaveService.ApplyBasics(player: Player, data: { [string]: any })
 	local pendingTier = tonumber(data.PendingBaseTier)
 	if pendingTier then
 		player:SetAttribute("PendingBaseTier", pendingTier)
+	end
+	local pendingClaim = tonumber(data.PendingClaimTier)
+	if pendingClaim then
+		player:SetAttribute("PendingClaimTier", pendingClaim)
+	end
+	if data.Pickaxe == true then
+		GearService.Give(player)
 	end
 	for _, loader in extraLoaders do
 		loader(player, data)

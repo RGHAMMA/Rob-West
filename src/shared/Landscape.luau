@@ -475,7 +475,7 @@ function Landscape.Keepouts(): ({ Spot }, { Lane })
 	local segments = table.clone(l)
 	local rail = Landscape.Railway
 	for i = 1, #rail - 1 do
-		table.insert(segments, { A = rail[i], B = rail[i + 1], HalfWidth = Config.Train.TrackClearance + 6 })
+		table.insert(segments, { A = rail[i], B = rail[i + 1], HalfWidth = Config.Train.TrackClearance + 6, Rail = true })
 	end
 	return s, segments
 end

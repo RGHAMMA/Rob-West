@@ -15,11 +15,11 @@ blocks so the game loop can be tested before real art goes in.
 | **Biomes and landmarks** | The on-screen area label tells you which biome you're in. The **Sweetwater River** starts at **Sweetwater Spring** below the mountains and runs south-west to the **River Mouth** on the west edge. Landmarks: **Devil's Tower**, the **Twin Buttes**, **Broken Mesa**, **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills**, the **Sand Hills** and the **Mountain Pass** where the railway comes in. The railway crosses the river on a trestle, roads cross on bridges, and there are three footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
 | **Inventory and map** | Press **Inventory** on the right (or **B**) to see every weapon and tool you carry, with damage and range, and how much Gold, Meat, Hide, Gunpowder, dynamite and nitro you have. Click **Hold** on a weapon to take it out. Press **Map** (or **M**) for the map of the frontier: biomes, the river, railway, roads, faction areas, town and every landmark, with an arrow for you, dots for your faction mates and a star for your base. |
 | **Picking a faction** | A menu appears when you join. A faction that already has 2 more players than the smallest one is greyed out. The smallest faction gets +25% gathering. |
-| **Gold** (Settlers) | Walk up to a gold rock and hold **E** (or hold the button on a phone). Most gold rocks are along the south bank of the river; a few are inside the Settler spawn area. |
-| **Gunpowder** (Outlaws) | Hold **E** on a pile of powder kegs to take some. Most kegs are in the badlands. You can also raid the powder wagons (see below). |
+| **Gold** (Settlers) | Mining a gold rock needs a **pickaxe**: walk up and hold **E** (or hold the button on a phone). Settlers start with a pickaxe; everyone else buys one for 10 Gold at the counter in front of the General Store. Most gold rocks are along the south bank of the river; a few are inside the Settler spawn area. Anyone can also pick up small sparkling **gold pieces** by hand (1 gold each): there are 100 spots along the river banks and on the riverbed, and each spot gets a new piece 5 minutes after it's taken. |
+| **Gunpowder** (Outlaws) | Hold **E** on a pile of powder kegs to take 5 gunpowder. That empties the pile: it vanishes, and 3 minutes later a new pile turns up somewhere else. Most kegs are in the badlands. You can also raid the powder wagons (see below). |
 | **Meat and Hide** (Warriors) | Deer live in the forest and buffalo graze on the prairie north of the river. Shoot or stab them: a deer drops 1 Meat and 1 Hide, a buffalo 2 Meat and 2 Hide. (Old saves turn Game into half Meat and half Hide, rounded up. Every old Game cost is now split the same way.) |
 | **Rich nodes** | No-man's-land has a gold vein on the prairie south of the river, rich game trails by the two buffalo herds, and powder depots in the badlands and desert. They give double. |
-| **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 5 Meat, 5 Hide and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. |
+| **Base** | Press **Place Tent** (Settlers), **Place Brush shelter** (Warriors) or **Place Bedroll camp** (Outlaws) while standing in your own area. You respawn there from then on. **Upgrade** to tier 2 costs 10 Gold, 5 Meat, 5 Hide and 10 Gunpowder, so you have to trade or fight. Tier 2 heals you faster near your base. Your base also stakes out a **land claim**: a ring of flagged stakes (45 studs out) that nobody else's claim can overlap, so no one can build right next to you. Inside it, white pegs mark your smaller build area (for building later). Bigger claim tiers are set up in `Config.Bases.LandClaim` for selling later. |
 | **Combat** | Everyone gets a knife plus a bow (Warriors) or a six-shooter (Settlers, Outlaws). Click or tap to attack: the knife and spear thrust, the tomahawk and axe chop, guns kick with recoil, and the bow shoots arrows you can see fly. Hold **right-click** (L2 on a controller, the **Aim** button on a phone) to aim down the sights with a gun or bow: the camera zooms over your shoulder and your shots are tighter. No friendly fire. Defenders take 15% less damage at home. Warriors hit harder in melee. Killing someone drops their loot bag (see below). |
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
@@ -60,7 +60,8 @@ Every command is checked on the server.
   or an event now, refill camps, day/night).
 - **Command bar:** type a command and press Enter; Up/Down repeats old ones.
   `help` lists them all. A few examples:
-  `give all 500`, `give game 50` (meat and hide), `give dynamite 10`, `kegs 2`, `wildhorse appaloosa`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `horse mustang`,
+  `give all 500`, `give game 50` (meat and hide), `give dynamite 10`, `kegs 2`, `wildhorse appaloosa`,
+  `pickaxe`, `pickaxe off`, `goldpiece 3`, `refillgold`, `testclaim`, `claimtier 3`, `tp rivergold`, `tp pickaxeshop`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `horse mustang`,
   `bot outlaws 5`, `bandit 4`, `animal buffalo 3`, `tp ghosttown`, `tp camp2`,
   `tp <player>`, `bring <player>`, `fly 150`, `speed 3`, `god`, `event stampede`,
   `train`, `clear` (removes everything you spawned), `map` (open the map),
@@ -185,8 +186,9 @@ src/server/            ServerScriptService.Server
   Main.server.luau       starts everything, handles joining and respawning
   MapBuilder.luau        builds the placeholder map
   FactionService.luau    teams and the faction choice
-  ResourceService.luau   gold rocks, powder kegs, deer and buffalo
-  BaseService.luau       placing and upgrading bases
+  ResourceService.luau   gold rocks, river gold pieces, powder kegs, deer and buffalo
+  GearService.luau       the pickaxe and its shop counter
+  BaseService.luau       placing and upgrading bases, land claims
   CombatService.luau     melee, gun and thrown-weapon hits
   TradeService.luau      player-to-player trading
   CollectorService.luau  collectors, toll booths, dynamite, wreckage and repair

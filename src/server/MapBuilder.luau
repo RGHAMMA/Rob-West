@@ -47,6 +47,7 @@ end
 
 local RES = 4 -- terrain voxel size
 local CHUNK = 136 -- studs of ground written at a time (the map size divides by this)
+local RAIL_DIRT = 8 -- studs either side of the railway with bare dirt instead of grass
 local BOTTOM = -16 -- the ground is this thick
 
 -- Top of the terrain at (x, z), ignoring parts (scenery sits on this)
@@ -134,6 +135,12 @@ local function buildGroundTerrain(terrain: Terrain)
 				end
 			end
 			local hasKeepouts = #nearCircles > 0 or #nearSegments > 0
+			local nearRail = {}
+			for _, seg in nearSegments do
+				if seg.Rail then
+					table.insert(nearRail, seg)
+				end
+			end
 
 			-- Work out each column's height and material
 			local heights, materials, wet = {}, {}, {}
@@ -170,6 +177,13 @@ local function buildGroundTerrain(terrain: Terrain)
 					end
 					if h > 55 then
 						material = Landscape.RockMaterial -- bare rock up high
+					end
+					-- Bare dirt under and beside the railway, so no grass grows over the rails
+					for _, seg in nearRail do
+						if Landscape.SegmentDistance(x, z, seg.A.X, seg.A.Z, seg.B.X, seg.B.Z) < RAIL_DIRT then
+							material = Enum.Material.Ground
+							break
+						end
 					end
 					local inWater = false
 					if checkWater then
@@ -980,12 +994,37 @@ local function buildBridge(parent: Instance, name: string, center: Vector3, dir:
 	end
 end
 
+-- The gravel bed the railway sits on (TrainService lays the rails and ties on
+-- top when the game starts). Over the river the trestle carries the track.
+local function buildTrackBed(map: Folder)
+	local bed = folder("TrackBed", map)
+	local top = Config.Train.TrackBedHeight
+	local points = Landscape.Railway
+	local half = Config.Map.GroundSize / 2 + 40
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local mid = (a + b) / 2
+		local onMap = math.max(math.abs(mid.X), math.abs(mid.Z)) < half
+		if onMap and Landscape.WaterDistance(mid.X, mid.Z) > 6 then
+			local length = (b - a).Magnitude
+			Parts.Block({
+				Name = "Ballast",
+				Size = Vector3.new(9, top + 1, length + 1),
+				CFrame = CFrame.lookAt(mid + Vector3.new(0, (top - 1) / 2, 0), b + Vector3.new(0, (top - 1) / 2, 0)),
+				Color = Color3.fromRGB(120, 108, 96),
+				Material = Enum.Material.Slate,
+				Parent = bed,
+			})
+		end
+	end
+end
+
 local function buildRiverCrossings(map: Folder)
 	local bridges = folder("Bridges", map)
 	local span = Landscape.River.Width + 34
 	-- The railway crosses on a trestle (no railings: the train is wider than the deck)
 	for _, crossing in Landscape.RiverTrackCrossings() do
-		buildBridge(bridges, "RailBridge", crossing.Position, crossing.Along, span, 14, false)
+		buildBridge(bridges, "RailBridge", crossing.Position + Vector3.new(0, Config.Train.TrackBedHeight, 0), crossing.Along, span, 14, false)
 	end
 	-- Roads cross on wooden bridges
 	for _, crossing in Landscape.RiverRoadCrossings() do
@@ -1114,6 +1153,7 @@ function MapBuilder.Build()
 		buildFactionArea(map, name)
 	end
 	buildTown(map)
+	buildTrackBed(map)
 	buildRiverCrossings(map)
 	buildLandmarkSigns(map)
 	buildScenery(map)

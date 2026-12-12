@@ -6,9 +6,16 @@
 	Tier 2 (costs all three resources): adds a lean-to roof, a storage chest and a
 	  cooking fire that heals you faster while you're near your base.
 
-	Rules: bases go in your own faction's area, outside the faction spawn camp,
-	and not right on top of another base. One base per player. Bases can't be
-	attacked yet (open question in the design doc). Bases aren't saved yet.
+	Rules: bases go in your own faction's area, outside the faction spawn camp.
+	One base per player. Bases can't be attacked yet (open question in the
+	design doc).
+
+	Land claims: a base claims a circle around it (Config.Bases.LandClaim),
+	marked with stakes in the faction colour. Nobody can place a base whose
+	claim would overlap yours. Inside the claim there's a smaller build area
+	(white pegs) for building later; buying bigger claim tiers to expand is
+	planned (tiers are in the config, not for sale yet). The claim tier is
+	saved with the base.
 ]]
 
 local Players = game:GetService("Players")
@@ -17,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -27,9 +35,18 @@ local B = Config.Bases
 
 local BaseService = {}
 
-type BaseInfo = { Model: Model, Origin: CFrame, Tier: number }
+type BaseInfo = { Model: Model, Origin: CFrame, Tier: number, ClaimTier: number, Claim: Folder? }
 local bases: { [Player]: BaseInfo } = {}
 local basesFolder: Folder
+
+local LC = B.LandClaim
+-- Test claims from the admin console (no owner), so you can try placing next to one
+type FakeClaim = { Position: Vector3, Radius: number, Model: Model }
+local fakeClaims: { FakeClaim } = {}
+
+local function claimTierInfo(tier: number)
+	return LC.Tiers[math.clamp(math.floor(tier), 1, #LC.Tiers)]
+end
 
 local LOOKS = {
 	Settlers = { Color = Color3.fromRGB(230, 220, 195), Material = Enum.Material.Fabric },
@@ -159,7 +176,102 @@ local function buildTier2(model: Model, origin: CFrame, faction: string)
 	end
 end
 
-local function buildBase(player: Player, faction: string, origin: CFrame, tier: number)
+---------------------------------------------------------------------------
+-- Land claim markers
+---------------------------------------------------------------------------
+
+local function stake(parent: Instance, x: number, z: number, height: number, radius: number, color: Color3, capColor: Color3?)
+	if Landscape.WaterDistance(x, z) < 1 then
+		return -- no stakes in the river
+	end
+	local y = Landscape.GroundY(x, z)
+	local post = Parts.Post(Vector3.new(x, y, z), radius, height, {
+		Name = "Stake",
+		Color = color,
+		Material = Enum.Material.Wood,
+		CanCollide = false,
+		Parent = parent,
+	})
+	if capColor then
+		Parts.Block({
+			Name = "Flag",
+			Size = Vector3.new(0.1, 0.6, 0.9),
+			CFrame = CFrame.new(post.Position + Vector3.new(0, height / 2 - 0.4, 0.45)),
+			Color = capColor,
+			Material = Enum.Material.Fabric,
+			CanCollide = false,
+			Parent = parent,
+		})
+	end
+end
+
+-- Stakes with faction flags around the claim, white pegs around the build area
+-- and a sign at the front. Replaces any old markers in the model.
+local function buildClaimMarkers(model: Model, origin: CFrame, claimTier: number, faction: string?, ownerName: string): Folder
+	local old = model:FindFirstChild("LandClaim")
+	if old then
+		old:Destroy()
+	end
+	local info = claimTierInfo(claimTier)
+	local folder = Instance.new("Folder")
+	folder.Name = "LandClaim"
+	local flagColor = if faction and Config.Factions[faction] then Config.Factions[faction].Color else Color3.fromRGB(200, 200, 200)
+	local centre = origin.Position
+	local n = math.max(12, math.floor(2 * math.pi * info.ClaimRadius / LC.StakeSpacing))
+	for i = 0, n - 1 do
+		local a = i / n * math.pi * 2
+		stake(folder, centre.X + math.cos(a) * info.ClaimRadius, centre.Z + math.sin(a) * info.ClaimRadius, 3, 0.2, Color3.fromRGB(110, 80, 50), flagColor)
+	end
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		stake(folder, centre.X + math.cos(a) * info.BuildRadius, centre.Z + math.sin(a) * info.BuildRadius, 1, 0.15, Color3.fromRGB(235, 230, 220))
+	end
+	-- sign at the front edge of the claim
+	local front = centre + origin.LookVector * Vector3.new(1, 0, 1) * (info.ClaimRadius - 2)
+	if Landscape.WaterDistance(front.X, front.Z) >= 1 then
+		local sign = Parts.Post(Vector3.new(front.X, Landscape.GroundY(front.X, front.Z), front.Z), 0.25, 4, {
+			Name = "ClaimSign",
+			Color = Color3.fromRGB(110, 80, 50),
+			Material = Enum.Material.Wood,
+			Parent = folder,
+		})
+		Parts.Label(sign, `{ownerName}'s land claim ({info.Name})`, Color3.fromRGB(255, 235, 200), 60, 3)
+	end
+	folder.Parent = model
+	return folder
+end
+
+local function setClaimAttributes(player: Player, claimTier: number?)
+	local info = if claimTier then claimTierInfo(claimTier) else nil
+	player:SetAttribute("ClaimTier", claimTier)
+	player:SetAttribute("ClaimRadius", info and info.ClaimRadius)
+	player:SetAttribute("BuildRadius", info and info.BuildRadius)
+end
+
+-- Whose claim (if any) a claim of `radius` at `position` would overlap.
+-- Returns the owner's name ("a test claim" for admin ones), or nil if it's clear.
+local function overlappingClaim(player: Player?, position: Vector3, radius: number): string?
+	local flat = Vector3.new(1, 0, 1)
+	for other, info in bases do
+		if other ~= player then
+			local otherRadius = claimTierInfo(info.ClaimTier).ClaimRadius
+			if ((info.Origin.Position - position) * flat).Magnitude < radius + otherRadius then
+				return `{other.DisplayName}'s`
+			end
+		end
+	end
+	for i = #fakeClaims, 1, -1 do
+		local fake = fakeClaims[i]
+		if not fake.Model.Parent then
+			table.remove(fakeClaims, i)
+		elseif ((fake.Position - position) * flat).Magnitude < radius + fake.Radius then
+			return "a test"
+		end
+	end
+	return nil
+end
+
+local function buildBase(player: Player, faction: string, origin: CFrame, tier: number, claimTier: number?)
 	local model = Instance.new("Model")
 	model.Name = player.Name .. "_Base"
 	model:SetAttribute("OwnerUserId", player.UserId)
@@ -169,12 +281,16 @@ local function buildBase(player: Player, faction: string, origin: CFrame, tier: 
 	if tier >= 2 then
 		buildTier2(model, origin, faction)
 	end
+	local claimN = math.clamp(math.floor(claimTier or LC.StartTier), 1, #LC.Tiers)
+	local claim = buildClaimMarkers(model, origin, claimN, faction, player.DisplayName)
+	model:SetAttribute("ClaimTier", claimN)
 	model.Parent = basesFolder
-	bases[player] = { Model = model, Origin = origin, Tier = tier }
+	bases[player] = { Model = model, Origin = origin, Tier = tier, ClaimTier = claimN, Claim = claim }
 	player:SetAttribute("BaseTier", tier)
+	setClaimAttributes(player, claimN)
 end
 
-local function canPlaceAt(player: Player, faction: string, position: Vector3): (boolean, string?)
+local function canPlaceAt(player: Player, faction: string, position: Vector3, claimTier: number?): (boolean, string?)
 	if Zones.GetZone(position) ~= faction then
 		return false, `Your base has to go in {Config.Factions[faction].AreaName}.`
 	end
@@ -184,13 +300,10 @@ local function canPlaceAt(player: Player, faction: string, position: Vector3): (
 	if Zones.IsNearTrack(position, Config.Train.TrackClearance + 6) then
 		return false, "Too close to the railway. Move away from the tracks."
 	end
-	for other, info in bases do
-		if other ~= player then
-			local d = (info.Origin.Position - position) * Vector3.new(1, 0, 1)
-			if d.Magnitude < B.MinDistanceBetweenBases then
-				return false, "Too close to another base. Move over a little."
-			end
-		end
+	local radius = claimTierInfo(claimTier or LC.StartTier).ClaimRadius
+	local owner = overlappingClaim(player, position, radius)
+	if owner then
+		return false, `Your land claim would overlap {owner} land claim. Move further away from their stakes.`
 	end
 	return true
 end
@@ -203,12 +316,6 @@ local function place(player: Player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
-		return
-	end
-
-	local ok, reason = canPlaceAt(player, faction, root.Position)
-	if not ok then
-		Notify.Send(player, reason :: string, "error")
 		return
 	end
 
@@ -227,10 +334,18 @@ local function place(player: Player)
 	local center = Vector3.new(root.Position.X, groundY, root.Position.Z) + look.Unit * 8
 	local origin = CFrame.lookAt(center, center - look.Unit)
 
+	local claimTier = player:GetAttribute("PendingClaimTier") or LC.StartTier
+	local ok, reason = canPlaceAt(player, faction, center, claimTier)
+	if not ok then
+		Notify.Send(player, reason :: string, "error")
+		return
+	end
+
 	local tier = player:GetAttribute("PendingBaseTier") or 1
 	player:SetAttribute("PendingBaseTier", nil)
-	buildBase(player, faction, origin, tier)
-	Notify.Send(player, `{B.TierNames[faction][1]} placed! You'll respawn here.`, "gain")
+	player:SetAttribute("PendingClaimTier", nil)
+	buildBase(player, faction, origin, tier, claimTier)
+	Notify.Send(player, `{B.TierNames[faction][1]} placed! You'll respawn here. The stakes mark your land claim.`, "gain")
 end
 
 local function upgrade(player: Player)
@@ -265,6 +380,7 @@ function BaseService.GetSaveData(player: Player): { [string]: number }?
 	local look = info.Origin.LookVector
 	return {
 		Tier = info.Tier,
+		ClaimTier = info.ClaimTier,
 		X = info.Origin.Position.X,
 		Y = info.Origin.Position.Y,
 		Z = info.Origin.Position.Z,
@@ -283,14 +399,67 @@ function BaseService.Restore(player: Player, data)
 		return
 	end
 	local origin = CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)
-	-- If someone else built on the spot while you were away, you'll need to place it again
-	local ok = canPlaceAt(player, faction, origin.Position)
+	local claimTier = math.clamp(math.floor(tonumber(data.ClaimTier) or LC.StartTier), 1, #LC.Tiers)
+	-- If someone else claimed the spot while you were away, you'll need to place it again
+	local ok = canPlaceAt(player, faction, origin.Position, claimTier)
 	if not ok then
-		Notify.Send(player, "Your old base spot is taken now, so place your base again. Your tier is kept.", "error")
+		Notify.Send(player, "Someone claimed land over your old base spot, so place your base again. Your tier and claim are kept.", "error")
 		player:SetAttribute("PendingBaseTier", math.clamp(tier, 1, B.MaxTier))
+		player:SetAttribute("PendingClaimTier", claimTier)
 		return
 	end
-	buildBase(player, faction, origin, math.clamp(math.floor(tier), 1, B.MaxTier))
+	buildBase(player, faction, origin, math.clamp(math.floor(tier), 1, B.MaxTier), claimTier)
+end
+
+-- The land claim a point is in: the owner (nil for a test claim) and true,
+-- or nil, false if it's unclaimed. For future checks (building, etc).
+function BaseService.ClaimAt(position: Vector3): (Player?, boolean)
+	local flat = Vector3.new(1, 0, 1)
+	for owner, info in bases do
+		if ((info.Origin.Position - position) * flat).Magnitude <= claimTierInfo(info.ClaimTier).ClaimRadius then
+			return owner, true
+		end
+	end
+	for _, fake in fakeClaims do
+		if fake.Model.Parent and ((fake.Position - position) * flat).Magnitude <= fake.Radius then
+			return nil, true
+		end
+	end
+	return nil, false
+end
+
+-- Changes a player's claim tier (admin console now; buying tiers later).
+-- Fails if the bigger claim would overlap someone else's.
+function BaseService.SetClaimTier(player: Player, claimTier: number): (boolean, string)
+	local info = bases[player]
+	claimTier = math.clamp(math.floor(claimTier), 1, #LC.Tiers)
+	if not info then
+		player:SetAttribute("PendingClaimTier", claimTier)
+		return true, `Your next base will start with a {claimTierInfo(claimTier).Name} claim.`
+	end
+	local tierInfo = claimTierInfo(claimTier)
+	local owner = overlappingClaim(player, info.Origin.Position, tierInfo.ClaimRadius)
+	if owner then
+		return false, `A {tierInfo.Name} claim here would overlap {owner} land claim.`
+	end
+	info.ClaimTier = claimTier
+	info.Model:SetAttribute("ClaimTier", claimTier)
+	info.Claim = buildClaimMarkers(info.Model, info.Origin, claimTier, player:GetAttribute("Faction"), player.DisplayName)
+	setClaimAttributes(player, claimTier)
+	return true, `Your land claim is now a {tierInfo.Name} ({tierInfo.ClaimRadius} stud radius, build area {tierInfo.BuildRadius}).`
+end
+
+-- Admin console: a test land claim (no owner) at a spot, to try placing a base
+-- next to. Destroy the model to remove it.
+function BaseService.AdminTestClaim(position: Vector3): Model
+	local model = Instance.new("Model")
+	model.Name = "TestLandClaim"
+	model:SetAttribute("AdminSpawned", true)
+	local origin = CFrame.new(position.X, Landscape.GroundY(position.X, position.Z), position.Z)
+	buildClaimMarkers(model, origin, LC.StartTier, nil, "Test")
+	model.Parent = basesFolder
+	table.insert(fakeClaims, { Position = origin.Position, Radius = claimTierInfo(LC.StartTier).ClaimRadius, Model = model })
+	return model
 end
 
 -- Centre of the player's base, or nil if they haven't placed one.
@@ -329,6 +498,7 @@ function BaseService.Init()
 				info.Model:Destroy()
 				bases[player] = nil
 			end
+			setClaimAttributes(player, nil)
 		end)
 	end)
 
