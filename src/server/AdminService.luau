@@ -651,6 +651,21 @@ add("tppos", "tppos <x> <y> <z>", "Teleport to a position (click-teleport uses t
 	return false, "You need to be alive."
 end)
 
+add("tpmap", "tpmap <x> <z>", "Teleport to a spot on the ground (clicking the map uses this)", function(player, args)
+	local x, z = tonumber(args[1]), tonumber(args[2])
+	if not x or not z or x ~= x or z ~= z then
+		return false, "tpmap needs two numbers."
+	end
+	local limit = Config.Map.GroundSize / 2
+	if math.abs(x) > limit or math.abs(z) > limit then
+		return false, "That's off the map."
+	end
+	if teleport(player, groundAt(x, z)) then
+		return true, string.format("Teleported to %.0f, %.0f.", x, z)
+	end
+	return false, "You need to be alive."
+end)
+
 add("speed", "speed [multiplier]", "Walk/ride faster (1 = normal, max 10)", function(player, args)
 	local m = math.clamp(tonumber(args[1]) or (if player:GetAttribute("AdminSpeed") then 1 else 3), 0.25, 10)
 	player:SetAttribute("AdminSpeed", if m == 1 then nil else m)
@@ -724,6 +739,8 @@ add("help", "help", "List every command", function()
 	table.insert(lines, "fly [speed]  -  Toggle flying (WASD, Space up, Shift down)")
 	table.insert(lines, "noclip  -  Toggle walking through walls")
 	table.insert(lines, "clicktp  -  Toggle Ctrl+click to teleport")
+	table.insert(lines, "map  -  Open the map (click it to teleport)")
+	table.insert(lines, "inv  -  Open the inventory")
 	return true, table.concat(lines, "\n")
 end, { "?", "commands" })
 

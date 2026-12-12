@@ -1,5 +1,6 @@
 --[[
-	Hud: resource bar, area label, base button and pop-up messages.
+	Hud: area label, base button and pop-up messages.
+	(Resources, dynamite and nitro are in the Inventory panel: InventoryMenu.)
 ]]
 
 local Players = game:GetService("Players")
@@ -80,106 +81,11 @@ function Hud.ShowHit(keepText: boolean?)
 	end)
 end
 
-local function buildResourceBar(gui: ScreenGui)
-	local bar = Ui.new("Frame", {
-		Name = "Resources",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(740, 44),
-		BackgroundTransparency = 1,
-		Parent = gui,
-	}, {
-		Ui.new("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 8),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-
-	local leaderstats = player:WaitForChild("leaderstats")
-	for i, resource in Config.Resources do
-		local info = Config.ResourceInfo[resource]
-		local pill = Ui.new("Frame", {
-			Size = UDim2.fromOffset(140, 44),
-			BackgroundColor3 = Ui.Colors.Panel,
-			BackgroundTransparency = 0.1,
-			LayoutOrder = i,
-			Parent = bar,
-		}, { Ui.Corner(22) })
-		Ui.new("Frame", {
-			Size = UDim2.fromOffset(26, 26),
-			Position = UDim2.fromOffset(10, 9),
-			BackgroundColor3 = info.Color,
-			Parent = pill,
-		}, { Ui.Corner(13) })
-		local label = Ui.Label({
-			Size = UDim2.new(1, -48, 1, -12),
-			Position = UDim2.fromOffset(42, 6),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			MaxTextSize = 22,
-			Parent = pill,
-		})
-		local value = leaderstats:WaitForChild(resource) :: IntValue
-		local function refresh()
-			label.Text = `{info.DisplayName} {value.Value}`
-		end
-		refresh()
-		value.Changed:Connect(refresh)
-	end
-
-	-- Dynamite (only shown when you have some)
-	local dynamitePill = Ui.new("Frame", {
-		Size = UDim2.fromOffset(120, 44),
-		BackgroundColor3 = Color3.fromRGB(150, 35, 30),
-		BackgroundTransparency = 0.1,
-		LayoutOrder = 10,
-		Visible = false,
-		Parent = bar,
-	}, { Ui.Corner(22) })
-	local dynamiteLabel = Ui.Label({
-		Size = UDim2.new(1, -16, 1, -12),
-		Position = UDim2.fromOffset(8, 6),
-		MaxTextSize = 22,
-		Parent = dynamitePill,
-	})
-	-- Nitroglycerin (only shown while you carry some)
-	local nitroPill = Ui.new("Frame", {
-		Size = UDim2.fromOffset(150, 44),
-		BackgroundColor3 = Color3.fromRGB(200, 150, 20),
-		BackgroundTransparency = 0.1,
-		LayoutOrder = 11,
-		Visible = false,
-		Parent = bar,
-	}, { Ui.Corner(22) })
-	local nitroLabel = Ui.Label({
-		Size = UDim2.new(1, -16, 1, -12),
-		Position = UDim2.fromOffset(8, 6),
-		MaxTextSize = 22,
-		Parent = nitroPill,
-	})
-	local function refreshNitro()
-		local count = player:GetAttribute("Nitro") or 0
-		nitroPill.Visible = count > 0
-		nitroLabel.Text = `Nitro {count} (fragile!)`
-	end
-	refreshNitro()
-	player:GetAttributeChangedSignal("Nitro"):Connect(refreshNitro)
-
-	local function refreshDynamite()
-		local count = player:GetAttribute("Dynamite") or 0
-		dynamitePill.Visible = count > 0
-		dynamiteLabel.Text = `Dynamite {count}`
-	end
-	refreshDynamite()
-	player:GetAttributeChangedSignal("Dynamite"):Connect(refreshDynamite)
-end
-
 local function buildZoneLabels(gui: ScreenGui)
 	local zoneLabel = Ui.Label({
 		Name = "Zone",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 58),
+		Position = UDim2.new(0.5, 0, 0, 8),
 		Size = UDim2.fromOffset(420, 28),
 		TextStrokeTransparency = 0.4,
 		MaxTextSize = 22,
@@ -189,7 +95,7 @@ local function buildZoneLabels(gui: ScreenGui)
 	local underdogLabel = Ui.Label({
 		Name = "Underdog",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 86),
+		Position = UDim2.new(0.5, 0, 0, 36),
 		Size = UDim2.fromOffset(420, 20),
 		TextColor3 = Color3.fromRGB(255, 220, 120),
 		TextStrokeTransparency = 0.5,
@@ -319,7 +225,7 @@ local function buildTrainWidgets(gui: ScreenGui)
 	local trainLabel = Ui.Label({
 		Name = "Train",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 108),
+		Position = UDim2.new(0.5, 0, 0, 58),
 		Size = UDim2.fromOffset(420, 22),
 		TextColor3 = Color3.fromRGB(255, 200, 110),
 		TextStrokeTransparency = 0.4,
@@ -347,7 +253,7 @@ local function buildTrainWidgets(gui: ScreenGui)
 	local eventLabel = Ui.Label({
 		Name = "Event",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 130),
+		Position = UDim2.new(0.5, 0, 0, 80),
 		Size = UDim2.fromOffset(460, 22),
 		TextColor3 = Color3.fromRGB(255, 225, 150),
 		TextStrokeTransparency = 0.4,
@@ -508,7 +414,7 @@ function Hud.Start()
 	toastList = Ui.new("Frame", {
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 154),
+		Position = UDim2.new(0.5, 0, 0, 104),
 		Size = UDim2.fromOffset(460, 160),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -532,7 +438,6 @@ function Hud.Start()
 		Parent = gui,
 	})
 
-	buildResourceBar(gui)
 	buildZoneLabels(gui)
 	buildBaseButton(gui)
 	buildWeaponHint(gui)
