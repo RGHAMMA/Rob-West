@@ -1,8 +1,11 @@
 --[[
 	LawService: wanted level and NPC lawmen (design doc section 10).
 
-	  - You become WANTED when you blow up a collector or toll booth, or steal a horse.
-	  - Lawmen spawn out of sight, track you down and shoot at you.
+	  - You become WANTED when you blow up a collector or toll booth, rob the
+	    Nitro Express (crack its safe), or steal a horse.
+	  - 30 seconds later (no timer on screen) lawmen ride in from well out of
+	    sight on common horses, track you down and shoot at you with six-shooters.
+	    A faster horse can outrun them.
 	  - Get to your own base (or your faction camp if you have no base): a
 	    10-minute timer starts. When it runs out you're no longer wanted.
 	    You can leave during the timer, but the lawmen stay on you until it ends.
@@ -21,19 +24,22 @@ local Zones = require(ReplicatedStorage.Shared.Zones)
 local Notify = require(script.Parent.Notify)
 local BaseService = require(script.Parent.BaseService)
 local NitroService = require(script.Parent.NitroService)
+local HorseService = require(script.Parent.HorseService)
+local WeaponLooks = require(ReplicatedStorage.Shared.WeaponLooks)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local L = Config.Law
 
 local LawService = {}
 
-type Lawman = { Model: Model, Humanoid: Humanoid, Root: BasePart, LastShot: number, LastPos: Vector3, Track: AnimationTrack? }
+type Lawman = { Model: Model, Humanoid: Humanoid, Root: BasePart, LastShot: number, LastPos: Vector3, Track: AnimationTrack?, Horse: Model? }
 type Case = {
 	Player: Player,
 	StartedAt: number,
 	BaseTimerStartedAt: number?,
 	Lawmen: { Lawman },
 	NextReinforceAt: number?,
+	FirstSpawnAt: number?, -- the lawmen haven't shown up yet
 	ProvokedUntil: number,
 }
 
@@ -88,13 +94,17 @@ local function spawnPointNear(player: Player): Vector3?
 		return nil
 	end
 	local half = Config.Map.GroundSize / 2 - 20
-	for _ = 1, 12 do
+	-- Prefer behind the player at full distance; near the map edge, try any
+	-- direction, then a little closer (never closer than 60% of the distance).
+	for attempt = 1, 36 do
 		local back = -root.CFrame.LookVector * Vector3.new(1, 0, 1)
-		local a = rng:NextNumber(-1, 1)
+		local spread = if attempt <= 12 then 1 else math.pi
+		local distance = L.SpawnDistance * (if attempt <= 24 then 1 else 0.6)
+		local a = rng:NextNumber(-spread, spread)
 		local dir = (CFrame.Angles(0, a, 0) * (if back.Magnitude > 0.1 then back.Unit else Vector3.new(0, 0, 1)))
-		local p = root.Position * Vector3.new(1, 0, 1) + dir * L.SpawnDistance
+		local p = root.Position * Vector3.new(1, 0, 1) + dir * distance
 		if math.abs(p.X) < half and math.abs(p.Z) < half and not Zones.IsInTown(p) and Zones.IsFlatGround(p, 6) then
-			return p
+			return Vector3.new(p.X, Zones.GroundY(p.X, p.Z), p.Z)
 		end
 	end
 	return nil
@@ -128,6 +138,19 @@ local function spawnLawman(case: Case)
 	humanoid.Health = L.LawmanHealth
 	humanoid.WalkSpeed = L.LawmanSpeed
 
+	-- Six-shooter in hand (the only gun lawmen carry)
+	local gun = Instance.new("Tool")
+	gun.Name = "SixShooter"
+	gun.CanBeDropped = false
+	gun.RequiresHandle = true
+	gun.Grip = WeaponLooks.Grip("SixShooter")
+	local handle = WeaponLooks.MakeHandle("SixShooter")
+	handle.Massless = true
+	handle.CanQuery = false
+	handle.Parent = gun
+	WeaponLooks.AddExtras("SixShooter", handle, gun, true)
+	gun.Parent = model
+
 	-- a star badge so they're easy to spot
 	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
 	if torso then
@@ -153,7 +176,20 @@ local function spawnLawman(case: Case)
 		root:SetNetworkOwner(nil)
 	end)
 
-	local lawman: Lawman = { Model = model, Humanoid = humanoid, Root = root, LastShot = 0, LastPos = root.Position, Track = nil }
+	humanoid:EquipTool(gun)
+	-- and a common horse under them
+	local horse = HorseService.MountNpc(model, L.LawmanHorse)
+	if horse then
+		humanoid.WalkSpeed = Config.Horses.Breeds[L.LawmanHorse].Speed
+		humanoid.Died:Connect(function()
+			horse:Destroy()
+		end)
+		model.Destroying:Connect(function()
+			horse:Destroy()
+		end)
+	end
+
+	local lawman: Lawman = { Model = model, Humanoid = humanoid, Root = root, LastShot = 0, LastPos = root.Position, Track = nil, Horse = horse }
 	local animator = humanoid:FindFirstChildOfClass("Animator")
 	if animator then
 		local animation = Instance.new("Animation")
@@ -191,7 +227,7 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 	-- Close in, but stop at shooting distance
 	if distance > L.LawmanRange * 0.6 then
 		lawman.Humanoid:MoveTo(target.Position)
-		if lawman.Track and not lawman.Track.IsPlaying then
+		if lawman.Track and not lawman.Horse and not lawman.Track.IsPlaying then
 			lawman.Track:Play()
 		end
 		-- jump if stuck
@@ -221,7 +257,13 @@ local function lawmanThink(case: Case, lawman: Lawman, dt: number)
 	local from = if head then head.Position else lawman.Root.Position
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { folder }
+	local ignore: { Instance } = { folder }
+	for _, other in case.Lawmen do
+		if other.Horse then
+			table.insert(ignore, other.Horse)
+		end
+	end
+	params.FilterDescendantsInstances = ignore
 	local result = Workspace:Raycast(from, (target.Position - from).Unit * L.LawmanRange, params)
 	local hitPos = if result then result.Position else target.Position
 	Remotes.Effect:FireAllClients("Tracer", "SixShooter", from, hitPos)
@@ -254,7 +296,8 @@ function LawService.ClearWanted(player: Player, message: string?)
 	end
 end
 
-function LawService.MakeWanted(player: Player, reason: string)
+-- immediate (admin console) skips the 30-second head start.
+function LawService.MakeWanted(player: Player, reason: string, immediate: boolean?)
 	if not player.Parent or not player:GetAttribute("Faction") then
 		return
 	end
@@ -273,14 +316,12 @@ function LawService.MakeWanted(player: Player, reason: string)
 		BaseTimerStartedAt = nil,
 		Lawmen = {},
 		NextReinforceAt = nil,
+		FirstSpawnAt = os.clock() + (if immediate then 0 else L.SpawnDelaySeconds),
 		ProvokedUntil = 0,
 	}
 	cases[player] = case
 	publish(case)
-	Notify.Send(player, `You're WANTED for {reason}! Lawmen are coming. Get back to your base.`, "error")
-	for _ = 1, L.LawmenPerChase do
-		spawnLawman(case)
-	end
+	Notify.Send(player, `You're WANTED for {reason}! Lawmen will be coming. Get back to your base.`, "error")
 end
 
 -- Called by CombatService when someone hits a lawman.
@@ -327,7 +368,17 @@ function LawService.Init()
 						lawmanThink(case, lawman, dt)
 					end
 				end
-				if #case.Lawmen == 0 then
+				if case.FirstSpawnAt then
+					if os.clock() >= case.FirstSpawnAt then
+						case.FirstSpawnAt = nil
+						for _ = 1, L.LawmenPerChase do
+							spawnLawman(case)
+						end
+						if #case.Lawmen > 0 then
+							Notify.Send(player, "Lawmen are riding in after you!", "error")
+						end
+					end
+				elseif #case.Lawmen == 0 then
 					if not case.NextReinforceAt then
 						case.NextReinforceAt = os.clock() + L.ReinforceSeconds
 					elseif os.clock() >= case.NextReinforceAt then

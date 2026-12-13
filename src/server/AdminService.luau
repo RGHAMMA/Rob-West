@@ -421,8 +421,16 @@ add("lawmen", "lawmen", "Make yourself wanted so lawmen come after you", functio
 		return false, "Pick a faction first."
 	end
 	LawService.MakeWanted(player, "testing the law")
-	return true, "You're wanted. Lawmen are on the way."
+	return true, `You're wanted. Lawmen ride in after {Config.Law.SpawnDelaySeconds} seconds.`
 end, { "wanted", "law" })
+
+add("lawmennow", "lawmennow", "Make yourself wanted with lawmen riding in right away (skips the 30s head start)", function(player)
+	if not player:GetAttribute("Faction") then
+		return false, "Pick a faction first."
+	end
+	LawService.MakeWanted(player, "testing the law", true)
+	return true, "You're wanted. Lawmen are riding in now."
+end)
 
 add("clearwanted", "clearwanted", "Stop being wanted", function(player)
 	LawService.ClearWanted(player, "The admin console cleared your name.")

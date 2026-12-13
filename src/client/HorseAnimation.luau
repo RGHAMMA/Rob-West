@@ -8,7 +8,7 @@
 	      walk      - four-beat: each leg in turn
 	      trot      - diagonal pairs move together
 	      gallop    - hind legs then front legs, big strides, head nodding
-	  - Riders: anyone on a horse sits on top of the saddle with their legs down
+	  - Riders (players and lawmen): anyone on a horse sits on top of the saddle with their legs down
 	    either side of it (hips held at the saddle, thighs out, shins down).
 
 	Like CombatAnimation, every player's computer poses the horses and riders
@@ -196,10 +196,24 @@ local posedRiders: { [Model]: boolean } = {}
 
 local function poseRiders(cameraPos: Vector3)
 	local seen = {}
+	local riders: { Model } = {}
 	for _, other in Players:GetPlayers() do
-		local character = other.Character
+		if other.Character then
+			table.insert(riders, other.Character)
+		end
+	end
+	-- lawmen ride too
+	local lawmen = Workspace:FindFirstChild("Lawmen")
+	if lawmen then
+		for _, npc in lawmen:GetChildren() do
+			if npc:IsA("Model") then
+				table.insert(riders, npc)
+			end
+		end
+	end
+	for _, character in riders do
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if character and root and character:GetAttribute("Mounted") and (root.Position - cameraPos).Magnitude < MAX_DISTANCE then
+		if root and character:GetAttribute("Mounted") and (root.Position - cameraPos).Magnitude < MAX_DISTANCE then
 			seen[character] = true
 			posedRiders[character] = true
 			for name, joint in jointsOf(character) do
