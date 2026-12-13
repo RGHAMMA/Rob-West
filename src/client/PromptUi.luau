@@ -9,6 +9,11 @@
 	Keyboard and gamepad keys still work exactly as before. On phones the whole
 	pill is the button (about 44 pixels tall, a comfortable tap size): touch and
 	hold it like the old prompt.
+
+	Several prompts on the same spot (a property sign's Collect, Stock up and
+	Upgrade, a wagon's Raid and Trade) share one billboard and stack in a
+	tidy column instead of drawing on top of each other. They're ordered by
+	the prompt's UIOffset.Y, so the server can still say which goes first.
 ]]
 
 local Players = game:GetService("Players")
@@ -26,7 +31,56 @@ local PromptUi = {}
 local HEIGHT = 44
 local BACKGROUND_TRANSPARENCY = 0.45
 
-local shown: { [ProximityPrompt]: { Gui: BillboardGui, Bar: Frame, Connections: { RBXScriptConnection } } } = {}
+local MAX_ROWS = 6 -- room for this many stacked prompts on one spot
+
+type Group = { Gui: BillboardGui, Count: number }
+
+-- one billboard per spot (part or attachment); its prompts stack inside it
+local groups: { [Instance]: Group } = {}
+local shown: { [ProximityPrompt]: { Adornee: Instance, Pill: GuiObject, Bar: Frame, Connections: { RBXScriptConnection } } } = {}
+
+local function groupFor(adornee: Instance, touch: boolean): Group
+	local group = groups[adornee]
+	if group then
+		if touch then
+			group.Gui.Active = true
+		end
+		return group
+	end
+	local gui = Ui.new("BillboardGui", {
+		Name = "Prompt",
+		Adornee = adornee,
+		AlwaysOnTop = true,
+		Active = touch,
+		Size = UDim2.fromOffset(260, HEIGHT * MAX_ROWS),
+		StudsOffset = Vector3.new(0, 1.5, 0),
+		ResetOnSpawn = false,
+		Parent = player:WaitForChild("PlayerGui"),
+	}, {
+		Ui.new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Vertical,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	group = { Gui = gui, Count = 0 }
+	groups[adornee] = group
+	return group
+end
+
+local function releaseGroup(adornee: Instance)
+	local group = groups[adornee]
+	if not group then
+		return
+	end
+	group.Count -= 1
+	if group.Count <= 0 then
+		groups[adornee] = nil
+		group.Gui:Destroy()
+	end
+end
 
 local function keyText(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType): string
 	if inputType == Enum.ProximityPromptInputType.Touch then
@@ -49,7 +103,8 @@ local function hide(prompt: ProximityPrompt)
 	for _, connection in entry.Connections do
 		connection:Disconnect()
 	end
-	entry.Gui:Destroy()
+	entry.Pill:Destroy()
+	releaseGroup(entry.Adornee)
 end
 
 local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
@@ -60,24 +115,16 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	end
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
 
-	local gui = Ui.new("BillboardGui", {
-		Name = "Prompt",
-		Adornee = adornee,
-		AlwaysOnTop = true,
-		Active = touch,
-		Size = UDim2.fromOffset(260, HEIGHT),
-		StudsOffset = Vector3.new(0, 1.5, 0),
-		ResetOnSpawn = false,
-		Parent = player:WaitForChild("PlayerGui"),
-	})
+	local group = groupFor(adornee, touch)
+	group.Count += 1
 	local pill = Ui.new(if touch then "TextButton" else "Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+		Name = prompt.Name,
 		Size = UDim2.fromOffset(0, HEIGHT - 6),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = Color3.fromRGB(25, 18, 12),
 		BackgroundTransparency = BACKGROUND_TRANSPARENCY,
-		Parent = gui,
+		LayoutOrder = math.floor(prompt.UIOffset.Y),
+		Parent = group.Gui,
 	}, {
 		Ui.new("UICorner", { CornerRadius = UDim.new(0, 10) }),
 		Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 10) }),
@@ -164,6 +211,9 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	})
 
 	local connections = {}
+	table.insert(connections, prompt:GetPropertyChangedSignal("UIOffset"):Connect(function()
+		pill.LayoutOrder = math.floor(prompt.UIOffset.Y)
+	end))
 	local holdTween: Tween? = nil
 	table.insert(connections, prompt.PromptButtonHoldBegan:Connect(function()
 		if prompt.HoldDuration > 0 then
@@ -199,7 +249,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		end))
 	end
 
-	shown[prompt] = { Gui = gui, Bar = bar, Connections = connections }
+	shown[prompt] = { Adornee = adornee, Pill = pill, Bar = bar, Connections = connections }
 end
 
 local function makeCustom(instance: Instance)

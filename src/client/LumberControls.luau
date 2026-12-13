@@ -38,7 +38,13 @@ local function nearestTree(root: BasePart): (Model?, BasePart?)
 	local best, bestTrunk, bestDistance = nil, nil, math.huge
 	for _, part in Workspace:GetPartBoundsInRadius(root.Position, L.ChopReach + 2, overlap) do
 		local model = part.Parent
-		if part.Name == "Trunk" and model and model:IsA("Model") and CollectionService:HasTag(model, L.TreeTag) then
+		if
+			part.Name == "Trunk"
+			and model
+			and model:IsA("Model")
+			and CollectionService:HasTag(model, L.TreeTag)
+			and not model:GetAttribute("Felled") -- falling or lying on the ground
+		then
 			local flat = (part.Position - root.Position) * Vector3.new(1, 0, 1)
 			local d = flat.Magnitude - part.Size.Y / 2
 			if d < bestDistance then
@@ -66,6 +72,16 @@ function LumberControls.Start()
 	prompt.Parent = attachment
 
 	local target: Model? = nil
+	local felledWatch: RBXScriptConnection? = nil
+	local function hidePrompt()
+		target = nil
+		prompt.Enabled = false
+		attachment.Parent = nil
+		if felledWatch then
+			felledWatch:Disconnect()
+			felledWatch = nil
+		end
+	end
 	prompt.Triggered:Connect(function()
 		if target then
 			Remotes.LumberAction:FireServer("Chop", target)
@@ -89,6 +105,17 @@ function LumberControls.Start()
 				tree, trunk = nearestTree(root)
 			end
 			if tree and trunk then
+				if target ~= tree then
+					-- hide the prompt the moment this tree starts to fall, not on the next check
+					if felledWatch then
+						felledWatch:Disconnect()
+					end
+					felledWatch = tree:GetAttributeChangedSignal("Felled"):Connect(function()
+						if tree:GetAttribute("Felled") then
+							hidePrompt()
+						end
+					end)
+				end
 				target = tree
 				if attachment.Parent ~= trunk then
 					attachment.Parent = trunk
@@ -100,9 +127,7 @@ function LumberControls.Start()
 				attachment.WorldPosition = Vector3.new(trunk.Position.X, baseY + 3, trunk.Position.Z) + side * (trunk.Size.Y / 2)
 				prompt.Enabled = true
 			else
-				target = nil
-				prompt.Enabled = false
-				attachment.Parent = nil
+				hidePrompt()
 			end
 		end
 	end)
