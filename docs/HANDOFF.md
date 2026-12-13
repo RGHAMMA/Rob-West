@@ -19,7 +19,7 @@ build up a base. Everything is still placeholder blocks.
 | **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Six-shooter |
 
 The neutral **Trading Post** in the middle is a no-fighting town. No-man's-land
-holds bandit camps, the ghost town, the Nitro Express train, powder wagons,
+holds bandit camps, the ghost town, the Nitro Express train, supply wagons (gunpowder and metal, two trails),
 wild horses, weekly events (Gold Rush, Stampede, Dust Storm) and the bounty
 board. Wanted level brings lawmen.
 
@@ -95,12 +95,17 @@ The README's "How the code is laid out" section has one line per file.
 | 9, 13, 17 | Faster walking, 4 horse tiers with health and animations, bot outfits, mounted lawmen, train robbery wanted, real deer and buffalo, roaming bandits |
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
 
+Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
+gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
+so bandits and random loot never drop it), raids take from the load, killing the
+guard breaks the wagon down for looting.
+
 Not built yet: NPC traders and base tiers 3 to 8.
 
 ## Open ideas (not approved yet)
 
-- **Secondary resources.** Roy wants **Metal** as an Outlaw secondary, taken
-  from supply wagons, used to build game trails and other items. Suggested
+- **Secondary resources.** **Metal** (Outlaw secondary, from supply wagons) is
+  in; using it to build game trails and other items is not built yet. Suggested
   Settler secondary: **Lumber**, from a settler sawmill or logging camp (plus
   lumber wagons Outlaws can raid, mirroring metal), used to build **toll
   booths** and later fences, bridges and buildings. Alternative: survey

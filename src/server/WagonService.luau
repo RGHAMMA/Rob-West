@@ -1,14 +1,18 @@
 --[[
-	WagonService: gunpowder supply wagons (design doc sections 3 and 11).
+	WagonService: supply wagons carrying gunpowder and metal (design doc sections 3 and 11).
 
-	A wagon comes in from off the map on the desert side, rolls along the trail
-	to the middle of town, stops a while to sell its wares, then heads back out
-	the same way and leaves the map.
+	Wagons come in from off the map on two routes (east through the desert,
+	west across the prairie; see Config.Wagons.Routes), roll along the trail to
+	the middle of town, stop a while to sell their wares, then head back out the
+	same way and leave the map.
 
-	Anyone can hold "Raid wagon" on one to grab a crate of gunpowder (not inside
-	the Trading Post). A guard rides shotgun on every wagon. He leaves you alone
-	until someone raids the wagon or shoots him; then he fires back at whoever did
-	it for a while. Take him down and he drops some gunpowder.
+	Every wagon carries a random amount of gunpowder and metal. Anyone can hold
+	"Raid wagon" on a moving one to take a little of each (not inside the Trading
+	Post); that comes out of the wagon's stock. A guard rides shotgun on every
+	wagon. He leaves you alone until someone raids the wagon or shoots him; then
+	he fires back at whoever did it for a while. Take him down and he drops some
+	gunpowder, and the wagon breaks down: the horse bolts, the wagon stops, and
+	anyone can loot everything left in it. The wreck disappears after a few minutes.
 ]]
 
 local Players = game:GetService("Players")
@@ -29,7 +33,8 @@ local GUARD = W.Guard
 
 local WagonService = {}
 
--- Fired as (wagon: Model, arrivedWithCrates: number) when a wagon reaches town.
+-- Fired as (wagon: Model, stockLeft: number) when a wagon reaches town
+-- (stockLeft is gunpowder plus metal still on board).
 local arrivedEvent = Instance.new("BindableEvent")
 WagonService.Arrived = arrivedEvent.Event
 -- Fired as (wagon: Model) when a wagon sets off.
@@ -37,7 +42,7 @@ local departedEvent = Instance.new("BindableEvent")
 WagonService.Departed = departedEvent.Event
 
 local folder: Folder
-local active = 0
+local activeOnRoute: { [string]: number } = {}
 local rng = Random.new()
 
 -- Parts that move on their own while the wagon rolls (horse legs swing,
@@ -179,6 +184,14 @@ local function buildWagon(cf: CFrame): (Model, BasePart, { Moving })
 		end
 	end
 
+	-- tag the horse and its harness, so a broken-down wagon can lose its horse
+	local HORSE_PARTS = { Hoof = true, Collar = true, Hames = true, BackStrap = true, Bridle = true, Blaze = true, Blinker = true, Trace = true, Rein = true }
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and (string.sub(p.Name, 1, 5) == "Horse" or HORSE_PARTS[p.Name]) then
+			p:SetAttribute("WagonHorse", true)
+		end
+	end
+
 	model.PrimaryPart = bed
 	return model, bed, moving
 end
@@ -237,18 +250,40 @@ local function addGuard(model: Model, bed: BasePart): Model?
 	return guard
 end
 
-local function launch()
-	local from, to = W.RouteStart, W.RouteEnd
+type Route = { Name: string, Start: Vector3, End: Vector3 }
+
+local function stockText(stock: { [string]: number }): string
+	return `{stock.Gunpowder} gunpowder, {stock.Metal} metal`
+end
+
+local function launch(route: Route): Model
+	local from, to = route.Start, route.End
 	local model, bed, moving = buildWagon(CFrame.lookAt(from, to))
 	if not Zones.IsInTown(to) then
-		warn("[Wagons] Config.Wagons.RouteEnd should be in the middle of town")
+		warn(`[Wagons] the {route.Name} route should end in the middle of town`)
 	end
-	local label = Parts.Label(bed, "Gunpowder wagon", Color3.fromRGB(255, 220, 160), 90, 5)
+	local label = Parts.Label(bed, "Supply wagon", Color3.fromRGB(255, 220, 160), 90, 5)
 	local labelText = label:FindFirstChildOfClass("TextLabel") :: TextLabel
-	local crates = W.Crates
-	model:SetAttribute("Crates", crates)
+	-- what this wagon carries, rolled fresh for every wagon
+	local stock = {
+		Gunpowder = rng:NextInteger(W.Gunpowder[1], W.Gunpowder[2]),
+		Metal = rng:NextInteger(W.Metal[1], W.Metal[2]),
+	}
+	local broken = false
+	local function stockLeft(): number
+		return stock.Gunpowder + stock.Metal
+	end
+	local function syncStock()
+		model:SetAttribute("Gunpowder", stock.Gunpowder)
+		model:SetAttribute("Metal", stock.Metal)
+	end
+	syncStock()
+	model:SetAttribute("Route", route.Name)
 	model.Parent = folder
-	active += 1
+	activeOnRoute[route.Name] = (activeOnRoute[route.Name] or 0) + 1
+	model.Destroying:Connect(function()
+		activeOnRoute[route.Name] -= 1
+	end)
 
 	local guard = addGuard(model, bed)
 	local angryAt: { [Player]: number } = {} -- player -> until when the guard shoots at them
@@ -258,28 +293,89 @@ local function launch()
 		end
 	end
 
+	-- Takes up to `want` of each resource out of the wagon and gives it to the player.
+	local function takeFrom(player: Player, want: { [string]: number }): { string }
+		local got = {}
+		for _, resource in { "Gunpowder", "Metal" } do
+			local amount = math.min(want[resource] or 0, stock[resource])
+			if amount > 0 then
+				stock[resource] -= amount
+				Inventory.Add(player, resource, amount)
+				table.insert(got, `+{amount} {Config.ResourceInfo[resource].DisplayName}`)
+			end
+		end
+		syncStock()
+		return got
+	end
+
 	local prompt = FilteredPrompt.Make(bed, "RaidPrompt", "Raid wagon", "Anyone", W.RaidHoldSeconds)
 	prompt.MaxActivationDistance = 12
-	prompt.ObjectText = `{crates} crates`
+	prompt.ObjectText = stockText(stock)
 	prompt.Triggered:Connect(function(player)
-		if crates <= 0 or not player:GetAttribute("Faction") then
+		if broken or stockLeft() <= 0 or not player:GetAttribute("Faction") then
 			return
 		end
 		if Zones.IsInTown(bed.Position) then
 			Notify.Send(player, "No raiding inside the Trading Post. Wait till it's out of town!", "error")
 			return
 		end
-		crates -= 1
-		model:SetAttribute("Crates", crates)
-		Inventory.Add(player, "Gunpowder", W.GunpowderPerCrate)
-		Notify.Send(player, `+{W.GunpowderPerCrate} Gunpowder from the wagon!`, "gain")
-		prompt.ObjectText = `{crates} crate{if crates == 1 then "" else "s"}`
-		if crates <= 0 then
+		local got = takeFrom(player, W.RaidTake)
+		Notify.Send(player, `{table.concat(got, ", ")} from the wagon!`, "gain")
+		prompt.ObjectText = stockText(stock)
+		if stockLeft() <= 0 then
 			prompt:SetAttribute("Active", false)
-			label.Enabled = false
+			labelText.Text = "Supply wagon (empty)"
 		end
 		provoke(player)
 	end)
+
+	-- The guard is dead: the horse bolts, the wagon slumps onto a broken wheel
+	-- and stops, and anyone can loot what's left. The wreck goes after a while.
+	local function breakDown()
+		if broken or not model.Parent then
+			return
+		end
+		broken = true
+		model:SetAttribute("Broken", true)
+		prompt:SetAttribute("Active", false)
+		for _, p in model:GetDescendants() do
+			if p:IsA("BasePart") and p:GetAttribute("WagonHorse") then
+				p:Destroy()
+			end
+		end
+		for _, p in model:GetChildren() do
+			if p:IsA("BasePart") and p.Name == "Shaft" then
+				p.CFrame *= CFrame.new(0, -1.5, 0)
+			end
+		end
+		-- slump onto the front-left corner
+		model:PivotTo(model:GetPivot() * CFrame.new(0, -0.6, 0) * CFrame.Angles(math.rad(-4), 0, math.rad(7)))
+		labelText.Text = if stockLeft() > 0 then "Broken wagon (loot it!)" else "Broken wagon (empty)"
+		if stockLeft() > 0 then
+			local loot = FilteredPrompt.Make(bed, "LootPrompt", "Loot wagon", "Anyone", W.LootHoldSeconds)
+			loot.MaxActivationDistance = 12
+			loot.ObjectText = stockText(stock)
+			loot.Triggered:Connect(function(player)
+				if stockLeft() <= 0 or not player:GetAttribute("Faction") then
+					return
+				end
+				if Zones.IsInTown(bed.Position) then
+					Notify.Send(player, "No looting inside the Trading Post.", "error")
+					return
+				end
+				local got = takeFrom(player, { Gunpowder = stock.Gunpowder, Metal = stock.Metal })
+				Notify.Send(player, `{table.concat(got, ", ")} looted from the wagon!`, "gain")
+				loot:SetAttribute("Active", false)
+				loot.ObjectText = "empty"
+				labelText.Text = "Broken wagon (empty)"
+			end)
+		end
+		task.delay(W.BrokenDespawnSeconds, function()
+			if model.Parent then
+				model:Destroy()
+			end
+		end)
+	end
 
 	if guard then
 		local humanoid = guard:FindFirstChildOfClass("Humanoid") :: Humanoid
@@ -295,6 +391,7 @@ local function launch()
 				LootService.DropBotLoot(root.Position - Vector3.new(0, 2, 0), "Gunpowder", amount, "Guard's loot")
 			end
 			table.clear(angryAt)
+			breakDown()
 			task.delay(2, function()
 				guard:Destroy()
 			end)
@@ -356,14 +453,20 @@ local function launch()
 		animateWagon(bed, moving, rolled)
 	end
 	local function drive(a: Vector3, b: Vector3)
+		if broken or not model.Parent then
+			return
+		end
 		local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
 		local dir = flat.Unit
 		local length = flat.Magnitude
 		local start = Vector3.new(a.X, 0, a.Z)
 		place(start, dir)
 		local travelled = 0
-		while travelled < length and model.Parent do
+		while travelled < length and model.Parent and not broken do
 			local dt = task.wait(0.05)
+			if broken or not model.Parent then
+				break -- broke down mid-stride: stay where it slumped
+			end
 			local step = math.min(length - travelled, W.Speed * dt)
 			travelled += step
 			rolled += step
@@ -373,20 +476,25 @@ local function launch()
 
 	task.spawn(function()
 		drive(from, to)
-		if not model.Parent then
-			active -= 1
+		if broken or not model.Parent then
+			return -- a broken wagon sits where it is until it despawns
+		end
+		arrivedEvent:Fire(model, stockLeft())
+		-- selling in town
+		local text = labelText.Text
+		labelText.Text = text .. " (selling)"
+		task.wait(W.PauseSeconds)
+		if broken or not model.Parent then
 			return
 		end
-		arrivedEvent:Fire(model, crates)
-		-- selling in town
-		labelText.Text = "Gunpowder wagon (selling)"
-		task.wait(W.PauseSeconds)
-		labelText.Text = "Gunpowder wagon"
-		-- turn around and head back out through the desert
+		labelText.Text = text
+		-- turn around and head back out the way it came
 		drive(to, from)
-		model:Destroy()
-		active -= 1
+		if not broken and model.Parent then
+			model:Destroy()
+		end
 	end)
+	return model
 end
 
 function WagonService.Init()
@@ -394,20 +502,56 @@ function WagonService.Init()
 	folder.Name = "SupplyWagons"
 	folder.Parent = Workspace
 
-	task.spawn(function()
-		task.wait(5)
-		while true do
-			if active < W.MaxAtOnce then
-				launch()
+	-- each route sends its own wagons, the second one a little later so they don't arrive together
+	for i, route in W.Routes do
+		task.spawn(function()
+			task.wait(5 + (i - 1) * W.SpawnEverySeconds / #W.Routes)
+			while true do
+				if (activeOnRoute[route.Name] or 0) < W.MaxAtOnce then
+					launch(route)
+				end
+				task.wait(W.SpawnEverySeconds)
 			end
-			task.wait(W.SpawnEverySeconds)
-		end
-	end)
+		end)
+	end
 end
 
--- Admin console: sends a supply wagon out right now.
-function WagonService.LaunchNow()
-	launch()
+-- Finds a route by name ("east", "west"), case-insensitive.
+function WagonService.FindRoute(name: string?): Route?
+	for _, route in W.Routes do
+		if name and string.lower(route.Name) == string.lower(name) then
+			return route
+		end
+	end
+	return nil
+end
+
+-- Admin console: sends a supply wagon out right now, on the named route
+-- (or a random one). Returns the wagon.
+function WagonService.LaunchNow(routeName: string?): (Model, string)
+	local route = WagonService.FindRoute(routeName) or W.Routes[rng:NextInteger(1, #W.Routes)]
+	return launch(route), route.Name
+end
+
+-- Admin console: kills the guard on the nearest wagon to `position`, breaking it down.
+function WagonService.BreakNearest(position: Vector3): Model?
+	local best, bestDistance = nil, math.huge
+	for _, wagon in WagonService.GetActive() do
+		if not wagon:GetAttribute("Broken") then
+			local d = (wagon:GetPivot().Position - position).Magnitude
+			if d < bestDistance then
+				best, bestDistance = wagon, d
+			end
+		end
+	end
+	if best then
+		local guard = best:FindFirstChild("Wagon Guard")
+		local humanoid = guard and guard:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.Health = 0
+		end
+	end
+	return best
 end
 
 -- For bounty jobs: wagons on the road right now.

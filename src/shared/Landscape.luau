@@ -420,12 +420,14 @@ end
 -- The station: on the railway, at the point closest to town
 Landscape.StationDistance = Landscape.RailwayDistanceAlong(0, 0)
 
--- Roads: dirt roads from town to each faction's camp, and the wagon trail out through the desert.
+-- Roads: dirt roads from town to each faction's camp, and the wagon trails off each side of the map.
 Landscape.Roads = {}
 for _, name in Config.FactionOrder do
 	table.insert(Landscape.Roads, { Name = "Road", A = Vector3.zero, B = Config.Factions[name].Center, Width = 14 })
 end
-table.insert(Landscape.Roads, { Name = "WagonTrail", A = Config.Wagons.RouteStart, B = Config.Wagons.RouteEnd, Width = 12 })
+for _, route in Config.Wagons.Routes do
+	table.insert(Landscape.Roads, { Name = "WagonTrail", A = route.Start, B = route.End, Width = 12 })
+end
 
 ---------------------------------------------------------------------------
 -- Faction home areas: organic shapes inside their biomes, marked by posts.

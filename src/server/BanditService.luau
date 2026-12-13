@@ -156,7 +156,10 @@ local function spawnBandit(camp: Camp, index: number)
 
 	humanoid.Died:Connect(function()
 		brains[model] = nil
-		local resource = Config.Resources[rng:NextInteger(1, #Config.Resources)]
+		local resource
+		repeat -- secondary resources (Metal) only come from their own source
+			resource = Config.Resources[rng:NextInteger(1, #Config.Resources)]
+		until not Config.ResourceInfo[resource].Secondary
 		local amount = rng:NextInteger(B.LootAmount[1], B.LootAmount[2]) * (if ghost then 2 else 1)
 		LootService.DropBotLoot(root.Position, resource, amount, if ghost then "Ghost loot" else "Bandit loot")
 		local killerId = model:GetAttribute("LastHitByUserId")
