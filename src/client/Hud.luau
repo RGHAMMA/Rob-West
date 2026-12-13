@@ -385,7 +385,7 @@ local function buildWeaponHint(gui: ScreenGui)
 		else
 			hint.Text = if isTouch()
 				then `{weapon.DisplayName} ready: tap Aim to aim, tap to shoot. Shoot deer and buffalo for meat and hides!`
-				else `{weapon.DisplayName} ready: hold right-click to aim, click to shoot. Shoot deer and buffalo for meat and hides!`
+				else `{weapon.DisplayName} ready: hold right-click to aim, click to shoot, R to reload. Shoot deer and buffalo for meat and hides!`
 		end
 	end
 

@@ -800,6 +800,12 @@ add("speed", "speed [multiplier]", "Walk/ride faster (1 = normal, max 10)", func
 	return true, `Speed x{m}.`
 end)
 
+add("ammo", "ammo", "Toggle infinite ammo (guns never need reloading)", function(player)
+	local on = not player:GetAttribute("AdminInfiniteAmmo")
+	player:SetAttribute("AdminInfiniteAmmo", if on then true else nil)
+	return true, if on then "Infinite ammo on." else "Infinite ammo off."
+end)
+
 add("god", "god", "Toggle taking no damage (except nitro blowing up)", function(player)
 	local on = not player:GetAttribute("AdminGod")
 	player:SetAttribute("AdminGod", if on then true else nil)

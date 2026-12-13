@@ -221,6 +221,26 @@ local function doRanged(player: Player, character: Model, weaponName: string, ai
 	end
 end
 
+-- Guns hold MagazineSize shots (Config.Weapons). The count lives on the Tool
+-- ("Ammo" attribute; missing = full), so a fresh gun after respawning is full.
+local RELOAD_START_DELAY = 0.35 -- let the last shot's recoil play out first
+
+local function startReload(character: Model, tool: Tool, weaponName: string, weapon, delaySeconds: number)
+	tool:SetAttribute("Reloading", true)
+	task.delay(delaySeconds, function()
+		if not tool.Parent then
+			return
+		end
+		Remotes.Effect:FireAllClients("Swing", character, weaponName, "Reload")
+		task.delay(weapon.ReloadSeconds or 2, function()
+			if tool.Parent then
+				tool:SetAttribute("Ammo", weapon.MagazineSize)
+				tool:SetAttribute("Reloading", nil)
+			end
+		end)
+	end)
+end
+
 -- Hides or shows the weapon in your hand (it's "away" after a throw)
 local function setWeaponHidden(tool: Tool, hidden: boolean)
 	for _, part in tool:GetDescendants() do
@@ -399,6 +419,22 @@ function CombatService.Init()
 			return
 		end
 
+		-- magazine: no shooting while reloading; the last shot starts a reload
+		if not throwing and weapon.MagazineSize and not player:GetAttribute("AdminInfiniteAmmo") then
+			if tool:GetAttribute("Reloading") then
+				return
+			end
+			local ammo = tool:GetAttribute("Ammo")
+			local left = (if typeof(ammo) == "number" then ammo else weapon.MagazineSize) - 1
+			if left < 0 then
+				return
+			end
+			tool:SetAttribute("Ammo", left)
+			if left == 0 then
+				startReload(character, tool, weaponName, weapon, RELOAD_START_DELAY)
+			end
+		end
+
 		local aimAt = aim :: Vector3
 		if throwing then
 			lastThrowAt[player] = now
@@ -423,7 +459,7 @@ function CombatService.Init()
 
 	-- Aiming down the sights: other players see your aim pose, and your shots are tighter
 	Remotes.WeaponAction.OnServerEvent:Connect(function(player, action, value)
-		if action ~= "Aim" then
+		if action ~= "Aim" and action ~= "Reload" then
 			return
 		end
 		local character = player.Character
@@ -433,6 +469,16 @@ function CombatService.Init()
 		local tool = character:FindFirstChildOfClass("Tool")
 		local weaponName = tool and tool:GetAttribute("Weapon")
 		local weapon = weaponName and Config.Weapons[weaponName]
+		if action == "Reload" then
+			-- R key: top up a gun that isn't full
+			if tool and weapon and weapon.MagazineSize and not tool:GetAttribute("Reloading") then
+				local ammo = tool:GetAttribute("Ammo")
+				if typeof(ammo) == "number" and ammo < weapon.MagazineSize then
+					startReload(character, tool, weaponName, weapon, 0)
+				end
+			end
+			return
+		end
 		local canAim = weapon ~= nil and weapon.Kind == "Ranged"
 		character:SetAttribute("Aiming", if value == true and canAim then true else nil)
 	end)
