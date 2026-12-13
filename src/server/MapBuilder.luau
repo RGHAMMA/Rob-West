@@ -7,7 +7,8 @@
 	Warriors), prairie across the west and middle with the river running
 	through it (the Settlers on its south bank), sagebrush flats down the
 	middle, badlands in the south-east (the Outlaws) and desert in the east.
-	The neutral Trading Post town sits in the very centre (no fighting).
+	The neutral Trading Post town sits in the very centre (no fighting): a
+	western main street built by TownBuilder.
 
 	The ground is Roblox terrain. Faction home areas use the ground of the
 	biome they're in, and their edges are marked with coloured posts. Trees,
@@ -27,6 +28,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
+local TownBuilder = require(script.Parent.TownBuilder)
 
 local MapBuilder = {}
 
@@ -728,57 +730,10 @@ local function buildFactionArea(map: Folder, name: string)
 	end
 end
 
+-- The Trading Post: a western main street (see TownBuilder and Shared/Town),
+-- plus the dirt roads out of town.
 local function buildTown(map: Folder)
-	local town = folder("TradingPost", map)
-
-	Parts.Disc(Vector3.zero, Config.Map.TownRadius, 0.4, 0.2, {
-		Name = "TownSquare",
-		Color = Color3.fromRGB(160, 120, 80),
-		Material = Enum.Material.WoodPlanks,
-		Parent = town,
-	})
-
-	-- Lobby spawn for players who haven't picked a faction yet
-	local lobby = Instance.new("SpawnLocation")
-	lobby.Name = "LobbySpawn"
-	lobby.Anchored = true
-	lobby.Size = Vector3.new(12, 1, 12)
-	lobby.Position = Vector3.new(0, 0.7, 0)
-	lobby.Neutral = false
-	lobby.TeamColor = BrickColor.new(Config.ChoosingTeam.TeamColor)
-	lobby.AllowTeamChangeOnTouch = false
-	lobby.Duration = 0
-	lobby.Color = Color3.fromRGB(200, 170, 120)
-	lobby.Material = Enum.Material.WoodPlanks
-	lobby.Parent = town
-
-	-- Buildings around the square (solid placeholder blocks with signs)
-	local buildings = {
-		{ "Trading Post", 80, Vector3.new(26, 16, 18), Color3.fromRGB(150, 100, 60) },
-		{ "Saloon", 115, Vector3.new(22, 20, 18), Color3.fromRGB(120, 70, 50) },
-		{ "Bounty Board", 190, Vector3.new(12, 10, 2), DARK_WOOD },
-		{ "General Store", 270, Vector3.new(20, 14, 16), Color3.fromRGB(170, 130, 80) },
-		{ "Stables", 305, Vector3.new(24, 12, 16), Color3.fromRGB(110, 80, 50) },
-	}
-	-- Angles keep clear of the roads leaving town (about 37, 152, 220 and 358 degrees)
-	for _, b in buildings do
-		local label, deg, size, color = b[1], b[2], b[3], b[4]
-		local a = math.rad(deg)
-		local pos = Vector3.new(math.cos(a), 0, math.sin(a)) * (Config.Map.TownRadius - 14)
-		local body = Parts.Block({
-			Name = label,
-			Size = size,
-			CFrame = CFrame.lookAt(pos + Vector3.new(0, size.Y / 2, 0), Vector3.new(0, size.Y / 2, 0)),
-			Color = color,
-			Material = Enum.Material.WoodPlanks,
-			Parent = town,
-		})
-		Parts.Label(body, label, Color3.fromRGB(255, 235, 200), 150, size.Y / 2 + 3)
-	end
-
-	-- Big "no fighting" sign in the middle
-	local sign = Parts.Post(Vector3.new(0, 0, 14), 0.5, 9, { Name = "TownSign", Color = WOOD, Parent = town })
-	Parts.Label(sign, "Trading Post - No Fighting", Color3.fromRGB(255, 240, 200), 120, 6)
+	local town = TownBuilder.Build(map)
 
 	-- Dirt roads from town to each faction's camp, and the wagon trail out through the desert
 	local half = Config.Map.GroundSize / 2
@@ -1241,6 +1196,20 @@ function MapBuilder.Build()
 	buildLandmarkSigns(map)
 	buildScenery(map)
 	return map
+end
+
+-- Admin console: tears down just the town (buildings, street, roads out) and builds it again.
+function MapBuilder.RebuildTown(): boolean
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return false
+	end
+	local old = map:FindFirstChild("TradingPost")
+	if old then
+		old:Destroy()
+	end
+	buildTown(map)
+	return true
 end
 
 -- Edit mode helper: throws away the saved map and terrain and builds a fresh one.

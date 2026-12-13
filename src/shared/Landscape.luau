@@ -32,6 +32,7 @@
 local Workspace = game:GetService("Workspace")
 
 local Config = require(script.Parent.Config)
+local Town = require(script.Parent.Town)
 
 local Landscape = {}
 
@@ -421,9 +422,11 @@ end
 Landscape.StationDistance = Landscape.RailwayDistanceAlong(0, 0)
 
 -- Roads: dirt roads from town to each faction's camp, and the wagon trails off each side of the map.
+-- The faction roads leave from whichever end of the town's main street faces the camp.
 Landscape.Roads = {}
 for _, name in Config.FactionOrder do
-	table.insert(Landscape.Roads, { Name = "Road", A = Vector3.zero, B = Config.Factions[name].Center, Width = 14 })
+	local camp = Config.Factions[name].Center
+	table.insert(Landscape.Roads, { Name = "Road", A = Town.GateToward(camp), B = camp, Width = 14 })
 end
 for _, route in Config.Wagons.Routes do
 	table.insert(Landscape.Roads, { Name = "WagonTrail", A = route.Start, B = route.End, Width = 12 })

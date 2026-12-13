@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Town = require(ReplicatedStorage.Shared.Town)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -109,35 +110,27 @@ function GearService.Take(player: Player)
 end
 
 -- Where the pickaxe counter is (for the admin console's Travel tab).
+-- Where a customer stands at the pickaxe counter in the General Store.
 function GearService.ShopPosition(): Vector3
-	local a = math.rad(P.ShopAngleDegrees)
-	return Vector3.new(math.cos(a), 0, math.sin(a)) * P.ShopDistance
+	local spot = Town.Spot("GeneralStoreCounter")
+	return (spot * CFrame.new(0, 0, -3)).Position
 end
 
 local function buildShop()
 	local folder = Instance.new("Folder")
 	folder.Name = "PickaxeShop"
 	folder.Parent = Workspace
-	local pos = GearService.ShopPosition()
+	-- The counter itself is part of the town (TownBuilder); this is just where
+	-- the prompt sits, on the counter top.
+	local spot = Town.Spot("GeneralStoreCounter")
 	local counter = Parts.Block({
 		Name = "PickaxeCounter",
-		Size = Vector3.new(6, 3.5, 3),
-		CFrame = CFrame.lookAt(pos + Vector3.new(0, 1.75, 0), Vector3.new(0, 1.75, 0)),
-		Color = Color3.fromRGB(150, 110, 65),
-		Material = Enum.Material.WoodPlanks,
-		Parent = folder,
-	})
-	-- a pickaxe leaning on the counter
-	Parts.Block({
-		Name = "DisplayShaft",
-		Size = Vector3.new(0.3, 3, 0.3),
-		CFrame = counter.CFrame * CFrame.new(2.2, 1.2, -1.7) * CFrame.Angles(0, 0, math.rad(15)),
-		Color = WOOD,
-		Material = Enum.Material.Wood,
+		Size = Vector3.new(6, 1, 2.4),
+		CFrame = spot * CFrame.new(4, 4, 1.2),
+		Transparency = 1,
 		CanCollide = false,
 		Parent = folder,
 	})
-	Parts.Label(counter, "Pickaxes", Color3.fromRGB(255, 235, 200), 80, 4)
 
 	local prompt = FilteredPrompt.Make(counter, "BuyPickaxe", "Buy pickaxe", "Anyone", 0.5)
 	prompt.ObjectText = Inventory.CostText(P.Cost)

@@ -18,11 +18,14 @@ local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
+local Town = require(ReplicatedStorage.Shared.Town)
 local Inventory = require(script.Parent.Inventory)
+local Parts = require(script.Parent.Parts)
 local FactionService = require(script.Parent.FactionService)
 local WeaponService = require(script.Parent.WeaponService)
 local HorseService = require(script.Parent.HorseService)
@@ -198,6 +201,15 @@ end
 local function buildPlaces()
 	addPlace("Town", function()
 		return Vector3.new(0, 0, 12)
+	end)
+	-- Just inside the door of every building in town (Saloon, GeneralStore, AuctionHouse, Stable...)
+	for _, b in Town.Buildings do
+		addPlace(b.Key, function()
+			return Town.InsideDoor(b)
+		end)
+	end
+	addPlace("SellHorse", function()
+		return (Town.Spot("StableHitchRail") * CFrame.new(0, 0, -6)).Position
 	end)
 	for _, faction in Config.FactionOrder do
 		-- The middle of each faction's spawn area (its camp).
@@ -755,6 +767,34 @@ add("fastlumber", "fastlumber", "Toggle: chopping trees and gathering fallen tre
 	local on = not Workspace:GetAttribute("AdminFastLumber")
 	Workspace:SetAttribute("AdminFastLumber", on)
 	return true, if on then "Fast lumber is on: chopping and gathering take 3 seconds." else "Fast lumber is off: normal times again."
+end)
+
+add("town", "town", "Rebuild the Trading Post town (buildings, street, roads out) from the latest layout", function()
+	if not MapBuilder.RebuildTown() then
+		return false, "There's no map to rebuild the town in."
+	end
+	return true, `Rebuilt the town: {#Town.Buildings} buildings.`
+end, { "rebuildtown" })
+
+local showingTraderSpots = false
+add("traderspots", "traderspots", "Show or hide where the future trader NPCs will stand in each building", function()
+	showingTraderSpots = not showingTraderSpots
+	local n = 0
+	for _, spot in CollectionService:GetTagged("TraderSpot") do
+		if spot:IsA("BasePart") then
+			n += 1
+			spot.Transparency = if showingTraderSpots then 0.3 else 1
+			spot.Color = Color3.fromRGB(80, 200, 255)
+			local label = spot:FindFirstChild("Label")
+			if showingTraderSpots and not label then
+				local gui = Parts.Label(spot, `Trader: {spot:GetAttribute("Building")}`, Color3.fromRGB(150, 230, 255), 80, 4)
+				gui.Name = "Label"
+			elseif not showingTraderSpots and label then
+				label:Destroy()
+			end
+		end
+	end
+	return true, `{if showingTraderSpots then "Showing" else "Hid"} {n} trader spots.`
 end)
 
 add("railcheck", "railcheck", "Check the whole railway for ground poking up over the track (takes you to the first bad spot)", function(player)
