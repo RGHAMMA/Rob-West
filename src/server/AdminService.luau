@@ -37,6 +37,7 @@ local WagonService = require(script.Parent.WagonService)
 local LootService = require(script.Parent.LootService)
 local CosmeticService = require(script.Parent.CosmeticService)
 local BaseService = require(script.Parent.BaseService)
+local GearService = require(script.Parent.GearService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local A = Config.Admin
@@ -228,6 +229,12 @@ local function buildPlaces()
 		end)
 	end
 	-- Where the powder wagons come in from (desert edge) and where they sell.
+	addPlace("PickaxeShop", function()
+		return GearService.ShopPosition() * 0.8
+	end)
+	addPlace("RiverGold", function()
+		return ResourceService.FirstGoldPiece()
+	end)
 	addPlace("WagonTrailStart", function()
 		return Config.Wagons.RouteStart
 	end)
@@ -540,6 +547,57 @@ add("kegs", "kegs [count]", "Spawn powder keg piles in front of you (take powder
 	return true, `Spawned {n} powder keg pile{if n == 1 then "" else "s"}.`
 end, { "keg", "powder" })
 
+add("pickaxe", "pickaxe [off]", "Give yourself a pickaxe (needed for gold rocks), or 'pickaxe off' to take it away", function(player, args)
+	if string.lower(args[1] or "") == "off" then
+		GearService.Take(player)
+		return true, "Pickaxe taken away. Gold rocks won't let you mine now."
+	end
+	if GearService.Give(player) then
+		return true, "Here's a pickaxe. Hold E on a gold rock to mine it."
+	end
+	return false, "You already have a pickaxe. Type 'pickaxe off' to drop it."
+end, { "pick" })
+
+add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of you (1 gold each, no pickaxe needed)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1], 3)
+	local right = root.CFrame.RightVector * Vector3.new(1, 0, 1)
+	for i = 1, n do
+		local spot = spotInFront(root, 8) + right * ((i - (n + 1) / 2) * 2.5)
+		table.insert(adminSpawned, ResourceService.AdminSpawnGoldPiece(spot))
+	end
+	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
+end, { "nugget", "nuggets" })
+
+add("refillgold", "refillgold", "Bring back every picked-up gold piece along the river now", function()
+	local n = ResourceService.RefillGoldPieces()
+	return true, `Brought back {n} gold piece{if n == 1 then "" else "s"}.`
+end)
+
+add("claimtier", "claimtier <1-" .. #Config.Bases.LandClaim.Tiers .. ">", "Set your base's land claim tier (bigger claim and build area)", function(player, args)
+	local n = tonumber(args[1])
+	if not n then
+		local lines = {}
+		for i, tier in Config.Bases.LandClaim.Tiers do
+			table.insert(lines, `{i} {tier.Name} ({tier.ClaimRadius}/{tier.BuildRadius})`)
+		end
+		return false, "Which tier? " .. table.concat(lines, ", ")
+	end
+	return BaseService.SetClaimTier(player, n)
+end, { "claim" })
+
+add("testclaim", "testclaim", "Put a test land claim 60 studs ahead, to try placing a base next to it", function(player)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	table.insert(adminSpawned, BaseService.AdminTestClaim(spotInFront(root, 60)))
+	return true, "Test land claim staked out 60 studs ahead. 'clear' removes it."
+end)
+
 add("lootbag", "lootbag [amount]", "Drop a loot bag in front of you", function(player, args)
 	local root = rootOf(player)
 	if not root then
@@ -575,7 +633,7 @@ add("refill", "refill", "Refill every bandit camp and the ghost town now", funct
 	return true, `Refilled {n} camps.`
 end)
 
-add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, kegs, dummies)", function()
+add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, kegs, gold pieces, test claims, dummies)", function()
 	local n = BotService.AdminClear() + BanditService.AdminClear()
 	for _, thing in adminSpawned do
 		if thing.Parent then
@@ -662,6 +720,21 @@ add("tppos", "tppos <x> <y> <z>", "Teleport to a position (click-teleport uses t
 	return false, "You need to be alive."
 end)
 
+add("tpmap", "tpmap <x> <z>", "Teleport to a spot on the ground (clicking the map uses this)", function(player, args)
+	local x, z = tonumber(args[1]), tonumber(args[2])
+	if not x or not z or x ~= x or z ~= z then
+		return false, "tpmap needs two numbers."
+	end
+	local limit = Config.Map.GroundSize / 2
+	if math.abs(x) > limit or math.abs(z) > limit then
+		return false, "That's off the map."
+	end
+	if teleport(player, groundAt(x, z)) then
+		return true, string.format("Teleported to %.0f, %.0f.", x, z)
+	end
+	return false, "You need to be alive."
+end)
+
 add("speed", "speed [multiplier]", "Walk/ride faster (1 = normal, max 10)", function(player, args)
 	local m = math.clamp(tonumber(args[1]) or (if player:GetAttribute("AdminSpeed") then 1 else 3), 0.25, 10)
 	player:SetAttribute("AdminSpeed", if m == 1 then nil else m)
@@ -735,6 +808,8 @@ add("help", "help", "List every command", function()
 	table.insert(lines, "fly [speed]  -  Toggle flying (WASD, Space up, Shift down)")
 	table.insert(lines, "noclip  -  Toggle walking through walls")
 	table.insert(lines, "clicktp  -  Toggle Ctrl+click to teleport")
+	table.insert(lines, "map  -  Open the map (click it to teleport)")
+	table.insert(lines, "inv  -  Open the inventory")
 	return true, table.concat(lines, "\n")
 end, { "?", "commands" })
 

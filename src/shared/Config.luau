@@ -112,7 +112,7 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 2,
+	LayoutVersion = 3,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -128,6 +128,14 @@ Config.Gathering = {
 	-- Powder kegs (Outlaws hold E to take powder): mostly in the badlands
 	PowderKegs = 10,
 	PowderKegsInBadlands = 0.8, -- the rest go in the desert and sagebrush
+	PowderKegYield = 5, -- one take empties a pile; it vanishes...
+	PowderKegRespawnSeconds = 180, -- ...and a new pile turns up somewhere else 3 minutes later
+	-- Small gold pieces along and in the river: pick up with bare hands for 1 gold
+	GoldPieces = 100,
+	GoldPieceYield = 1,
+	GoldPieceRespawnSeconds = 300, -- each spot gets a new piece 5 minutes after pickup
+	GoldPiecesInWater = 0.4, -- the rest lie on the banks
+	GoldPieceBankDistance = 22, -- how far up the bank they can be
 	PromptHoldSeconds = 1.2,
 	YieldPerGather = 2,
 	UsesBeforeDepleted = 5,
@@ -272,6 +280,16 @@ Config.Combat = {
 -- Bases (tier 1 is free; tier 2 shows the "needs all three resources" loop)
 ---------------------------------------------------------------------------
 
+-- Pickaxe: needed to mine gold rocks (gold pieces by the river don't need one).
+-- Settlers get one free when they join; everyone else buys one at the General Store.
+Config.Pickaxe = {
+	DisplayName = "Pickaxe",
+	Cost = { Gold = 10 },
+	FreeFor = { Settlers = true },
+	ShopAngleDegrees = 270, -- in front of the General Store
+	ShopDistance = 30,
+}
+
 Config.Bases = {
 	TierNames = {
 		Warriors = { "Brush shelter", "Lean-to and fire pit" },
@@ -282,7 +300,21 @@ Config.Bases = {
 	UpgradeCost = {
 		[2] = { Gold = 10, Meat = 5, Hide = 5, Gunpowder = 10 },
 	},
-	MinDistanceBetweenBases = 16,
+	-- Land claims: placing a base claims a circle around it. Nobody else can
+	-- place a base whose claim would overlap yours. You can only build inside
+	-- BuildRadius (building comes later); ClaimRadius is bigger so there's room
+	-- to grow. Later tiers are for sale in a future update (Cost = nil means
+	-- not for sale yet; the admin console can set any tier for testing).
+	LandClaim = {
+		StartTier = 1,
+		Tiers = {
+			{ Name = "Homestead", BuildRadius = 18, ClaimRadius = 45, Cost = nil },
+			{ Name = "Quarter section", BuildRadius = 28, ClaimRadius = 60, Cost = nil },
+			{ Name = "Half section", BuildRadius = 40, ClaimRadius = 80, Cost = nil },
+			{ Name = "Ranch", BuildRadius = 55, ClaimRadius = 105, Cost = nil },
+		},
+		StakeSpacing = 10, -- studs between the stakes around the claim
+	},
 	-- Tier 2 cooking fire heals you faster when you're close to your base
 	HealRadius = 16,
 	HealPerSecond = 4,
@@ -422,6 +454,7 @@ Config.Train = {
 	-- west side of the river, crosses it, swings east past town and leaves through
 	-- the desert. Its route is in Shared/Landscape (Landscape.Railway).
 	TrackClearance = 14, -- no bases or collectors this close to the rails
+	TrackBedHeight = 1.2, -- the gravel bed the rails sit on (keeps them above the grass)
 	Speed = 42, -- studs per second: a horse can catch it, running (32) is hard
 
 	GuardsPerCar = 2,
