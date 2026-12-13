@@ -5,10 +5,12 @@
 	  - Controller: hold L2.
 	  - Phone or tablet: tap the Aim button to aim, tap it again to stop.
 
-	While aiming the camera zooms in (more for the rifle), moves over your
-	shoulder, your mouse turns you, a dot marks the middle of the screen,
-	and your weapon comes up to eye level. Shots are tighter while aiming
-	(the server checks: see CombatService).
+	While aiming with a gun, the camera sits right behind the gun's iron sights
+	(rear notch and front post, see WeaponLooks) and zooms in, so the gun is in
+	the middle of the screen. With the bow, the camera sits just left of the
+	bow, so the bow is slightly right of centre and the dot stays visible.
+	Your mouse turns you, and your head is hidden so it can't block the view.
+	Shots are tighter while aiming (the server checks: see CombatService).
 ]]
 
 local Players = game:GetService("Players")
@@ -29,7 +31,11 @@ local AimController = {}
 
 local AIM_ACTION = "RobWestAim"
 local ZOOM_FOV = { SixShooter = 50, Rifle = 30, Shotgun = 55, Bow = 42 } -- default view is 70
-local SHOULDER_OFFSET = Vector3.new(1.7, 0.4, 0)
+-- Gun: how far behind the rear sight your eye is, and how far above its centre
+local EYE_BEHIND_SIGHT = 0.9
+local EYE_ABOVE_SIGHT = 0.05
+-- Bow: where the camera sits relative to the bow (behind, left, up), in studs
+local BOW_CAMERA = Vector3.new(-0.65, 0.3, 2.8)
 local ZOOM_TWEEN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local aiming = false
@@ -37,6 +43,11 @@ local baseFov = 70
 local baseSensitivity: number? = nil
 local crosshair: Frame? = nil
 local fovTween: Tween? = nil
+-- The normal camera's view, before we move it behind the sights. Roblox's
+-- camera reads its own last view back each frame, so we hand this back to it
+-- first; otherwise the gap between the sights and your real look direction
+-- would add up every frame and the view would drift.
+local trueView: CFrame? = nil
 
 local function isTouch(): boolean
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -70,6 +81,67 @@ local function tweenFov(fov: number)
 	fovTween:Play()
 end
 
+-- Hide your own head and hat while aiming so they can't block the sights
+local function setHeadHidden(hidden: boolean)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local value = if hidden then 1 else 0
+	local head = character:FindFirstChild("Head")
+	if head then
+		for _, thing in head:GetDescendants() do
+			if thing:IsA("Decal") then
+				thing.LocalTransparencyModifier = value
+			end
+		end
+		(head :: BasePart).LocalTransparencyModifier = value
+	end
+	for _, accessory in character:GetChildren() do
+		if accessory:IsA("Accessory") then
+			local handle = accessory:FindFirstChild("Handle")
+			local attachment = handle and handle:FindFirstChildOfClass("Attachment")
+			-- only things worn on the head (hats, hair, glasses)
+			local onHead = attachment and string.find(attachment.Name, "Hat")
+				or attachment and string.find(attachment.Name, "Hair")
+				or attachment and string.find(attachment.Name, "Face")
+			if handle and onHead then
+				(handle :: BasePart).LocalTransparencyModifier = value
+			end
+		end
+	end
+end
+
+-- Puts the camera behind the sights. Runs after the normal camera each frame.
+local function sightCamera(camera: Camera, character: Model)
+	local tool = character:FindFirstChildOfClass("Tool")
+	if not tool then
+		return
+	end
+	local front = tool:FindFirstChild("FrontSight") :: BasePart?
+	local rearL = tool:FindFirstChild("RearSightL") :: BasePart?
+	local rearR = tool:FindFirstChild("RearSightR") :: BasePart?
+	local handle = tool:FindFirstChild("Handle") :: BasePart?
+	if front and rearL and rearR and handle then
+		-- gun: look down the sights, from just behind the rear notch
+		local rear = (rearL.Position + rearR.Position) / 2
+		local forward = front.Position - rear
+		if forward.Magnitude < 0.1 then
+			return
+		end
+		forward = forward.Unit
+		local up = handle.CFrame.UpVector
+		local eye = rear - forward * EYE_BEHIND_SIGHT + up * EYE_ABOVE_SIGHT
+		camera.CFrame = CFrame.lookAt(eye, eye + forward, up)
+		setHeadHidden(true)
+	elseif tool:GetAttribute("Weapon") == "Bow" and handle then
+		-- bow: keep looking where you aim, from just left of and behind the bow
+		local rotation = camera.CFrame.Rotation
+		camera.CFrame = CFrame.new(handle.Position) * rotation * CFrame.new(BOW_CAMERA)
+		setHeadHidden(true)
+	end
+end
+
 local function setAiming(on: boolean)
 	local weaponName = heldRangedWeapon()
 	if on and not weaponName then
@@ -89,7 +161,6 @@ local function setAiming(on: boolean)
 		tweenFov(ZOOM_FOV[weaponName :: string] or 50)
 		if h then
 			h.AutoRotate = false
-			TweenService:Create(h, ZOOM_TWEEN, { CameraOffset = SHOULDER_OFFSET }):Play()
 		end
 		-- slower mouse while zoomed in, so small adjustments are easy
 		pcall(function()
@@ -100,8 +171,8 @@ local function setAiming(on: boolean)
 		tweenFov(baseFov)
 		if h then
 			h.AutoRotate = true
-			TweenService:Create(h, ZOOM_TWEEN, { CameraOffset = Vector3.zero }):Play()
 		end
+		setHeadHidden(false)
 		if baseSensitivity then
 			local restore = baseSensitivity
 			pcall(function()
@@ -112,6 +183,10 @@ local function setAiming(on: boolean)
 		if not isTouch() then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		end
+		if trueView and camera then
+			camera.CFrame = trueView
+		end
+		trueView = nil
 	end
 	if crosshair then
 		crosshair.Visible = on
@@ -195,6 +270,13 @@ end
 
 function AimController.Start()
 	buildCrosshair()
+	-- just before the normal camera: give it back its own view (see trueView)
+	RunService:BindToRenderStep("RobWestAimRestore", Enum.RenderPriority.Camera.Value - 1, function()
+		local camera = Workspace.CurrentCamera
+		if aiming and trueView and camera then
+			camera.CFrame = trueView
+		end
+	end)
 	-- runs after the default camera each frame
 	RunService:BindToRenderStep("RobWestAim", Enum.RenderPriority.Camera.Value + 2, function()
 		if not aiming then
@@ -203,16 +285,23 @@ function AimController.Start()
 		if not isTouch() then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter -- the mouse turns you
 		end
-		-- face where the camera looks (not while riding: the horse steers)
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local camera = Workspace.CurrentCamera
-		if root and camera and not character:GetAttribute("Mounted") then
+		if not character or not camera then
+			return
+		end
+		-- where you're really looking (the normal camera), for the aim pose
+		trueView = camera.CFrame
+		CombatAnimation.SetAimLook(camera.CFrame.LookVector)
+		-- face where the camera looks (not while riding: the horse steers)
+		if root and not character:GetAttribute("Mounted") then
 			local look = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
 			if look.Magnitude > 0.1 then
 				root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
 			end
 		end
+		sightCamera(camera, character)
 	end)
 	if player.Character then
 		watchCharacter(player.Character)

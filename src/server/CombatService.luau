@@ -169,7 +169,20 @@ local function doMelee(player: Player, character: Model, root: BasePart, weapon)
 	end
 end
 
--- Fires one or more hitscan shots (bullets, arrows or pellets).
+-- Damage multiplier at a distance: 1 up close, sliding gradually down to
+-- MinDamageFraction between FalloffStart and FalloffEnd (see Config.Weapons).
+-- Weapons without falloff numbers (shotgun, bow) always do full damage.
+local function falloff(weaponName: string, distance: number): number
+	local weapon = Config.Weapons[weaponName]
+	local start, finish = weapon and weapon.FalloffStart, weapon and weapon.FalloffEnd
+	if not start or not finish or finish <= start then
+		return 1
+	end
+	local t = math.clamp((distance - start) / (finish - start), 0, 1)
+	return 1 - t * (1 - (weapon.MinDamageFraction or 0.5))
+end
+
+-- Fires one or more hitscan shots (bullets or pellets).
 local function doRanged(player: Player, character: Model, weaponName: string, aim: Vector3, damage: number, range: number, spreadDegrees: number, pellets: number)
 	local head = character:FindFirstChild("Head") :: BasePart?
 	if not head then
@@ -197,7 +210,8 @@ local function doRanged(player: Player, character: Model, weaponName: string, ai
 		Remotes.Effect:FireAllClients("Tracer", weaponName, origin, hitPosition)
 		if result then
 			local target = resolveTarget(result.Instance)
-			if target and applyHit(player, target, damage, "Ranged") then
+			local dealt = damage * falloff(weaponName, (hitPosition - origin).Magnitude)
+			if target and applyHit(player, target, dealt, "Ranged") then
 				anyHit = true
 			end
 		end

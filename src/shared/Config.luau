@@ -190,6 +190,11 @@ Config.Weapons = {
 		Kind = "Ranged",
 		Damage = 16,
 		Range = 160,
+		-- Damage falls off gradually: full damage up to FalloffStart studs, then
+		-- shrinks steadily to MinDamageFraction of it at FalloffEnd (and beyond)
+		FalloffStart = 40,
+		FalloffEnd = 160,
+		MinDamageFraction = 0.45,
 		Cooldown = 0.3,
 		SpreadDegrees = 0.6, -- quick at mid range
 		TracerColor = Color3.fromRGB(255, 230, 140),
@@ -250,8 +255,11 @@ Config.Weapons = {
 	Rifle = {
 		DisplayName = "Rifle",
 		Kind = "Ranged",
-		Damage = 45,
-		Range = 400, -- slow, but long range
+		Damage = 45, -- almost 3x the six-shooter
+		Range = 450, -- slow, but long range
+		FalloffStart = 180, -- keeps full damage much further out than the six-shooter
+		FalloffEnd = 450,
+		MinDamageFraction = 0.55,
 		Cooldown = 1.8,
 		SpreadDegrees = 0.2,
 		TracerColor = Color3.fromRGB(255, 245, 200),

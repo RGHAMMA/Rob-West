@@ -483,9 +483,31 @@ local function spawnDummy(position: Vector3, facing: Vector3): Model?
 	end
 	local lastHealth = humanoid.Health
 	local lastHit = 0
+	local head = model:FindFirstChild("Head") :: BasePart?
 	humanoid.HealthChanged:Connect(function(health)
 		if health < lastHealth then
 			lastHit = os.clock()
+			-- float the damage number up from its head (handy for checking falloff)
+			if head then
+				local gui = Instance.new("BillboardGui")
+				gui.Size = UDim2.fromOffset(90, 34)
+				gui.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 2.5, 0)
+				gui.AlwaysOnTop = true
+				gui.MaxDistance = 600
+				local label = Instance.new("TextLabel")
+				label.BackgroundTransparency = 1
+				label.Size = UDim2.fromScale(1, 1)
+				label.Font = Enum.Font.GothamBold
+				label.TextScaled = true
+				label.TextColor3 = Color3.fromRGB(255, 220, 90)
+				label.TextStrokeTransparency = 0.3
+				label.Text = string.format("-%d", math.floor(lastHealth - health + 0.5))
+				label.Parent = gui
+				gui.Parent = head
+				task.delay(1.2, function()
+					gui:Destroy()
+				end)
+			end
 		end
 		lastHealth = health
 	end)
@@ -522,6 +544,21 @@ add("dummy", "dummy [count]", "Spawn target dummies to practise on (they heal af
 	end
 	return true, `Spawned {n} target dumm{if n == 1 then "y" else "ies"} 24 studs ahead.`
 end, { "dummies", "target" })
+
+add("rangedummies", "rangedummies", "Target dummies at 30, 100, 200 and 350 studs, to test gun range and damage falloff", function(player)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	for _, distance in { 30, 100, 200, 350 } do
+		local spot = spotInFront(root, distance)
+		local dummy = spawnDummy(spot, root.Position - spot)
+		if dummy then
+			table.insert(adminSpawned, dummy)
+		end
+	end
+	return true, "Spawned dummies at 30, 100, 200 and 350 studs. Damage numbers pop up when you hit them."
+end, { "range" })
 
 add("goldrock", "goldrock [count]", "Spawn rich gold rocks in front of you", function(player, args)
 	local root = rootOf(player)
