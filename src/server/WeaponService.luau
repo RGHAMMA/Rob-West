@@ -95,6 +95,25 @@ function WeaponService.Give(player: Player, weaponName: string): boolean
 	return true
 end
 
+-- Takes one non-starter weapon away (dropping it). Returns false if they don't own it.
+function WeaponService.Remove(player: Player, weaponName: string): boolean
+	if not WeaponService.Owns(player, weaponName) then
+		return false
+	end
+	owned[player][weaponName] = nil
+	for _, container in { player:FindFirstChild("StarterGear"), player:FindFirstChildOfClass("Backpack"), player.Character, player:FindFirstChild("StoredItems") } do
+		if container then
+			for _, tool in container:GetChildren() do
+				if tool:IsA("Tool") and tool:GetAttribute("Weapon") == weaponName and not tool:GetAttribute("Starter") then
+					tool:Destroy()
+				end
+			end
+		end
+	end
+	publishOwned(player)
+	return true
+end
+
 -- Removes every non-starter weapon (for the loot bag) and returns their names.
 function WeaponService.TakeAll(player: Player): { string }
 	local taken = {}
@@ -102,7 +121,7 @@ function WeaponService.TakeAll(player: Player): { string }
 		table.insert(taken, name)
 	end
 	owned[player] = {}
-	for _, container in { player:FindFirstChild("StarterGear"), player:FindFirstChildOfClass("Backpack"), player.Character } do
+	for _, container in { player:FindFirstChild("StarterGear"), player:FindFirstChildOfClass("Backpack"), player.Character, player:FindFirstChild("StoredItems") } do
 		if container then
 			for _, tool in container:GetChildren() do
 				if tool:IsA("Tool") and tool:GetAttribute("Weapon") and not tool:GetAttribute("Starter") then
