@@ -40,52 +40,168 @@ local folder: Folder
 local active = 0
 local rng = Random.new()
 
-local function buildWagon(cf: CFrame): (Model, BasePart)
+-- Parts that move on their own while the wagon rolls (horse legs swing,
+-- wheels turn). Pivot is relative to the wagon bed; Local is relative to the pivot.
+type Moving = { Part: BasePart, Pivot: CFrame, Local: CFrame, Kind: string, Phase: number, Radius: number }
+
+local WOOD = Color3.fromRGB(120, 82, 50)
+local PAINT = Color3.fromRGB(72, 98, 128) -- faded blue wagon box
+local WHEEL_RED = Color3.fromRGB(150, 48, 36)
+local IRON = Color3.fromRGB(45, 43, 42)
+local CANVAS = Color3.fromRGB(236, 228, 206)
+local HORSE = Color3.fromRGB(96, 62, 38)
+local HORSE_DARK = Color3.fromRGB(45, 30, 20)
+local LEATHER = Color3.fromRGB(40, 28, 20)
+
+local BED_Y = 2.5 -- the bed's centre above the ground (the model's pivot)
+local HORSE_Z = -12 -- the horse's centre, in front of the wagon
+
+-- Builds a covered wagon pulled by a draft horse. cf is the ground under the
+-- middle of the wagon, facing the way it drives (-Z is forward).
+local function buildWagon(cf: CFrame): (Model, BasePart, { Moving })
 	local model = Instance.new("Model")
 	model.Name = "SupplyWagon"
-	local bed = Parts.Block({
-		Name = "WagonBed",
-		Size = Vector3.new(6, 1.5, 10),
-		CFrame = cf * CFrame.new(0, 2.5, 0),
-		Color = Color3.fromRGB(120, 82, 50),
-		Material = Enum.Material.Wood,
-		CanCollide = false,
-		Parent = model,
-	})
-	-- canvas cover
-	Parts.Block({
-		Name = "Cover",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(9, 6, 6),
-		CFrame = cf * CFrame.new(0, 3.5, 0.5) * CFrame.Angles(0, math.rad(90), 0),
-		Color = Color3.fromRGB(235, 225, 200),
-		Material = Enum.Material.Fabric,
-		CanCollide = false,
-		Parent = model,
-	})
-	for _, offset in { Vector3.new(3.3, 1.6, 3.5), Vector3.new(-3.3, 1.6, 3.5), Vector3.new(3.3, 1.6, -3.5), Vector3.new(-3.3, 1.6, -3.5) } do
-		Parts.Block({
-			Name = "Wheel",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.4, 3.2, 3.2),
-			CFrame = cf * CFrame.new(offset),
-			Color = Color3.fromRGB(70, 50, 30),
+	local moving: { Moving } = {}
+	local bedCf = cf * CFrame.new(0, BED_Y, 0)
+	local function part(name: string, size: Vector3, at: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): BasePart
+		return Parts.Block({
+			Name = name,
+			Size = size,
+			CFrame = bedCf * at,
+			Color = color,
+			Material = material or Enum.Material.Wood,
+			Shape = shape or Enum.PartType.Block,
 			CanCollide = false,
 			Parent = model,
 		})
 	end
-	-- the horse pulling it (simple block horse)
-	Parts.Block({
-		Name = "DraftHorse",
-		Size = Vector3.new(2.4, 2.6, 5.5),
-		CFrame = cf * CFrame.new(0, 4, -9),
-		Color = Color3.fromRGB(100, 70, 45),
-		Material = Enum.Material.Fabric,
-		CanCollide = false,
-		Parent = model,
-	})
+
+	-- the box: plank floor, painted sides with plank lines, end boards
+	local bed = part("WagonBed", Vector3.new(6, 0.5, 11), CFrame.new(), WOOD, Enum.Material.WoodPlanks)
+	for _, x in { -3, 3 } do
+		part("SideBoard", Vector3.new(0.3, 1.7, 11), CFrame.new(x, 1.1, 0), PAINT, Enum.Material.WoodPlanks)
+		for _, y in { 0.6, 1.2 } do
+			part("PlankLine", Vector3.new(0.34, 0.08, 11.02), CFrame.new(x, y, 0), PAINT:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Wood)
+		end
+		part("SideRail", Vector3.new(0.4, 0.2, 11.2), CFrame.new(x, 2, 0), WOOD, Enum.Material.Wood)
+		for _, z in { -5.3, -1.8, 1.8, 5.3 } do
+			part("Stake", Vector3.new(0.38, 1.8, 0.3), CFrame.new(x, 1.1, z), WOOD:Lerp(Color3.new(0, 0, 0), 0.2))
+		end
+	end
+	for _, z in { -5.45, 5.45 } do
+		part("EndBoard", Vector3.new(6, 1.7, 0.3), CFrame.new(0, 1.1, z), PAINT, Enum.Material.WoodPlanks)
+	end
+	part("Axle", Vector3.new(7.4, 0.35, 0.35), CFrame.new(0, -0.4, 3.6), IRON, Enum.Material.Metal)
+	part("Axle", Vector3.new(7.4, 0.35, 0.35), CFrame.new(0, -0.8, -3.6), IRON, Enum.Material.Metal)
+
+	-- canvas bonnet: panels round an arch, with wooden bows showing through
+	local archY, archR, panels = 2.0, 3.15, 8
+	for i = 1, panels do
+		local angle = math.pi * (i - 0.5) / panels -- 0 = right side, pi = left side
+		local x, y = math.cos(angle) * archR, math.sin(angle) * archR
+		local width = 2 * archR * math.sin(math.pi / panels / 2) + 0.08
+		local tilt = CFrame.new(x, archY + y, 0) * CFrame.Angles(0, 0, angle - math.pi / 2)
+		part("Canvas", Vector3.new(width, 0.12, 9), tilt * CFrame.new(0, 0, 0.6), CANVAS, Enum.Material.Fabric)
+		for _, z in { -3.3, -0.6, 2.1, 4.8 } do
+			part("Bow", Vector3.new(width, 0.16, 0.3), tilt * CFrame.new(0, -0.02, z), CANVAS:Lerp(Color3.new(0, 0, 0), 0.12), Enum.Material.Fabric)
+		end
+	end
+	-- cargo you can see through the back: powder kegs
+	for _, x in { -1.4, 1.4 } do
+		Parts.Barrel(bedCf * CFrame.new(x, 0.25, 3.4) * CFrame.Angles(0, math.pi, 0), { Parent = model, Scale = 0.7 })
+	end
+	Parts.Barrel(bedCf * CFrame.new(0, 0.25, 1.2) * CFrame.Angles(0, math.pi, 0), { Parent = model, Scale = 0.7 })
+	-- water barrel strapped to the side, and the driver's bench
+	Parts.Barrel(bedCf * CFrame.new(3.8, -0.3, 0.5) * CFrame.Angles(0, -math.pi / 2, 0), { Parent = model, Scale = 0.45, Label = "WATER", Band = Color3.fromRGB(60, 80, 110) })
+	part("Bench", Vector3.new(5, 0.35, 1.3), CFrame.new(0, 1.9, -4.6), WOOD)
+	part("BenchBack", Vector3.new(5, 0.9, 0.2), CFrame.new(0, 2.4, -4.0), WOOD)
+	part("Footboard", Vector3.new(5, 0.25, 1.6), CFrame.new(0, 0.9, -6.1) * CFrame.Angles(math.rad(-30), 0, 0), WOOD)
+
+	-- wheels: spoked, red, with iron tyres (they turn as the wagon rolls)
+	for _, spec in { { Z = 3.6, R = 2.2, Y = 2.2 }, { Z = -3.6, R = 1.75, Y = 1.75 } } do
+		for _, x in { -3.55, 3.55 } do
+			local pivot = CFrame.new(x, spec.Y - BED_Y, spec.Z)
+			local function wheelPart(name: string, size: Vector3, localCf: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?)
+				local p = part(name, size, pivot * localCf, color, material, shape)
+				table.insert(moving, { Part = p, Pivot = pivot, Local = localCf, Kind = "Wheel", Phase = 0, Radius = spec.R })
+			end
+			local d = spec.R * 2
+			wheelPart("Tyre", Vector3.new(0.3, d, d), CFrame.new(), IRON, Enum.Material.Metal, Enum.PartType.Cylinder)
+			wheelPart("Felloe", Vector3.new(0.34, d - 0.35, d - 0.35), CFrame.new(), WHEEL_RED:Lerp(Color3.new(0, 0, 0), 0.45), Enum.Material.Wood, Enum.PartType.Cylinder)
+			local out = if x > 0 then 0.12 else -0.12
+			for k = 0, 5 do
+				wheelPart("Spoke", Vector3.new(0.16, d - 0.6, 0.2), CFrame.new(out, 0, 0) * CFrame.Angles(math.rad(k * 30), 0, 0), WHEEL_RED, Enum.Material.Wood)
+			end
+			wheelPart("Hub", Vector3.new(0.7, 0.8, 0.8), CFrame.new(out, 0, 0), IRON, Enum.Material.Metal, Enum.PartType.Cylinder)
+		end
+	end
+
+	-- shafts from the front axle along each side of the horse to its collar
+	for _, x in { -1.65, 1.65 } do
+		local a, b = Vector3.new(x * 0.9, -0.6, -3.6), Vector3.new(x, 2.0, HORSE_Z - 2.6)
+		part("Shaft", Vector3.new(0.3, 0.3, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), WOOD)
+	end
+
+	-- the draft horse
+	local h = CFrame.new(0, -BED_Y, HORSE_Z) -- ground under the horse, relative to the bed
+	part("HorseBody", Vector3.new(2.6, 2.6, 4.6), h * CFrame.new(0, 4.6, 0), HORSE, Enum.Material.SmoothPlastic)
+	part("HorseChest", Vector3.new(2.7, 2.7, 2.7), h * CFrame.new(0, 4.65, -2.2), HORSE, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	part("HorseRump", Vector3.new(2.8, 2.8, 2.8), h * CFrame.new(0, 4.7, 2.1), HORSE, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	part("HorseNeck", Vector3.new(1.4, 3.2, 1.7), h * CFrame.new(0, 6.3, -3.1) * CFrame.Angles(math.rad(-35), 0, 0), HORSE, Enum.Material.SmoothPlastic)
+	part("HorseMane", Vector3.new(0.35, 3.3, 0.6), h * CFrame.new(0, 6.6, -2.55) * CFrame.Angles(math.rad(-35), 0, 0), HORSE_DARK, Enum.Material.Fabric)
+	part("HorseHead", Vector3.new(1.15, 1.25, 2.6), h * CFrame.new(0, 7.3, -4.7) * CFrame.Angles(math.rad(-30), 0, 0), HORSE, Enum.Material.SmoothPlastic)
+	part("HorseMuzzle", Vector3.new(1.05, 1.05, 0.9), h * CFrame.new(0, 6.65, -5.8) * CFrame.Angles(math.rad(-30), 0, 0), HORSE_DARK, Enum.Material.SmoothPlastic)
+	part("Blaze", Vector3.new(0.3, 0.06, 1.8), h * CFrame.new(0, 7.95, -4.8) * CFrame.Angles(math.rad(-30), 0, 0), Color3.fromRGB(235, 230, 220), Enum.Material.SmoothPlastic)
+	for _, x in { -0.35, 0.35 } do
+		part("HorseEar", Vector3.new(0.25, 0.6, 0.25), h * CFrame.new(x, 8.2, -3.9), HORSE_DARK, Enum.Material.SmoothPlastic)
+		part("Blinker", Vector3.new(0.08, 0.5, 0.5), h * CFrame.new(x * 1.75, 7.5, -4.6), LEATHER, Enum.Material.Leather)
+	end
+	part("HorseTail", Vector3.new(0.45, 2.6, 0.5), h * CFrame.new(0, 4.4, 3.5) * CFrame.Angles(math.rad(20), 0, 0), HORSE_DARK, Enum.Material.Fabric)
+	-- harness: collar, hames, back strap, traces back to the wagon, reins to the bench
+	part("Collar", Vector3.new(0.6, 2.7, 2.7), h * CFrame.new(0, 5.6, -2.9) * CFrame.Angles(math.rad(-20), math.rad(90), 0), LEATHER, Enum.Material.Leather, Enum.PartType.Cylinder)
+	part("Hames", Vector3.new(0.35, 0.35, 0.35), h * CFrame.new(0, 7.1, -3.4), Color3.fromRGB(190, 160, 60), Enum.Material.Metal, Enum.PartType.Ball)
+	part("BackStrap", Vector3.new(2.75, 0.5, 0.6), h * CFrame.new(0, 5, 0), LEATHER, Enum.Material.Leather)
+	part("Bridle", Vector3.new(1.25, 0.2, 0.2), h * CFrame.new(0, 6.95, -5.4) * CFrame.Angles(math.rad(-30), 0, 0), LEATHER, Enum.Material.Leather)
+	local function strap(name: string, a: Vector3, b: Vector3, thick: number)
+		part(name, Vector3.new(thick, thick, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), LEATHER, Enum.Material.Leather)
+	end
+	for _, x in { -1.35, 1.35 } do
+		strap("Trace", Vector3.new(x, 4.6 - BED_Y, HORSE_Z - 2.4), Vector3.new(x * 1.6, 0.2, -5.6), 0.18)
+		strap("Rein", Vector3.new(x * 0.45, 6.9 - BED_Y, HORSE_Z - 5.3), Vector3.new(x * 0.6, 2.4, -4.8), 0.08)
+	end
+	-- legs swing as it walks (feathered white hooves like a draft horse)
+	for _, leg in { { X = -0.8, Z = -1.9, Phase = 0 }, { X = 0.8, Z = -1.9, Phase = math.pi }, { X = -0.8, Z = 1.9, Phase = math.pi }, { X = 0.8, Z = 1.9, Phase = 0 } } do
+		local pivot = h * CFrame.new(leg.X, 3.6, leg.Z)
+		for _, piece in { { Name = "HorseLeg", Size = Vector3.new(0.8, 3.1, 0.8), Y = -1.55, Color = HORSE }, { Name = "Hoof", Size = Vector3.new(1, 0.6, 1), Y = -3.3, Color = Color3.fromRGB(230, 222, 205) } } do
+			local localCf = CFrame.new(0, piece.Y, 0)
+			local p = part(piece.Name, piece.Size, pivot * localCf, piece.Color, Enum.Material.SmoothPlastic)
+			table.insert(moving, { Part = p, Pivot = pivot, Local = localCf, Kind = "Leg", Phase = leg.Phase, Radius = 0 })
+		end
+	end
+
 	model.PrimaryPart = bed
-	return model, bed
+	return model, bed, moving
+end
+
+-- Swings the horse's legs and turns the wheels after the wagon has moved.
+local function animateWagon(bed: BasePart, moving: { Moving }, travelled: number)
+	local bedCf = bed.CFrame
+	local stride = travelled / 3.2 -- one leg cycle every ~6.4 studs
+	for _, m in moving do
+		local turn
+		if m.Kind == "Leg" then
+			turn = CFrame.Angles(math.sin(stride * math.pi + m.Phase) * math.rad(28), 0, 0)
+		else
+			turn = CFrame.Angles(-travelled / m.Radius, 0, 0)
+		end
+		m.Part.CFrame = bedCf * m.Pivot * turn * m.Local
+	end
+end
+
+-- Ground height for the wagon: terrain and bridges, ignoring anything well
+-- above where the wagon is (roofs, trees, signs).
+local function groundAt(x: number, z: number, near: number): number
+	return Zones.GroundY(x, z, near + 8)
 end
 
 -- The guard riding shotgun at the front of the wagon. Returns the guard model.
@@ -113,9 +229,9 @@ local function addGuard(model: Model, bed: BasePart): Model?
 	humanoid.Health = GUARD.Health
 	humanoid.WalkSpeed = 0
 	local root = guard:FindFirstChild("HumanoidRootPart") :: BasePart
-	-- stand at the front of the bed, facing forward
+	-- ride shotgun standing on the driver's bench, facing forward
 	local _, size = guard:GetBoundingBox()
-	guard:PivotTo(bed.CFrame * CFrame.new(0, 0.75 + size.Y / 2, -4.2))
+	guard:PivotTo(bed.CFrame * CFrame.new(1.2, 2.08 + size.Y / 2, -4.6))
 	root.Anchored = true
 	guard.Parent = model
 	return guard
@@ -123,7 +239,7 @@ end
 
 local function launch()
 	local from, to = W.RouteStart, W.RouteEnd
-	local model, bed = buildWagon(CFrame.lookAt(from, to))
+	local model, bed, moving = buildWagon(CFrame.lookAt(from, to))
 	if not Zones.IsInTown(to) then
 		warn("[Wagons] Config.Wagons.RouteEnd should be in the middle of town")
 	end
@@ -223,18 +339,35 @@ local function launch()
 
 	departedEvent:Fire(model)
 
-	-- Moves the wagon from a to b (facing b) at wagon speed.
-	-- (The model's pivot is its wagon bed, 2.5 studs above the ground; the guard turns with it.)
+	-- Moves the wagon from a to b (facing b) at wagon speed, following the
+	-- ground: each axle sits on the terrain (the rendered terrain is a little
+	-- above y=0, so a flat y would leave it half sunk), and it tilts on slopes.
+	-- The model's pivot is its wagon bed, BED_Y above the ground; the guard rides along.
+	local groundY = 0
+	local rolled = 0
+	local function place(pos: Vector3, dir: Vector3)
+		local rear, front = pos - dir * 3.6, pos + dir * 3.6
+		local rearY = groundAt(rear.X, rear.Z, groundY)
+		local frontY = groundAt(front.X, front.Z, groundY)
+		groundY = (rearY + frontY) / 2
+		local rearP, frontP = Vector3.new(rear.X, rearY, rear.Z), Vector3.new(front.X, frontY, front.Z)
+		local centre = (rearP + frontP) / 2
+		model:PivotTo(CFrame.lookAt(centre, centre + (frontP - rearP)) * CFrame.new(0, BED_Y, 0))
+		animateWagon(bed, moving, rolled)
+	end
 	local function drive(a: Vector3, b: Vector3)
-		local dir = (b - a).Unit
-		local length = (b - a).Magnitude
-		local startPivot = CFrame.lookAt(a, b) * CFrame.new(0, 2.5, 0)
-		model:PivotTo(startPivot)
+		local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+		local dir = flat.Unit
+		local length = flat.Magnitude
+		local start = Vector3.new(a.X, 0, a.Z)
+		place(start, dir)
 		local travelled = 0
 		while travelled < length and model.Parent do
-			local dt = task.wait(0.1)
-			travelled = math.min(length, travelled + W.Speed * dt)
-			model:PivotTo(startPivot + dir * travelled)
+			local dt = task.wait(0.05)
+			local step = math.min(length - travelled, W.Speed * dt)
+			travelled += step
+			rolled += step
+			place(start + dir * travelled, dir)
 		end
 	end
 

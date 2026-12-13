@@ -111,50 +111,77 @@ local function buildGoldRock(model: Model, pos: Vector3, rich: boolean): BasePar
 	return rock
 end
 
--- A stack of powder kegs on a pallet
+-- Ground height at a spot (terrain only, so trees and roofs don't count).
+-- The rendered terrain surface sits a little above y=0, so anything placed
+-- with y=0 looks sunk (same fix as the wild horses).
+local function terrainY(x: number, z: number): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+	local hit = Workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -400, 0), params)
+	return if hit then hit.Position.Y else Landscape.HeightAt(x, z)
+end
+
+-- A stack of powder-keg barrels on a pallet
 local function buildPowderKegs(model: Model, pos: Vector3): BasePart
-	local base = CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+	local ground = terrainY(pos.X, pos.Z)
+	local base = CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
 	local pallet = Parts.Block({
 		Name = "Pallet",
-		Size = Vector3.new(7, 0.6, 7),
-		CFrame = base * CFrame.new(0, 0.3, 0),
+		Size = Vector3.new(7.5, 0.5, 7.5),
+		CFrame = base * CFrame.new(0, 0.25, 0),
 		Color = Color3.fromRGB(110, 80, 52),
 		Material = Enum.Material.WoodPlanks,
 		Parent = model,
 	})
-	local spots = { Vector3.new(-1.6, 1.8, -1.6), Vector3.new(1.6, 1.8, -1.6), Vector3.new(-1.6, 1.8, 1.6), Vector3.new(1.6, 1.8, 1.6), Vector3.new(0, 4.6, 0) }
-	for _, offset in spots do
+	for _, x in { -2.6, 0, 2.6 } do
 		Parts.Block({
-			Name = "PowderKeg",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(2.8, 2.6, 2.6),
-			CFrame = base * CFrame.new(offset) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(96, 70, 46),
+			Name = "PalletSkid",
+			Size = Vector3.new(0.8, 0.4, 7.7),
+			CFrame = base * CFrame.new(x, 0.15, 0),
+			Color = Color3.fromRGB(85, 60, 38),
 			Material = Enum.Material.Wood,
+			CanCollide = false,
 			Parent = model,
 		})
 	end
+	-- four barrels standing on the pallet with their plates facing out, one lying across the top
+	for _, spot in { Vector2.new(-1.7, -1.7), Vector2.new(1.7, -1.7), Vector2.new(-1.7, 1.7), Vector2.new(1.7, 1.7) } do
+		local outward = Vector3.new(spot.X, 0, spot.Y)
+		local at = base * CFrame.new(spot.X, 0.5, spot.Y)
+		-- the plate is on the barrel's front (-Z), so look away from the centre
+		Parts.Barrel(CFrame.lookAt(at.Position, at.Position + base:VectorToWorldSpace(outward)), { Parent = model })
+	end
+	Parts.Barrel(base * CFrame.new(0, 3.95, 0), { Parent = model, Lying = true, Scale = 0.9 })
+	-- a loose barrel beside the pile
+	Parts.Barrel(base * CFrame.new(5.2, 0, 1) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { Parent = model, Scale = 0.85 })
 	return pallet
 end
 
 local function buildPowderDepot(model: Model, pos: Vector3): BasePart
+	local ground = terrainY(pos.X, pos.Z)
+	local at = Vector3.new(pos.X, ground, pos.Z)
 	local crate = Parts.Block({
 		Name = "Depot",
 		Size = Vector3.new(6, 4, 6),
-		Position = pos + Vector3.new(0, 2, 0),
+		Position = at + Vector3.new(0, 2, 0),
 		Color = Color3.fromRGB(95, 80, 60),
 		Material = Enum.Material.WoodPlanks,
 		Parent = model,
 	})
-	Parts.Block({
-		Name = "Keg",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(2.2, 2, 2),
-		CFrame = CFrame.new(pos + Vector3.new(0, 5.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Config.ResourceInfo.Gunpowder.Color,
-		Material = Enum.Material.Wood,
-		Parent = model,
-	})
+	for _, y in { 0.4, 3.6 } do
+		Parts.Block({
+			Name = "CrateBand",
+			Size = Vector3.new(6.15, 0.4, 6.15),
+			Position = at + Vector3.new(0, y, 0),
+			Color = Color3.fromRGB(70, 55, 40),
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	Parts.Barrel(CFrame.new(at + Vector3.new(0, 4, 0)), { Parent = model, Scale = 0.8 })
 	return crate
 end
 
@@ -589,15 +616,6 @@ end
 
 local goldPiecesFolder: Folder
 local goldPieceRespawns: { () -> () } = {} -- for the admin "refill" command
-
-local function terrainY(x: number, z: number): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { Workspace.Terrain }
-	params.IgnoreWater = true
-	local hit = Workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -400, 0), params)
-	return if hit then hit.Position.Y else Landscape.HeightAt(x, z)
-end
 
 -- Spots spread evenly along the river: some on the riverbed, the rest on the
 -- banks. Kept away from bridges. Same spots on every server.

@@ -259,7 +259,15 @@ local function buildPlaces()
 	end
 	addPlace("Train", function()
 		local running, carPositions = TrainService.GetHeistInfo()
-		return if running and carPositions[#carPositions] then carPositions[#carPositions] + Vector3.new(0, 4, 0) else nil
+		-- into the nitro car in the middle, beside the safe
+		local i = math.ceil(#carPositions / 2)
+		local middle, ahead = carPositions[i], carPositions[i - 1]
+		if not running or not middle then
+			return nil
+		end
+		local forward = if ahead then (ahead - middle) * Vector3.new(1, 0, 1) else Vector3.zero
+		forward = if forward.Magnitude > 0 then forward.Unit else Vector3.zero
+		return middle + forward * 5 + Vector3.new(0, 3.5, 0)
 	end)
 	addPlace("Wagon", function()
 		local wagon = WagonService.GetActive()[1]
@@ -741,6 +749,21 @@ add("train", "train", "Send the Nitro Express out right now", function()
 end)
 
 local EVENTS = keys(Config.Events.Info)
+
+add("trainladder", "trainladder [back]", "Put yourself beside the Nitro Express's front (or back) ladder to test climbing aboard (starts a train if none is running)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local which = string.lower(args[1] or "")
+	local spot = TrainService.LadderSpot(which)
+	if not spot then
+		TrainService.StartNow()
+		return true, "No train was running, so one is coming through the pass now. Run 'trainladder' again in a few seconds."
+	end
+	root.CFrame = spot
+	return true, `You're beside the {if which == "back" then "caboose" else "engine"} ladder. Keep up with the train and press the "Climb aboard" prompt.`
+end, { "ladder" })
 
 add("event", "event <" .. table.concat(EVENTS, "|") .. ">", "Start a weekly event right now", function(_, args)
 	local name = match(args[1], EVENTS)

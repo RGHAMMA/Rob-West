@@ -414,6 +414,11 @@ function HorseService.GetRiddenHorse(player: Player): Model?
 	return nil
 end
 
+-- Gets a player off their horse (e.g. climbing onto the train from the saddle).
+function HorseService.Dismount(player: Player)
+	dismount(player)
+end
+
 giveHorse = function(player: Player, breed: string, cf: CFrame): Horse
 	local model, body = buildHorseModel(breed, cf)
 	-- saddle in the owner's faction colour

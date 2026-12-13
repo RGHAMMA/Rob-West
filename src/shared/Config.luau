@@ -112,7 +112,7 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 5,
+	LayoutVersion = 6,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -506,7 +506,7 @@ Config.Train = {
 	TrackBedHeight = 3, -- the railway runs on a raised gravel embankment this high (sloped sides)
 	Speed = 42, -- studs per second: a horse can catch it, running (32) is hard
 
-	GuardsPerCar = 2,
+	Guards = 4, -- spread along the train (tender, both flatcars, caboose)
 	GuardHealth = 60,
 	GuardDamage = 10,
 	GuardRange = 70,

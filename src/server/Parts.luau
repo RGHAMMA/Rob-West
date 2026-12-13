@@ -36,6 +36,77 @@ function Parts.Post(base: Vector3, radius: number, height: number, props: { [str
 	return Parts.Make("Part", props)
 end
 
+-- A powder-keg barrel standing upright. cf is the centre of its base; the
+-- barrel is about 3.4 studs tall at scale 1 (bulging staves, iron hoops, a
+-- red powder band and a stencilled plate). Returns the main body part.
+-- opts: Parent (required), Scale, Label (plate text), Band (Color3), Lying (on its side)
+function Parts.Barrel(cf: CFrame, opts: { [string]: any }): BasePart
+	local s = opts.Scale or 1
+	local parent = opts.Parent
+	local height = 3.4 * s
+	local base = if opts.Lying then cf * CFrame.new(0, 1.45 * s, 0) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, -height / 2, 0) else cf
+	local function ring(y: number, diameter: number, thick: number, props)
+		props.Shape = Enum.PartType.Cylinder
+		props.Size = Vector3.new(thick, diameter, diameter)
+		props.CFrame = base * CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90))
+		props.Parent = parent
+		props.CanCollide = props.CanCollide or false
+		return Parts.Make("Part", props)
+	end
+	local oak = Color3.fromRGB(120, 78, 44)
+	local iron = Color3.fromRGB(48, 46, 44)
+	-- staves: a slim cylinder with a fatter belly in the middle
+	local body = ring(height / 2, 2.5 * s, height, { Name = "PowderKeg", Color = oak, Material = Enum.Material.WoodPlanks, CanCollide = true })
+	ring(height / 2, 2.8 * s, height * 0.5, { Name = "Belly", Color = oak, Material = Enum.Material.WoodPlanks })
+	ring(height / 2, 2.68 * s, height * 0.72, { Name = "Staves", Color = oak:Lerp(Color3.new(0, 0, 0), 0.08), Material = Enum.Material.WoodPlanks })
+	-- iron hoops near each end and either side of the belly
+	for _, y in { 0.2, height - 0.2 } do
+		ring(y * 1, 2.62 * s, 0.22 * s, { Name = "Hoop", Color = iron, Material = Enum.Material.Metal })
+	end
+	for _, y in { height * 0.3, height * 0.7 } do
+		ring(y, 2.86 * s, 0.2 * s, { Name = "Hoop", Color = iron, Material = Enum.Material.Metal })
+	end
+	-- red powder band round the middle
+	ring(height / 2, 2.84 * s, 0.55 * s, { Name = "PowderBand", Color = opts.Band or Color3.fromRGB(160, 32, 28), Material = Enum.Material.SmoothPlastic })
+	-- lid with a bung
+	ring(height + 0.03 * s, 2.2 * s, 0.1 * s, { Name = "Lid", Color = oak:Lerp(Color3.new(0, 0, 0), 0.25), Material = Enum.Material.Wood })
+	Parts.Make("Part", {
+		Name = "Bung",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.22 * s, 0.45 * s, 0.45 * s),
+		CFrame = base * CFrame.new(0.55 * s, height + 0.12 * s, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(70, 50, 30),
+		Material = Enum.Material.Wood,
+		CanCollide = false,
+		Parent = parent,
+	})
+	-- stencilled plate on the belly
+	local plate = Parts.Make("Part", {
+		Name = "KegPlate",
+		Size = Vector3.new(1.3 * s, 0.75 * s, 0.05),
+		CFrame = base * CFrame.new(0, height / 2, -1.43 * s),
+		Color = Color3.fromRGB(222, 200, 150),
+		Material = Enum.Material.SmoothPlastic,
+		CanCollide = false,
+		Parent = parent,
+	})
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 60
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.LightInfluence = 1
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = opts.Label or "XXX\nPOWDER"
+	text.TextScaled = true
+	text.Font = Enum.Font.Fondamento
+	text.TextColor3 = Color3.fromRGB(120, 20, 15)
+	text.Parent = gui
+	gui.Parent = plate
+	return body
+end
+
 -- A floating text label above a part.
 function Parts.Label(adornee: BasePart, text: string, color: Color3?, maxDistance: number?, heightOffset: number?)
 	local gui = Instance.new("BillboardGui")

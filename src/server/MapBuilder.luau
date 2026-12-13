@@ -1090,8 +1090,37 @@ local function buildLandmarkSigns(map: Folder)
 	for _, mark in Landscape.Landmarks do
 		if mark.Key == "RiverMouth" then
 			sign(Landscape.River.Name, mark.Position)
-		elseif mark.Key == "SweetwaterSpring" or mark.Key == "MountainPass" then
+		elseif mark.Key == "SweetwaterLake" or mark.Key == "MountainPass" then
 			sign(mark.Name, mark.Position)
+		end
+		if mark.Key == "SweetwaterLake" then
+			-- a plank jetty out into the lake (for fishing, later)
+			local lake = Landscape.Lake.Circles[1]
+			local toLake = (Vector3.new(lake.X, 0, lake.Z) - Vector3.new(mark.Position.X, 0, mark.Position.Z)).Unit
+			local start = mark.Position + toLake * 4
+			local length = 46
+			local deckY = 2.2
+			local cf = CFrame.lookAt(Vector3.new(start.X, deckY, start.Z), Vector3.new(start.X, deckY, start.Z) + toLake) * CFrame.new(0, 0, -length / 2)
+			Parts.Block({
+				Name = "FishingJetty",
+				Size = Vector3.new(7, 0.6, length),
+				CFrame = cf,
+				Color = WOOD,
+				Material = Enum.Material.WoodPlanks,
+				Parent = signs,
+			})
+			for z = -length / 2 + 2, length / 2 - 1, 7 do
+				for _, x in { -3.2, 3.2 } do
+					Parts.Block({
+						Name = "JettyPost",
+						Size = Vector3.new(0.8, 20, 0.8),
+						CFrame = cf * CFrame.new(x, -9.3 + 1.6, z),
+						Color = WOOD,
+						Material = Enum.Material.Wood,
+						Parent = signs,
+					})
+				end
+			end
 		end
 	end
 end

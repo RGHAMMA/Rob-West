@@ -252,12 +252,16 @@ Landscape.River = {
 	}, 4),
 }
 
--- The spring pool the river starts from
+-- The lake the river starts from, under the mountains (fishing comes later).
+-- Overlapping circles give it a natural, lobed shoreline.
 Landscape.Lake = {
-	Name = "Sweetwater Spring",
-	Depth = 9,
+	Name = "Sweetwater Lake",
+	Depth = 14,
 	Circles = {
-		{ X = 480 * S, Z = -895 * S, Radius = 34 * S },
+		{ X = 430 * S, Z = -890 * S, Radius = 80 * S },
+		{ X = 500 * S, Z = -925 * S, Radius = 48 * S },
+		{ X = 360 * S, Z = -850 * S, Radius = 52 * S },
+		{ X = 420 * S, Z = -960 * S, Radius = 44 * S },
 	},
 }
 
@@ -752,7 +756,7 @@ function Landscape.HeightAt(x: number, z: number): number
 	local ld = Landscape.LakeDistance(x, z)
 	if ld < 0 then
 		local depth = Landscape.Lake.Depth
-		h = math.min(h, -math.min(depth, (-ld) / 10 * depth))
+		h = math.min(h, -math.min(depth, (-ld) / 18 * depth))
 	end
 	return h
 end
@@ -925,8 +929,15 @@ do
 	if crossing then
 		add("River Bridge", crossing.Position)
 	end
-	local spring = Landscape.Lake.Circles[1]
-	add(Landscape.Lake.Name, Vector3.new(spring.X - spring.Radius - 16, 0, spring.Z + 20))
+	-- the lake's south-east shore, a little back from the water
+	local lake = Landscape.Lake.Circles[1]
+	for r = lake.Radius, lake.Radius + 200 * S, 4 do
+		local p = Vector3.new(lake.X + r * 0.45, 0, lake.Z + r * 0.89)
+		if Landscape.WaterDistance(p.X, p.Z) > 14 then
+			add(Landscape.Lake.Name, p)
+			break
+		end
+	end
 	add("River Mouth", at(-1120, 230))
 	add("Mountain Pass", at(240, -1100))
 	-- one spot in the middle of each biome

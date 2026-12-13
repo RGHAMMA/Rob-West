@@ -549,6 +549,7 @@ local function build()
 
 	-- World
 	addButton(worldPage, "Train now", "train")
+	addButton(worldPage, "Train ladder", "trainladder")
 	addButton(worldPage, "Powder wagon", "wagon")
 	addButton(worldPage, "Refill camps", "refill")
 	addButton(worldPage, "Refill river gold", "refillgold")
