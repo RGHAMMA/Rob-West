@@ -1,8 +1,11 @@
 --[[
 	BanditService: NPC bandit camps in no-man's-land (design doc section 11).
 
-	Each camp has a few bandits who shoot anyone who comes close. They don't
-	chase you, so they're good practice for solo players. Every bandit drops a
+	Each camp has a few bandits who stroll around their campfire. When someone
+	comes close they shoot, close in to about 26 studs and circle sideways for
+	a better angle. They give up and head back to camp once the target is far
+	enough from the camp (LeashRadius), and they're slower than a running
+	player, so you can always get away. Every bandit drops a
 	small bag of a random resource. Once a camp is cleared it fills up again
 	after a couple of minutes.
 
@@ -14,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Zones = require(ReplicatedStorage.Shared.Zones)
 local Parts = require(script.Parent.Parts)
 local LootService = require(script.Parent.LootService)
 local NpcGun = require(script.Parent.NpcGun)
@@ -38,6 +42,19 @@ export type CampSpec = {
 }
 
 type Camp = { Spec: CampSpec, Bandits: { Model }, Cleared: boolean }
+
+-- What each bandit is doing (keyed by model)
+type Brain = {
+	Camp: Camp,
+	Target: Model?,
+	NextMoveAt: number,
+	StrafeSide: number,
+	LastPos: Vector3,
+	Track: AnimationTrack?,
+}
+local brains: { [Model]: Brain } = {}
+local RUN_ANIMATION = "rbxassetid://507767714" -- Roblox's default R15 run
+local think: (Model, Humanoid, BasePart, Brain, number, { [Model]: number }) -> ()
 
 local camps: { Camp } = {}
 local folder: Folder
@@ -96,7 +113,7 @@ local function spawnBandit(camp: Camp, index: number)
 	humanoid.DisplayName = model.Name
 	humanoid.MaxHealth = spec.Health
 	humanoid.Health = spec.Health
-	humanoid.WalkSpeed = 0 -- they hold their ground
+	humanoid.WalkSpeed = B.WanderSpeed
 	if ghost then
 		for _, part in model:GetDescendants() do
 			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
@@ -108,6 +125,7 @@ local function spawnBandit(camp: Camp, index: number)
 
 	local a = (index / spec.Count) * math.pi * 2
 	local spot = spec.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * 7
+	spot = Vector3.new(spot.X, Zones.GroundY(spot.X, spot.Z), spot.Z)
 	model:PivotTo(CFrame.lookAt(spot + Vector3.new(0, 3, 0), spot + Vector3.new(math.cos(a), 0, math.sin(a)) * 10 + Vector3.new(0, 3, 0)))
 	model.Parent = folder
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -115,7 +133,29 @@ local function spawnBandit(camp: Camp, index: number)
 		root:SetNetworkOwner(nil)
 	end)
 
+	local brain: Brain = {
+		Camp = camp,
+		Target = nil,
+		NextMoveAt = os.clock() + rng:NextNumber(0, 3),
+		StrafeSide = if rng:NextNumber() < 0.5 then -1 else 1,
+		LastPos = root.Position,
+		Track = nil,
+	}
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		local animation = Instance.new("Animation")
+		animation.AnimationId = RUN_ANIMATION
+		local track = animator:LoadAnimation(animation)
+		track.Looped = true
+		brain.Track = track
+	end
+	brains[model] = brain
+	model.Destroying:Connect(function()
+		brains[model] = nil
+	end)
+
 	humanoid.Died:Connect(function()
+		brains[model] = nil
 		local resource = Config.Resources[rng:NextInteger(1, #Config.Resources)]
 		local amount = rng:NextInteger(B.LootAmount[1], B.LootAmount[2]) * (if ghost then 2 else 1)
 		LootService.DropBotLoot(root.Position, resource, amount, if ghost then "Ghost loot" else "Bandit loot")
@@ -237,6 +277,110 @@ local function nearestTarget(from: Vector3, range: number): (Model?, Player?)
 	return best, bestPlayer
 end
 
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function rootOf(model: Model?): BasePart?
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- Keeps a point inside the camp's leash so bandits never wander off chasing.
+local function clampToCamp(camp: Camp, p: Vector3): Vector3
+	local center = camp.Spec.Position
+	local offset = flat(p - center)
+	local limit = B.LeashRadius * 0.8
+	if offset.Magnitude > limit then
+		offset = offset.Unit * limit
+	end
+	return Vector3.new(center.X + offset.X, p.Y, center.Z + offset.Z)
+end
+
+local function moveTo(humanoid: Humanoid, brain: Brain, p: Vector3, speed: number)
+	humanoid.WalkSpeed = speed
+	humanoid:MoveTo(p)
+	if brain.Track and not brain.Track.IsPlaying then
+		brain.Track:Play()
+	end
+	if brain.Track then
+		brain.Track:AdjustSpeed(speed / 16)
+	end
+end
+
+think = function(bandit: Model, humanoid: Humanoid, root: BasePart, brain: Brain, now: number, lastShot: { [Model]: number })
+	local camp = brain.Camp
+	local center = camp.Spec.Position
+
+	-- Pick or keep a target: someone close to this bandit, still near the camp.
+	local target, player = nil, nil
+	local current = brain.Target
+	local currentRoot = rootOf(current)
+	local currentHumanoid = current and current:FindFirstChildOfClass("Humanoid")
+	if currentRoot and currentHumanoid and currentHumanoid.Health > 0
+		and flat(currentRoot.Position - center).Magnitude <= B.LeashRadius
+		and (currentRoot.Position - root.Position).Magnitude <= B.SightRange * 1.6 then
+		target, player = current, Players:GetPlayerFromCharacter(current :: Model)
+	else
+		target, player = nearestTarget(root.Position, B.SightRange)
+		local tRoot = rootOf(target)
+		if tRoot and flat(tRoot.Position - center).Magnitude > B.LeashRadius then
+			target, player = nil, nil -- too far from camp to bother
+		end
+	end
+	if current and not target then
+		-- gave up: head back to the fire
+		humanoid.AutoRotate = true
+		brain.NextMoveAt = 0
+	end
+	brain.Target = target
+
+	local stuck = (root.Position - brain.LastPos).Magnitude < 0.3
+	brain.LastPos = root.Position
+
+	if target then
+		local targetRoot = rootOf(target) :: BasePart
+		local toTarget = flat(targetRoot.Position - root.Position)
+		local distance = toTarget.Magnitude
+		humanoid.AutoRotate = false
+		root.CFrame = CFrame.lookAt(root.Position, Vector3.new(targetRoot.Position.X, root.Position.Y, targetRoot.Position.Z))
+		if distance > B.PreferredRange + 6 then
+			-- close in
+			moveTo(humanoid, brain, clampToCamp(camp, targetRoot.Position - toTarget.Unit * B.PreferredRange), B.ChaseSpeed)
+		elseif now >= brain.NextMoveAt or stuck then
+			-- circle sideways for a better angle, now and then switching direction
+			if stuck or rng:NextNumber() < 0.3 then
+				brain.StrafeSide = -brain.StrafeSide
+			end
+			local side = Vector3.new(-toTarget.Z, 0, toTarget.X).Unit * brain.StrafeSide
+			local back = if distance < B.PreferredRange * 0.6 then -toTarget.Unit * 6 else Vector3.zero
+			moveTo(humanoid, brain, clampToCamp(camp, root.Position + side * rng:NextNumber(6, 12) + back), B.ChaseSpeed * 0.7)
+			brain.NextMoveAt = now + rng:NextNumber(1.2, 2.4)
+		end
+		if stuck and distance > B.PreferredRange + 6 then
+			humanoid.Jump = true
+		end
+		if distance <= B.Range and now - (lastShot[bandit] or 0) >= B.FireSeconds then
+			lastShot[bandit] = now
+			NpcGun.Shoot(bandit, target, player, camp.Spec.Damage, B.Range, 4)
+		end
+		return
+	end
+
+	-- No one around: stroll about the camp
+	humanoid.AutoRotate = true
+	local fromCamp = flat(root.Position - center).Magnitude
+	if now >= brain.NextMoveAt or fromCamp > B.WanderRadius * 1.5 then
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(4, B.WanderRadius)
+		local p = center + Vector3.new(math.cos(a), 0, math.sin(a)) * r
+		moveTo(humanoid, brain, Vector3.new(p.X, root.Position.Y, p.Z), B.WanderSpeed)
+		brain.NextMoveAt = now + rng:NextNumber(4, 8)
+	elseif humanoid.MoveDirection.Magnitude < 0.1 and brain.Track and brain.Track.IsPlaying then
+		brain.Track:Stop() -- standing about
+	end
+end
+
 function BanditService.Init()
 	folder = Instance.new("Folder")
 	folder.Name = "BanditCamps"
@@ -253,26 +397,20 @@ function BanditService.Init()
 		})
 	end
 
-	-- Bandits look for targets and shoot
+	-- Bandits stroll, chase, circle and shoot
 	task.spawn(function()
 		local lastShot: { [Model]: number } = {}
+		local dt = 0.25
 		while true do
-			task.wait(0.5)
+			task.wait(dt)
+			local now = os.clock()
 			for _, camp in camps do
 				for _, bandit in camp.Bandits do
 					local humanoid = bandit:FindFirstChildOfClass("Humanoid")
 					local root = bandit:FindFirstChild("HumanoidRootPart") :: BasePart?
-					if bandit.Parent and humanoid and humanoid.Health > 0 and root then
-						local target, player = nearestTarget(root.Position, B.SightRange)
-						if target then
-							local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
-							-- face the target
-							root.CFrame = CFrame.lookAt(root.Position, Vector3.new(targetRoot.Position.X, root.Position.Y, targetRoot.Position.Z))
-							if os.clock() - (lastShot[bandit] or 0) >= B.FireSeconds then
-								lastShot[bandit] = os.clock()
-								NpcGun.Shoot(bandit, target, player, camp.Spec.Damage, B.Range, 3)
-							end
-						end
+					local brain = brains[bandit]
+					if bandit.Parent and humanoid and humanoid.Health > 0 and root and brain then
+						think(bandit, humanoid, root, brain, now, lastShot)
 					else
 						lastShot[bandit] = nil
 					end

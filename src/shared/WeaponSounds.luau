@@ -9,9 +9,10 @@
 
 	Volume: 0 to 10 (1 = normal).  Speed: playback speed, which also changes
 	the pitch (below 1 = deeper and heavier).  Range: studs until it's silent.
+	Cut: fade the sound out after this many seconds (trims a long echo tail).
 ]]
 
-export type SoundSpec = { Id: string, Volume: number, Speed: number?, Range: number? }
+export type SoundSpec = { Id: string, Volume: number, Speed: number?, Range: number?, Cut: number? }
 
 local WeaponSounds = {}
 
@@ -25,12 +26,13 @@ local REVOLVER_RELOAD = "rbxassetid://2041035308" -- Revolver Reload
 local BOLT = "rbxassetid://3719415248" -- Hunting Rifle Bolt Back
 local PUMP = "rbxassetid://254833653" -- Shotgun Pump
 local SHELL = "rbxassetid://9113633463" -- Bullet Shell Eject 1 (SFX)
+local EXPLOSION = "rbxassetid://9114224800" -- Earthquake Explosion 2 (SFX)
 
 -- Firing. Shotgun is the loudest boom, then the rifle, then the six-shooter.
 WeaponSounds.Fire = {
 	SixShooter = { Id = REVOLVER, Volume = 1.2, Speed = 1, Range = 350 },
 	Rifle = { Id = RIFLE, Volume = 1.8, Speed = 0.85, Range = 550 },
-	Shotgun = { Id = SHOTGUN, Volume = 2.5, Speed = 0.95, Range = 650 },
+	Shotgun = { Id = SHOTGUN, Volume = 2.5, Speed = 0.95, Range = 650, Cut = 0.55 }, -- loud, echo trimmed
 	Bow = { Id = SWISH_WOOD, Volume = 1.1, Speed = 1.35, Range = 120 }, -- string snap and arrow whoosh
 } :: { [string]: SoundSpec }
 
@@ -56,5 +58,49 @@ WeaponSounds.Reload = {
 	Rifle = { Id = SHELL, Volume = 0.8, Speed = 1, Range = 70 }, -- each round pushed in
 	Shotgun = { Id = SHELL, Volume = 0.9, Speed = 0.85, Range = 70 }, -- each shell pushed in
 } :: { [string]: SoundSpec }
+
+-- Dynamite and nitroglycerin blowing up
+WeaponSounds.Explosion = { Id = EXPLOSION, Volume = 3, Speed = 1, Range = 900, Cut = 3 } :: SoundSpec
+
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+-- Fades a playing sound out after spec.Cut seconds (if set), then removes it
+function WeaponSounds.Trim(sound: Sound, spec: SoundSpec)
+	local cut = spec.Cut
+	if cut then
+		task.delay(cut, function()
+			if sound.Parent then
+				TweenService:Create(sound, TweenInfo.new(0.15), { Volume = 0 }):Play()
+			end
+		end)
+	end
+	task.delay((cut or 6) + 0.3, function()
+		if sound.Parent then
+			sound:Destroy()
+		end
+	end)
+end
+
+-- Plays a sound at a spot in the world. Call it from the server and every
+-- player hears it from where they stand.
+function WeaponSounds.PlayAt(position: Vector3, spec: SoundSpec)
+	local attachment = Instance.new("Attachment")
+	attachment.WorldPosition = position
+	attachment.Parent = Workspace.Terrain
+	local sound = Instance.new("Sound")
+	sound.SoundId = spec.Id
+	sound.Volume = spec.Volume
+	sound.PlaybackSpeed = spec.Speed or 1
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = 20
+	sound.RollOffMaxDistance = spec.Range or 300
+	sound.Parent = attachment
+	sound:Play()
+	WeaponSounds.Trim(sound, spec)
+	task.delay((spec.Cut or 6) + 0.5, function()
+		attachment:Destroy()
+	end)
+end
 
 return WeaponSounds

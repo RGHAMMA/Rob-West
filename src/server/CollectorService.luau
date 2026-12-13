@@ -24,6 +24,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local WeaponSounds = require(ReplicatedStorage.Shared.WeaponSounds)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
@@ -426,6 +427,7 @@ onPlantDynamite = function(c: Collector, player: Player)
 		boom.BlastPressure = 0 -- visual only: doesn't fling or kill
 		boom.DestroyJointRadiusPercent = 0
 		boom.Parent = Workspace
+		WeaponSounds.PlayAt(c.Body.Position, WeaponSounds.Explosion)
 		hurtPlayersNear(c.Body.Position, player)
 
 		c.Fused = false
