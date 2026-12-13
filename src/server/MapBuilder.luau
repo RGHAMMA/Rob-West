@@ -49,7 +49,9 @@ end
 ---------------------------------------------------------------------------
 
 local RES = 4 -- terrain voxel size
-local CHUNK = 180 -- studs of ground written at a time (the map size divides by this)
+-- Studs of ground written at a time. Must be a multiple of RES so every chunk
+-- starts on the voxel grid (WriteVoxels refuses unaligned regions).
+local CHUNK = 188
 local RAIL_DIRT = 8 -- studs either side of the railway with bare dirt instead of grass
 local BOTTOM = -16 -- the ground is this thick
 
@@ -90,7 +92,10 @@ type Bump = { X: number, Z: number, R: number, H: number, Material: Enum.Materia
 
 -- Flat ground, hills, rubble slopes and the water channels, written as voxels.
 local function buildGroundTerrain(terrain: Terrain)
-	local half = Config.Map.GroundSize / 2
+	-- Round the half-size up to a whole number of chunks so every chunk sits on the
+	-- 4-stud voxel grid. 4,500 / 2 = 2,250 isn't a multiple of 4, which made
+	-- WriteVoxels fail and stopped the whole server from starting.
+	local half = math.ceil(Config.Map.GroundSize / 2 / CHUNK) * CHUNK
 	local bumps: { Bump } = Landscape.AllBumps()
 	local keepCircles, keepSegments = Landscape.Keepouts()
 	local blend = Landscape.FlatBlend * Config.Map.Scale
