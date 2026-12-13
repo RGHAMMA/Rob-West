@@ -184,14 +184,15 @@ local function buildZoneLabels(gui: ScreenGui)
 	end)
 end
 
--- Right-hand button stack (Inventory and Map are made by their own modules):
+-- Right-hand button stack (Inventory, Map and Horse are made by their own modules):
+--   Horse      y = -170  (Dismount / Whistle for horse, only if you own a horse)
 --   Inventory  y = -120
 --   Map        y = -70
 --   Base       y = -20   (Place only shows inside your faction's area)
 --   Toll booth y = +30   (Outlaws)
 Hud.StackButtonSize = UDim2.fromOffset(130, 44)
 Hud.StackX = -16
-Hud.StackY = { Inventory = -120, Map = -70, Base = -20, TollBooth = 30 }
+Hud.StackY = { Horse = -170, Inventory = -120, Map = -70, Base = -20, TollBooth = 30 }
 
 local function buildBaseButton(gui: ScreenGui)
 	local button = Ui.Button({

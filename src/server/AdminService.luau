@@ -1044,6 +1044,7 @@ add("help", "help", "List every command", function()
 	table.insert(lines, "map  -  Open the map (click it to teleport)")
 	table.insert(lines, "inv  -  Open the inventory (Store, To hotbar, Drop)")
 	table.insert(lines, "mouselock  -  Toggle the camera following the mouse")
+	table.insert(lines, "cursorhide  -  Toggle hiding the cursor when it isn't in use")
 	return true, table.concat(lines, "\n")
 end, { "?", "commands" })
 

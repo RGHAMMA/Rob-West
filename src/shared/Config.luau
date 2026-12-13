@@ -474,6 +474,13 @@ Config.Dynamite = {
 -- Everyone's normal walking speed on foot (Roblox's default is 16).
 Config.WalkSpeed = 32
 
+-- Mouse cursor on PC (see client CameraLock)
+Config.Cursor = {
+	-- While the cursor is freed with Alt, it hides after this many seconds of not
+	-- moving the mouse, and comes back as soon as you move it.
+	IdleHideSeconds = 3,
+}
+
 Config.Horses = {
 	Breeds = {
 		-- Four tiers, slowest/commonest first. SpeedMultiplier is how many times

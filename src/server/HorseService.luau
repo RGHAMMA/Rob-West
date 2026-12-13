@@ -6,7 +6,7 @@
 	    succeed more often. Rare breeds are only found wild (or by stealing).
 	  - The horse trader in the Trading Post sells common horses and mustangs.
 	  - Ride your horse (hold E on it). You can use your weapons while riding.
-	    Press Dismount on screen to get off. Whistle brings your horse to you.
+	    Press Dismount (top of the right-hand button stack) or E to get off. Whistle brings your horse to you.
 	  - Stealing: hold the Steal prompt on someone's unattended horse. The owner
 	    gets an alert. Outlaws steal faster. (Thieves will become wanted once
 	    the lawmen are in.)
