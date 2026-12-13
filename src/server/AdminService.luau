@@ -264,7 +264,11 @@ local function buildPlaces()
 		end)
 	end
 	-- Toll booth sites beside each wagon trail (a free one if there is one)
+	local tollRoutes = Config.Properties.TollBooth.Routes
 	for _, route in Config.Wagons.Routes do
+		if tollRoutes and not tollRoutes[route.Name] then
+			continue
+		end
 		addPlace(`TollSite{route.Name}`, function()
 			return PropertyService.SitePosition("TollBooth", route.Name)
 		end)
@@ -284,6 +288,12 @@ local function buildPlaces()
 	for i, spot in Config.Bandits.CampSpots do
 		addPlace(`Camp{i}`, function()
 			return spot + Vector3.new(0, 0, 25)
+		end)
+	end
+	-- the fixed gold rocks Roy placed (mountains and river)
+	for i, spot in Config.Gathering.GoldRockSpots or {} do
+		addPlace(`GoldSpot{i}`, function()
+			return spot + Vector3.new(6, 0, 6)
 		end)
 	end
 	for i, spot in Config.Gathering.PowderDepotSpots do

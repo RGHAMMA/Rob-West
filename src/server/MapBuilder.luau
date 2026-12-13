@@ -47,7 +47,7 @@ end
 ---------------------------------------------------------------------------
 
 local RES = 4 -- terrain voxel size
-local CHUNK = 136 -- studs of ground written at a time (the map size divides by this)
+local CHUNK = 180 -- studs of ground written at a time (the map size divides by this)
 local RAIL_DIRT = 8 -- studs either side of the railway with bare dirt instead of grass
 local BOTTOM = -16 -- the ground is this thick
 
@@ -577,17 +577,22 @@ local function factionEdgePoints(name: string, spacing: number): { Vector3 }
 	local faction = Config.Factions[name]
 	local center = faction.Center
 	local points = {}
-	local steps = math.floor(2 * math.pi * faction.AreaRadius / spacing)
+	local limit = Landscape.FactionReach(name)
+	local edge = Config.Map.GroundSize / 2 - 15
+	local steps = math.floor(2 * math.pi * limit / spacing)
 	for i = 0, steps - 1 do
 		local a = (i / steps) * math.pi * 2
 		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
 		-- walk outwards until we leave the area (handles the river edge too)
 		local r = Config.Map.FactionCampRadius
-		local limit = faction.AreaRadius * 1.3
 		while r < limit and Zones.GetZone(center + dir * (r + 4)) == name do
 			r += 4
 		end
-		table.insert(points, center + dir * r)
+		local p = center + dir * r
+		-- no posts along the map's own edge (the area just runs out to it)
+		if math.abs(p.X) < edge and math.abs(p.Z) < edge then
+			table.insert(points, p)
+		end
 	end
 	return points
 end
@@ -631,7 +636,7 @@ local function buildFactionArea(map: Folder, name: string)
 	-- Sign where the road from town enters the area
 	local toTown = -Vector3.new(center.X, 0, center.Z).Unit
 	local r = Config.Map.FactionCampRadius
-	while r < faction.AreaRadius * 1.3 and Zones.GetZone(center + toTown * (r + 4)) == name do
+	while r < Landscape.FactionReach(name) and Zones.GetZone(center + toTown * (r + 4)) == name do
 		r += 4
 	end
 	local signPos = center + toTown * r + Vector3.new(-toTown.Z, 0, toTown.X) * 12

@@ -436,6 +436,9 @@ Landscape.TollBoothSites = {} -- { Key, Route, Index, Position, Facing (towards 
 do
 	local T = Config.Properties.TollBooth
 	for _, route in Config.Wagons.Routes do
+		if T.Routes and not T.Routes[route.Name] then
+			continue
+		end
 		local a, b = route.Start, route.End
 		local along = (b - a) * Vector3.new(1, 0, 1)
 		local dir = along.Unit
@@ -488,13 +491,45 @@ function Landscape.FactionEdgeRadius(name: string, angle: number): number
 	return f.AreaRadius * wobble
 end
 
+-- True if (x, z) is inside the polygon (a list of points, flat).
+local function insidePolygon(points: { Vector3 }, x: number, z: number): boolean
+	local inside = false
+	local j = #points
+	for i = 1, #points do
+		local a, b = points[i], points[j]
+		if (a.Z > z) ~= (b.Z > z) and x < (b.X - a.X) * (z - a.Z) / (b.Z - a.Z) + a.X then
+			inside = not inside
+		end
+		j = i
+	end
+	return inside
+end
+
+-- How far from its centre a faction's home area can reach (the round part
+-- plus any Extend land). Handy for searching the whole area.
+local reachCache = {}
+function Landscape.FactionReach(name: string): number
+	if reachCache[name] then
+		return reachCache[name]
+	end
+	local f = Config.Factions[name]
+	local reach = f.AreaRadius * 1.3
+	for _, p in f.Extend or {} do
+		reach = math.max(reach, ((p - f.Center) * Vector3.new(1, 0, 1)).Magnitude)
+	end
+	reachCache[name] = reach
+	return reach
+end
+
 -- Which faction's home area (x, z) is in, or nil.
+-- An area is the wobbly circle round its centre plus its Extend land (Config.Factions).
 function Landscape.FactionAt(x: number, z: number): string?
 	for _, name in Config.FactionOrder do
 		local f = Config.Factions[name]
 		local dx, dz = x - f.Center.X, z - f.Center.Z
 		local d = math.sqrt(dx * dx + dz * dz)
-		if d <= f.AreaRadius * 1.3 and d <= Landscape.FactionEdgeRadius(name, math.atan2(dz, dx)) then
+		local inRound = d <= f.AreaRadius * 1.3 and d <= Landscape.FactionEdgeRadius(name, math.atan2(dz, dx))
+		if inRound or (f.Extend and d <= Landscape.FactionReach(name) and insidePolygon(f.Extend, x, z)) then
 			if not (f.SouthOfRiverOnly and (Landscape.IsNorthOfRiver(x, z) or Landscape.WaterDistance(x, z) < 0)) then
 				return name
 			end
@@ -508,7 +543,7 @@ end
 ---------------------------------------------------------------------------
 
 type Spot = { X: number, Z: number, Radius: number, Scale: number }
-type Lane = { A: Vector3, B: Vector3, HalfWidth: number }
+type Lane = { A: Vector3, B: Vector3, HalfWidth: number, Scale: number? }
 
 local spots: { Spot }? = nil
 local lanes: { Lane }? = nil
@@ -549,6 +584,15 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 	-- a flat pad for each mine, cut into the diggings' hills
 	for _, plot in Landscape.MinePlots do
 		addSpot(s, plot.Position, Config.Mines.PlotRadius, 10) -- steep sides, like a cutting
+		if plot.Lone then
+			-- the ravine up to a lone mountain mine (steep walls, so it stays hidden)
+			table.insert(l, {
+				A = plot.Position,
+				B = plot.Position - plot.Facing * Config.Mines.LoneTrailLength,
+				HalfWidth = 8,
+				Scale = (Landscape.FlatBlend * S) / 14,
+			})
+		end
 	end
 	for _, lane in Config.Events.StampedeLanes do
 		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22 })
@@ -566,7 +610,7 @@ function Landscape.GameplayClearance(x: number, z: number): number
 		best = math.min(best, (flatDistance(x, z, spot.X, spot.Z) - spot.Radius) * spot.Scale)
 	end
 	for _, lane in l do
-		best = math.min(best, segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) - lane.HalfWidth)
+		best = math.min(best, (segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) - lane.HalfWidth) * (lane.Scale or 1))
 	end
 	return best
 end
@@ -640,6 +684,18 @@ Landscape.Hills = {
 Landscape.MinePlots = {} -- { Area, Index, Position, Facing (towards the hill) }
 for areaIndex, area in Config.Mines.Areas do
 	local c, r = area.Center, area.Radius
+	if area.Lone then
+		-- a single plot cut into a mountainside, facing into the slope
+		table.insert(Landscape.MinePlots, {
+			Area = area.Key,
+			AreaName = area.Name,
+			Index = 1,
+			Position = Vector3.new(c.X, 0, c.Z),
+			Facing = area.Facing or Vector3.new(0, 0, -1),
+			Lone = true,
+		})
+		continue
+	end
 	local rng = Random.new(500 + areaIndex)
 	-- hill country: a big hill in the middle, a ring of hills around it and a
 	-- few more beyond, so the mines are tucked in among them
@@ -999,7 +1055,7 @@ do
 	add("Mountains", at(200, -1080), true)
 	-- the mine plots at the gold diggings (named hills above put you on top)
 	for _, plot in Landscape.MinePlots do
-		add(`{plot.AreaName} Mine {plot.Index}`, plot.Position - plot.Facing * 8)
+		add(if plot.Lone then plot.AreaName else `{plot.AreaName} Mine {plot.Index}`, plot.Position - plot.Facing * 8)
 	end
 end
 

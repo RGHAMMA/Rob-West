@@ -699,12 +699,13 @@ end
 local function applyUpgrade(p: Prop)
 	p.Tier += 1
 	local t = tierInfo(p)
-	-- new supplies on top of what's left, up to what it can hold
-	for item, amount in t.StartSupplies or {} do
-		p.Supplies[item] = math.min(t.Supplies[item], math.max(p.Supplies[item] or 0, amount))
-	end
+	-- what's left is kept up to what the new tier holds, then topped up to its
+	-- starting supplies, which can be more than it holds (a grace period after upgrading)
 	for item, cap in t.Supplies or {} do
 		p.Supplies[item] = math.min(cap, p.Supplies[item] or 0)
+	end
+	for item, amount in t.StartSupplies or {} do
+		p.Supplies[item] = math.max(p.Supplies[item] or 0, amount)
 	end
 	p.SinceRepair = 0
 	p.SinceReset = 0
