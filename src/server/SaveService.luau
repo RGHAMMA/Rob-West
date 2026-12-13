@@ -2,7 +2,8 @@
 	SaveService: saves each player's progress with Roblox DataStores.
 
 	Saved: faction, Gold / Meat / Hide / Gunpowder, dynamite, pickaxe, base (spot,
-	tier and land claim tier),
+	tier, land claim tier, stash, supplies, busted or not; a base looted while
+	its owner is offline is written in straight away),
 	horse (breed), toll booths, game traps and mines (tier, what's stored,
 	supplies and wear; they catch up on what they made while you were away,
 	see PropertyService) and the dirt processor add-on. Weapons and cosmetics
@@ -41,6 +42,26 @@ local extraLoaders: { (Player, { [string]: any }) -> () } = {}
 
 local function key(player: Player): string
 	return "player_" .. player.UserId
+end
+
+-- A base standing on this server while its owner is offline was looted:
+-- write just its base into the owner's save.
+local function writeOfflineBase(userId: number, baseData: { [string]: any })
+	if not store then
+		return
+	end
+	local ok, err = pcall(function()
+		(store :: DataStore):UpdateAsync("player_" .. userId, function(old)
+			if typeof(old) ~= "table" then
+				return nil -- nothing saved for them: leave it alone
+			end
+			old.Base = baseData
+			return old
+		end)
+	end)
+	if not ok then
+		warn(`[Save] Couldn't save the offline base of user {userId}: {err}`)
+	end
 end
 
 -- Other services can add their own fields (e.g. unlocked weapons).
@@ -187,6 +208,8 @@ function SaveService.Init()
 		warn("[Save] Saving is OFF: " .. tostring(result))
 		warn("[Save] In Studio, turn on Home > Game Settings > Security > Enable Studio Access to API Services.")
 	end
+
+	BaseService.SetOfflineSaver(writeOfflineBase)
 
 	Players.PlayerRemoving:Connect(function(player)
 		-- take the snapshot right away, before other systems clean up

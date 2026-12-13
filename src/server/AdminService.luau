@@ -873,9 +873,33 @@ add("processor", "processor", "Get a free dirt processor at your base (shows onc
 	return DirtProcessorService.AdminGive(player)
 end, { "dirtprocessor" })
 
-add("basetier", "basetier <1|2>", "Set your base's tier for free (tier 2 unlocks the dirt processor spot)", function(player, args)
+add("basetier", "basetier <1-" .. Config.Bases.MaxTier .. ">", "Set your base's tier for free (any tier, up or down; the supply box comes full)", function(player, args)
 	return BaseService.AdminSetTier(player, tonumber(args[1]) or 2)
 end)
+
+add("stash", "stash [amount]", "Fill your base stash: every resource to this amount (default: as much as it holds) and the weapon slots", function(player, args)
+	return BaseService.AdminFillStash(player, tonumber(args[1]) or math.huge)
+end)
+
+add("supplies", "supplies <days>", "Set your base's supply box to this many days of upkeep (0 = run dry: perks pause, stash locks)", function(player, args)
+	return BaseService.AdminSetSupplies(player, tonumber(args[1]) or 0)
+end, { "upkeep" })
+
+add("basebust", "basebust", "Bust your own base open as if it had been dynamited (then try 'baseloot' and the repair prompt)", function(player)
+	return BaseService.AdminBust(player)
+end)
+
+add("baseloot", "baseloot", "Loot your own busted base once, as a raider would", function(player)
+	return BaseService.AdminLoot(player)
+end)
+
+add("baseoffline", "baseoffline <on|off>", "Make your base follow the offline raid rules (3% a visit, 5 visits, 15%, 1 weapon), or go back to normal", function(player, args)
+	return BaseService.AdminSetOffline(player, args[1] ~= "off")
+end)
+
+add("base", "base", "Show your base's tier, perks, stash room, supplies and raid state", function(player)
+	return BaseService.AdminStatus(player)
+end, { "basestatus" })
 
 add("refillgold", "refillgold", "Bring back every picked-up gold piece along the river now", function()
 	local n = ResourceService.RefillGoldPieces()
