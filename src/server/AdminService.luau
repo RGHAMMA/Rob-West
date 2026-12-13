@@ -40,6 +40,8 @@ local CosmeticService = require(script.Parent.CosmeticService)
 local BaseService = require(script.Parent.BaseService)
 local GearService = require(script.Parent.GearService)
 local MineService = require(script.Parent.MineService)
+local LumberService = require(script.Parent.LumberService)
+local MapBuilder = require(script.Parent.MapBuilder)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local A = Config.Admin
@@ -252,6 +254,9 @@ local function buildPlaces()
 	addPlace("RiverGold", function()
 		return ResourceService.FirstGoldPiece()
 	end)
+	addPlace("FallenTree", function()
+		return LumberService.FirstLog()
+	end)
 	addPlace("WagonTrailStart", function()
 		return Config.Wagons.RouteStart
 	end)
@@ -312,12 +317,12 @@ local function add(name: string, usage: string, text: string, run: (Player, { st
 	end
 end
 
-local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Dynamite", "Nitro", "All" }
+local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Lumber", "Dynamite", "Nitro", "All" }
 
-add("give", "give <gold|meat|hide|game|gunpowder|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
+add("give", "give <gold|meat|hide|game|gunpowder|lumber|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
 	local what = match(args[1] or "all", RESOURCE_NAMES)
 	if not what then
-		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, dynamite, nitro or all."
+		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, lumber, dynamite, nitro or all."
 	end
 	local amount = tonumber(args[2]) or (if what == "Dynamite" or what == "Nitro" then 5 else 100)
 	amount = math.clamp(math.floor(amount), -A.MaxAmount, A.MaxAmount)
@@ -673,6 +678,55 @@ add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of 
 	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
 end, { "nugget", "nuggets" })
 
+local TREE_KINDS = { "Pine", "Cottonwood", "Juniper", "Tree" }
+
+add("tree", "tree [pine|cottonwood|juniper] [count]", "Plant choppable trees in front of you (chop them with an axe for lumber)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local kind = if args[1] and not tonumber(args[1]) then match(args[1], TREE_KINDS) else "Pine"
+	if not kind then
+		return false, "Which tree? pine, cottonwood or juniper."
+	end
+	local n = count(if tonumber(args[1]) then args[1] else args[2])
+	local right = root.CFrame.RightVector * Vector3.new(1, 0, 1)
+	for i = 1, n do
+		local spot = spotInFront(root, 12) + right * ((i - (n + 1) / 2) * 10)
+		table.insert(adminSpawned, MapBuilder.SpawnTree(Workspace, spot, kind))
+	end
+	local axe = if WeaponService.Owns(player, Config.Lumber.ToolWeapon) then "" else " You need an axe to chop it: type 'weapon axe'."
+	return true, `Planted {n} {kind}{if n == 1 then "" else "s"}.{axe}`
+end, { "trees", "plant" })
+
+add("fallentree", "fallentree [count]", "Drop fallen dead trees in front of you (gather 1 lumber each, no axe needed)", function(player, args)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local n = count(args[1])
+	for i = 1, n do
+		table.insert(adminSpawned, LumberService.AdminSpawnLog(spotInFront(root, 10 + i * 8)))
+	end
+	return true, `Dropped {n} fallen tree{if n == 1 then "" else "s"}.`
+end, { "log", "logs" })
+
+add("regrowtrees", "regrowtrees", "Grow every chopped tree back now", function()
+	local n = LumberService.RegrowAll()
+	return true, `{n} tree{if n == 1 then "" else "s"} grew back.`
+end, { "regrow" })
+
+add("refilllogs", "refilllogs", "Top the desert and sagebrush back up to the full number of fallen trees now", function()
+	local n = LumberService.RefillLogs()
+	return true, `Added {n} fallen tree{if n == 1 then "" else "s"}.`
+end)
+
+add("fastlumber", "fastlumber", "Toggle: chopping trees and gathering fallen trees take 3 seconds instead of 35 and 60 (for testing)", function()
+	local on = not Workspace:GetAttribute("AdminFastLumber")
+	Workspace:SetAttribute("AdminFastLumber", on)
+	return true, if on then "Fast lumber is on: chopping and gathering take 3 seconds." else "Fast lumber is off: normal times again."
+end)
+
 add("railcheck", "railcheck", "Check the whole railway for ground poking up over the track (takes you to the first bad spot)", function(player)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
@@ -806,7 +860,7 @@ add("refill", "refill", "Refill every bandit camp and the ghost town now", funct
 	return true, `Refilled {n} camps.`
 end)
 
-add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, kegs, gold pieces, test claims, dummies)", function()
+add("clear", "clear", "Remove everything you spawned (bots, bandits, animals, rocks, kegs, gold pieces, trees, fallen trees, test claims, dummies)", function()
 	local n = BotService.AdminClear() + BanditService.AdminClear()
 	for _, thing in adminSpawned do
 		if thing.Parent then

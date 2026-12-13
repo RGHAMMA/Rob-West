@@ -1,0 +1,111 @@
+--[[
+	LumberControls: the "Chop tree" prompt.
+
+	There are thousands of trees, so instead of a prompt on every one, this
+	puts one prompt (made on your own computer) on the nearest tree while you
+	own an axe and are on foot. Pressing it asks the server (LumberService) to
+	chop that tree; the server checks everything. Fallen trees in the desert
+	and sagebrush have their own prompts from the server.
+]]
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local L = Config.Lumber
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local player = Players.LocalPlayer
+
+local LumberControls = {}
+
+local function ownsAxe(): boolean
+	local owned = player:GetAttribute("OwnedWeapons")
+	if typeof(owned) ~= "string" then
+		return false
+	end
+	return table.find(string.split(owned, ","), L.ToolWeapon) ~= nil
+end
+
+local overlap = OverlapParams.new()
+overlap.FilterType = Enum.RaycastFilterType.Exclude
+
+-- The nearest choppable tree's trunk within reach, if any.
+local function nearestTree(root: BasePart): (Model?, BasePart?)
+	overlap.FilterDescendantsInstances = { player.Character :: Instance }
+	local best, bestTrunk, bestDistance = nil, nil, math.huge
+	for _, part in Workspace:GetPartBoundsInRadius(root.Position, L.ChopReach + 2, overlap) do
+		local model = part.Parent
+		if part.Name == "Trunk" and model and model:IsA("Model") and CollectionService:HasTag(model, L.TreeTag) then
+			local flat = (part.Position - root.Position) * Vector3.new(1, 0, 1)
+			local d = flat.Magnitude - part.Size.Y / 2
+			if d < bestDistance then
+				best, bestTrunk, bestDistance = model, part, d
+			end
+		end
+	end
+	if best and bestDistance <= L.ChopReach then
+		return best, bestTrunk
+	end
+	return nil, nil
+end
+
+function LumberControls.Start()
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "ChopPromptSpot"
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "ChopPrompt"
+	prompt.ActionText = "Chop tree"
+	prompt.ObjectText = `Tree ({L.ChopYield} lumber)`
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = L.ChopReach + 2
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.Parent = attachment
+
+	local target: Model? = nil
+	prompt.Triggered:Connect(function()
+		if target then
+			Remotes.LumberAction:FireServer("Chop", target)
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local tree, trunk = nil, nil
+			if
+				root
+				and character
+				and player:GetAttribute("Faction")
+				and not character:GetAttribute("Mounted")
+				and not character:GetAttribute("GatherAction")
+				and ownsAxe()
+			then
+				tree, trunk = nearestTree(root)
+			end
+			if tree and trunk then
+				target = tree
+				if attachment.Parent ~= trunk then
+					attachment.Parent = trunk
+				end
+				-- about waist height on the side facing you
+				local flat = (root.Position - trunk.Position) * Vector3.new(1, 0, 1)
+				local side = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zero
+				local baseY = trunk.Position.Y - trunk.Size.X / 2
+				attachment.WorldPosition = Vector3.new(trunk.Position.X, baseY + 3, trunk.Position.Z) + side * (trunk.Size.Y / 2)
+				prompt.Enabled = true
+			else
+				target = nil
+				prompt.Enabled = false
+				attachment.Parent = nil
+			end
+		end
+	end)
+end
+
+return LumberControls

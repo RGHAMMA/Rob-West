@@ -1,13 +1,18 @@
 --[[
-	GatherAnimation: kneeling to pick up a gold piece, and swinging a pickaxe at
-	a gold rock. Made in code like CombatAnimation (no animation uploads).
+	GatherAnimation: kneeling to pick up a gold piece, swinging a pickaxe at a
+	gold rock, chopping a tree with an axe and lifting lumber off a fallen
+	tree. Made in code like CombatAnimation (no animation uploads).
 
-	The server puts GatherAction ("PickUp" or "Mine"), GatherStart (server time)
-	and GatherPeriod on the character (see ResourceService). Every player's
+	The server puts GatherAction ("PickUp", "Mine", "Chop" or "Haul"), GatherStart (server time)
+	and GatherPeriod on the character (see ResourceService and LumberService). Every player's
 	computer poses the characters near it from those, so everyone sees it.
 
 	  PickUp: kneel on the left knee, reach down to the coin, bring it up to the
 	          chest and stand again, over GatherPeriod seconds (3).
+	  Chop:   both hands on the axe, twist back and swing it flat into the
+	          trunk, once every GatherPeriod seconds (1.1).
+	  Haul:   bend at the knees, get both hands under the wood, stand up
+	          hugging it to the chest, and again (every 2.6 s).
 	  Mine:   both hands on the pickaxe, raise it over the shoulder and bring it
 	          down on the rock, once every GatherPeriod seconds (1.2). The
 	          server pays out a strike at the same rate.
@@ -102,6 +107,51 @@ local function poseMine(pose: Pose, q: number)
 	pose.LeftKnee = bend(-12)
 end
 
+-- q: 0 to 1 within one axe swing at a tree trunk (LumberService). Wind up
+-- over the right shoulder, swing flat into the trunk at about 0.7, pull back.
+local function poseChop(pose: Pose, q: number)
+	local wind = smooth(q / 0.55)
+	local strike = smooth((q - 0.55) / 0.17)
+	local back = smooth((q - 0.8) / 0.2)
+	local function mix(rest: number, wound: number, hit: number): number
+		return lerp(lerp(lerp(rest, wound, wind), hit, strike), rest, back)
+	end
+	local twist = mix(0, -50, 22) -- turn the shoulders right, then whip left
+	pose.Waist = torso(twist, mix(-4, 2, -10))
+	pose.Neck = torso(-twist * 0.6, -6)
+	-- both hands on the handle, arms swinging across the body
+	local armYaw = mix(8, -30, 30)
+	pose.RightShoulder = limb(mix(60, 100, 78), armYaw)
+	pose.RightElbow = bend(mix(25, 55, 8))
+	pose.LeftShoulder = limb(mix(58, 92, 76), armYaw + 28)
+	pose.LeftElbow = bend(mix(35, 65, 18))
+	-- feet planted wide, knees bent
+	pose.Root = CFrame.new(0, -0.3, 0)
+	pose.RightHip = limb(16, 0) * CFrame.Angles(0, 0, rad(-8))
+	pose.RightKnee = bend(-20)
+	pose.LeftHip = limb(-8, 0) * CFrame.Angles(0, 0, rad(8))
+	pose.LeftKnee = bend(-14)
+end
+
+-- q: 0 to 1 within one lift (repeats): bend at the knees, get both hands under
+-- a piece of wood, straighten up and hug it to the chest, then go back down.
+local function poseHaul(pose: Pose, q: number)
+	local down = smooth(q / 0.3) * (1 - smooth((q - 0.45) / 0.25))
+	local lift = smooth((q - 0.4) / 0.25) * (1 - smooth((q - 0.85) / 0.15))
+	pose.Root = CFrame.new(0, -1.1 * down, 0)
+	pose.RightHip = bend(70 * down)
+	pose.RightKnee = bend(-80 * down)
+	pose.LeftHip = bend(70 * down)
+	pose.LeftKnee = bend(-80 * down)
+	pose.Waist = torso(0, -38 * down + 4 * lift) -- lean back a touch with the load
+	pose.Neck = torso(0, -20 * down)
+	-- arms reach down together, then come up under the wood to the chest
+	pose.RightShoulder = limb(lerp(30 * down, 70, lift), 14)
+	pose.RightElbow = bend(lerp(10 * down, 95, lift))
+	pose.LeftShoulder = limb(lerp(30 * down, 70, lift), -14)
+	pose.LeftElbow = bend(lerp(10 * down, 95, lift))
+end
+
 ---------------------------------------------------------------------------
 -- Joints
 ---------------------------------------------------------------------------
@@ -162,6 +212,10 @@ local function animate(character: Model, now: number)
 		posePickUp(pose, math.clamp(elapsed / period, 0, 1))
 	elseif action == "Mine" then
 		poseMine(pose, (elapsed / period) % 1)
+	elseif action == "Chop" then
+		poseChop(pose, (elapsed / period) % 1)
+	elseif action == "Haul" then
+		poseHaul(pose, (elapsed / period) % 1)
 	else
 		rest(character)
 		return
