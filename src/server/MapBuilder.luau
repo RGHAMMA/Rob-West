@@ -18,6 +18,7 @@
 ]]
 
 local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -311,10 +312,22 @@ end
 -- Scenery pieces
 ---------------------------------------------------------------------------
 
+-- Living trees are each their own Model, tagged so LumberService knows they
+-- can be chopped. The trunk is the PrimaryPart.
+local function treeModel(parent: Instance, kind: string): Model
+	local model = Instance.new("Model")
+	model.Name = kind
+	model:SetAttribute("TreeKind", kind)
+	CollectionService:AddTag(model, Config.Lumber.TreeTag)
+	model.Parent = parent
+	return model
+end
+
 local function buildTree(parent: Instance, pos: Vector3, canopyColor: Color3)
 	pos = onGround(pos)
+	local model = treeModel(parent, "Tree")
 	local height = rng:NextNumber(10, 18)
-	Parts.Post(pos, 0.8, height, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = parent })
+	local trunk = Parts.Post(pos, 0.8, height, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
 	Parts.Block({
 		Name = "Canopy",
 		Shape = Enum.PartType.Ball,
@@ -323,16 +336,19 @@ local function buildTree(parent: Instance, pos: Vector3, canopyColor: Color3)
 		Color = canopyColor,
 		Material = Enum.Material.Grass,
 		CanCollide = false,
-		Parent = parent,
+		Parent = model,
 	})
+	model.PrimaryPart = trunk
+	return model
 end
 
 -- Tall pine: a trunk with stacked, shrinking canopy blocks
 local function buildPine(parent: Instance, pos: Vector3)
 	pos = onGround(pos)
+	local model = treeModel(parent, "Pine")
 	local height = rng:NextNumber(16, 26)
 	local green = Color3.fromRGB(46, 78, 44)
-	Parts.Post(pos, 0.7, height * 0.5, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = parent })
+	local trunk = Parts.Post(pos, 0.7, height * 0.5, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
 	for i = 0, 1 do
 		local size = (1 - i * 0.4) * rng:NextNumber(9, 11)
 		Parts.Block({
@@ -342,16 +358,19 @@ local function buildPine(parent: Instance, pos: Vector3)
 			Color = green,
 			Material = Enum.Material.Grass,
 			CanCollide = false,
-			Parent = parent,
+			Parent = model,
 		})
 	end
+	model.PrimaryPart = trunk
+	return model
 end
 
 -- Cottonwood: big round canopy, grows by water
 local function buildCottonwood(parent: Instance, pos: Vector3)
 	pos = onGround(pos)
+	local model = treeModel(parent, "Cottonwood")
 	local height = rng:NextNumber(14, 22)
-	Parts.Post(pos, 1.1, height, { Name = "Trunk", Color = Color3.fromRGB(110, 96, 80), Material = Enum.Material.Wood, Parent = parent })
+	local trunk = Parts.Post(pos, 1.1, height, { Name = "Trunk", Color = Color3.fromRGB(110, 96, 80), Material = Enum.Material.Wood, Parent = model })
 	local green = Color3.fromRGB(104, 138, 62):Lerp(Color3.fromRGB(150, 160, 70), rng:NextNumber())
 	for _ = 1, 3 do
 		Parts.Block({
@@ -362,16 +381,19 @@ local function buildCottonwood(parent: Instance, pos: Vector3)
 			Color = green,
 			Material = Enum.Material.Grass,
 			CanCollide = false,
-			Parent = parent,
+			Parent = model,
 		})
 	end
+	model.PrimaryPart = trunk
+	return model
 end
 
 -- Juniper: short, dark and bushy
 local function buildJuniper(parent: Instance, pos: Vector3)
 	pos = onGround(pos)
+	local model = treeModel(parent, "Juniper")
 	local height = rng:NextNumber(5, 9)
-	Parts.Post(pos, 0.5, height * 0.5, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = parent })
+	local trunk = Parts.Post(pos, 0.5, height * 0.5, { Name = "Trunk", Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
 	Parts.Block({
 		Name = "Canopy",
 		Shape = Enum.PartType.Ball,
@@ -380,8 +402,10 @@ local function buildJuniper(parent: Instance, pos: Vector3)
 		Color = Color3.fromRGB(62, 84, 58),
 		Material = Enum.Material.Grass,
 		CanCollide = false,
-		Parent = parent,
+		Parent = model,
 	})
+	model.PrimaryPart = trunk
+	return model
 end
 
 local function buildDeadTree(parent: Instance, pos: Vector3)
@@ -800,15 +824,17 @@ local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
 			buildDeadTree(parent, p)
 		end
 	elseif biome == "Scrub" then
-		if roll < 0.55 then
+		-- sagebrush flats: hardly any trees (just the odd juniper)
+		if roll < 0.74 then
 			buildSage(parent, p)
-		elseif roll < 0.78 then
+		elseif roll < 0.76 then
 			buildJuniper(parent, p)
 		else
 			buildRock(parent, p, Color3.fromRGB(150, 135, 115), 3, 8)
 		end
 	elseif biome == "Prairie" then
-		if roll < 0.6 then
+		-- open grassland: trees mostly come in a few groves (buildScenery)
+		if roll < 0.76 then
 			buildGrassTuft(parent, p)
 		elseif roll < 0.8 then
 			buildCottonwood(parent, p)
@@ -877,8 +903,8 @@ local function buildScenery(map: Folder)
 	local decor = folder("Scenery", map)
 	local scale = Config.Map.Scale
 
-	-- The forest: clumps of pines
-	for _ = 1, math.floor(300 * scale) do
+	-- The forest: clumps of pines. Most of the map's trees (and lumber) are here.
+	for _ = 1, math.floor(340 * scale) do
 		local p = randomScenerySpot(4, "Forest")
 		if p then
 			for _ = 1, rng:NextInteger(3, 6) do
@@ -907,25 +933,20 @@ local function buildScenery(map: Folder)
 		end
 	end
 
-	-- Tree groves in the prairie and sagebrush
+	-- A few tree groves out on the prairie (none in the sagebrush flats)
 	local groves = 0
 	for _ = 1, 400 do
-		if groves >= math.floor(24 * scale) then
+		if groves >= math.floor(9 * scale) then
 			break
 		end
-		local p = randomScenerySpot(25)
-		local biome = p and Landscape.BiomeAt(p.X, p.Z)
-		if p and (biome == "Prairie" or biome == "Scrub") then
+		local p = randomScenerySpot(25, "Prairie")
+		if p then
 			groves += 1
-			for _ = 1, rng:NextInteger(6, 11) do
+			for _ = 1, rng:NextInteger(6, 10) do
 				local a = rng:NextNumber(0, math.pi * 2)
 				local t = p + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, 24)
 				if isClearForScenery(t) then
-					if biome == "Prairie" then
-						buildCottonwood(decor, t)
-					else
-						buildJuniper(decor, t)
-					end
+					buildCottonwood(decor, t)
 				end
 			end
 		end
@@ -939,7 +960,7 @@ local function buildScenery(map: Folder)
 		local side = Vector3.new(-along.Z, 0, along.X).Unit
 		for d = 0, along.Magnitude, 30 do
 			for _, sign in { -1, 1 } do
-				if rng:NextNumber() < 0.55 then
+				if rng:NextNumber() < 0.35 then
 					local t = a + along.Unit * (d + rng:NextNumber(-8, 8)) + side * sign * rng:NextNumber(26, 46)
 					if isClearForScenery(t) then
 						buildCottonwood(decor, t)
@@ -1179,6 +1200,18 @@ end
 	Moving decorations is fine; moving a whole faction area or a hill also needs
 	Config.Map or Landscape changed to match.
 ]]
+-- Admin console: a choppable tree at a spot (kind "Pine", "Cottonwood", "Juniper" or "Tree").
+function MapBuilder.SpawnTree(parent: Instance, position: Vector3, kind: string?): Model
+	if kind == "Cottonwood" then
+		return buildCottonwood(parent, position)
+	elseif kind == "Juniper" then
+		return buildJuniper(parent, position)
+	elseif kind == "Tree" then
+		return buildTree(parent, position, Color3.fromRGB(70, 110, 52))
+	end
+	return buildPine(parent, position)
+end
+
 function MapBuilder.Build()
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then

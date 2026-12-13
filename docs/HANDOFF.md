@@ -73,7 +73,8 @@ src/client/   Main.client starts the UI
 | --- | --- |
 | Map | `MapBuilder` (builds terrain and parts, `Rebuild()` for edit mode), `Landscape`, `Zones` |
 | Admin | `AdminService` (server commands, places list), `AdminConsole` (client GUI, tabs) |
-| Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo), `MineService`, `GearService` (pickaxe), `Inventory`, `CollectorService` (collectors, toll booths, dynamite) |
+| Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo), `LumberService` (chopping trees, fallen trees), `MineService`, `GearService` (pickaxe), `Inventory`, `CollectorService` (collectors, toll booths, dynamite) |
+| Long actions | server `Progress` sets the bar; client `ProgressBar` draws it (also for hold prompts over 2 s); `GatherAnimation` poses (PickUp, Mine, Chop, Haul) |
 | Combat | `CombatService`, `WeaponService`, `NpcGun`; client `WeaponController`, `AimController`, `CombatAnimation`, `Effects` |
 | NPCs | `BotService`, `NpcOutfits`, `BanditService`, `GhostTownService`, `LawService`, `WagonService`, `TrainService` |
 | Animals and horses | `AnimalModels`, `ResourceService` (herds), `HorseService`; client `HorseControls`, `HorseAnimation` |
@@ -94,6 +95,7 @@ The README's "How the code is laid out" section has one line per file.
 | 8, 11, 14 | Pickaxe, river gold, land claims, gold mining strikes, mines at the diggings, wider river, raised railway, gold moved south-west |
 | 9, 13, 17 | Faster walking, 4 horse tiers with health and animations, bot outfits, mounted lawmen, train robbery wanted, real deer and buffalo, roaming bandits |
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
+| 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
 
 Not built yet: NPC traders and base tiers 3 to 8.
 
@@ -101,11 +103,11 @@ Not built yet: NPC traders and base tiers 3 to 8.
 
 - **Secondary resources.** Roy wants **Metal** as an Outlaw secondary, taken
   from supply wagons, used to build game trails and other items. Suggested
-  Settler secondary: **Lumber**, from a settler sawmill or logging camp (plus
-  lumber wagons Outlaws can raid, mirroring metal), used to build **toll
-  booths** and later fences, bridges and buildings. Alternative: survey
-  permits from a land office. Confirm with Roy before building.
-- **Map size.** The map is 3,400 studs across (`MAP_SCALE = 3400 / 2400` in
+  Settler secondary: **Lumber** now exists (chop trees with an axe, fallen
+  trees in the desert and sagebrush) but isn't spent on anything yet. Planned
+  use: building **toll booths**, later fences, bridges and buildings. Confirm
+  with Roy before wiring costs to it.
+- **Map size.** The map is 4,080 studs across (`MAP_SCALE = 4080 / 2400` in
   `Config.luau`, layout on a ±1200 grid). It can grow to about 6,000 to 7,000
   studs; keep the size a multiple of 136. Suggested performance tweaks to go
   with it: `StreamOutBehavior = Opportunistic`, no shadows on small scenery,

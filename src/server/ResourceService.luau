@@ -37,6 +37,7 @@ local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local GearService = require(script.Parent.GearService)
 local MineService = require(script.Parent.MineService)
+local Progress = require(script.Parent.Progress)
 
 local G = Config.Gathering
 
@@ -219,6 +220,7 @@ end
 
 local function stopAction(player: Player)
 	busy[player] = nil
+	Progress.Stop(player)
 	local character = player.Character
 	if character then
 		character:SetAttribute("GatherAction", nil)
@@ -271,7 +273,7 @@ local function mine(rock: GoldRock, player: Player)
 	if not root or not humanoid or not player:GetAttribute("Faction") or rock.Left <= 0 then
 		return
 	end
-	if busy[player] then
+	if busy[player] or (player.Character and player.Character:GetAttribute("GatherAction")) then
 		return
 	end
 	if not GearService.Has(player) then
@@ -284,6 +286,8 @@ local function mine(rock: GoldRock, player: Player)
 	startAction(player, "Mine", G.StrikeSeconds, rockPos)
 	Notify.Send(player, "Mining... walk away or put the pickaxe away to stop.", "info")
 	local perStrike = G.GoldPerStrike * (if rock.Rich then G.RichMultiplier else 1)
+	-- the bar runs until the rock is mined out (walking off stops it)
+	Progress.Start(player, "Mining gold", math.ceil(rock.Left / perStrike) * G.StrikeSeconds)
 	local character = player.Character
 	local total = 0
 	task.spawn(function()
@@ -719,7 +723,7 @@ local function createGoldPiece(spot: Vector3, respawns: boolean): BasePart
 			return
 		end
 		local root, humanoid = rootOf(player)
-		if not root or not humanoid or busy[player] or player.Character:GetAttribute("Mounted") then
+		if not root or not humanoid or busy[player] or player.Character:GetAttribute("Mounted") or player.Character:GetAttribute("GatherAction") then
 			return
 		end
 		-- Press once: kneel down and pick it up (GatherAnimation shows it). The
@@ -729,6 +733,7 @@ local function createGoldPiece(spot: Vector3, respawns: boolean): BasePart
 		local walkSpeed, jumpPower, jumpHeight = humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight
 		humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight = 0, 0, 0
 		startAction(player, "PickUp", G.GoldPiecePickupSeconds, nugget.Position)
+		Progress.Start(player, "Picking up gold", G.GoldPiecePickupSeconds)
 		task.wait(G.GoldPiecePickupSeconds)
 		local stillThere = player.Parent ~= nil and player.Character == character and humanoid.Health > 0
 		if humanoid.Parent and humanoid.WalkSpeed == 0 then
