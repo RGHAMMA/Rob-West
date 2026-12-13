@@ -8,7 +8,8 @@
 	                in Settler Valley. Small gold pieces lie along and in the
 	                river: press E to kneel and pick one up (3 s, 1 gold); each
 	                spot gets a new one 5 minutes later. Passive gold comes from
-	                mines (MineService).
+	                mines: they dig pay dirt, which a dirt processor turns into
+	                gold (PropertyService, DirtProcessorService).
 	  Gunpowder   - hold the prompt on a pile of powder kegs. One take empties
 	                it; it vanishes and a new pile turns up somewhere else
 	                3 minutes later. Most are in the badlands (a few in the desert
@@ -40,7 +41,6 @@ local AnimalModels = require(script.Parent.AnimalModels)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local GearService = require(script.Parent.GearService)
-local MineService = require(script.Parent.MineService)
 local Progress = require(script.Parent.Progress)
 
 local G = Config.Gathering
@@ -440,7 +440,7 @@ local function createGameTrail(pos: Vector3, rich: boolean)
 	Parts.Label(post, if rich then "Game trail (rich)" else "Game trail", Color3.fromRGB(230, 200, 160), 60, 3)
 	model.PrimaryPart = patch
 	model:SetAttribute("Rich", rich)
-	model:SetAttribute("CollectorResource", "Meat") -- traps give meat and hides (see CollectorService)
+	model:SetAttribute("CollectorResource", "Meat") -- traps catch rabbits: meat and hides (see PropertyService)
 	model.Parent = nodesFolder
 	table.insert(collectorNodes, model)
 end
@@ -1080,7 +1080,6 @@ function ResourceService.Init()
 	goldPiecesFolder.Name = "GoldPieces"
 	goldPiecesFolder.Parent = nodesFolder
 	GearService.Init() -- the pickaxe and its shop
-	MineService.Init() -- gold mines at the diggings
 
 	-- Gold: mostly along the south bank of the river, a few in Settler Valley
 	for _ = 1, G.GoldRiverNodes do

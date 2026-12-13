@@ -39,7 +39,8 @@ local LootService = require(script.Parent.LootService)
 local CosmeticService = require(script.Parent.CosmeticService)
 local BaseService = require(script.Parent.BaseService)
 local GearService = require(script.Parent.GearService)
-local MineService = require(script.Parent.MineService)
+local PropertyService = require(script.Parent.PropertyService)
+local DirtProcessorService = require(script.Parent.DirtProcessorService)
 local LumberService = require(script.Parent.LumberService)
 local MapBuilder = require(script.Parent.MapBuilder)
 
@@ -262,6 +263,24 @@ local function buildPlaces()
 			return route.Start
 		end)
 	end
+	-- Toll booth sites beside each wagon trail (a free one if there is one)
+	for _, route in Config.Wagons.Routes do
+		addPlace(`TollSite{route.Name}`, function()
+			return PropertyService.SitePosition("TollBooth", route.Name)
+		end)
+	end
+	addPlace("GameTrail", function()
+		return PropertyService.SitePosition("GameTrail", "Warrior")
+	end)
+	addPlace("RichGameTrail", function()
+		return PropertyService.SitePosition("GameTrail", "buffalo")
+	end)
+	-- Your own toll booth, trap, mine and dirt processor (filled in per player in 'tp')
+	for _, name in { "MyTollBooth", "MyTrap", "MyMine", "MyProcessor" } do
+		addPlace(name, function()
+			return nil
+		end)
+	end
 	for i, spot in Config.Bandits.CampSpots do
 		addPlace(`Camp{i}`, function()
 			return spot + Vector3.new(0, 0, 25)
@@ -328,12 +347,12 @@ local function add(name: string, usage: string, text: string, run: (Player, { st
 	end
 end
 
-local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Metal", "Lumber", "Dynamite", "Nitro", "All" }
+local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Metal", "Lumber", "PayDirt", "Dynamite", "Nitro", "All" }
 
-add("give", "give <gold|meat|hide|game|gunpowder|metal|lumber|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
+add("give", "give <gold|meat|hide|game|gunpowder|metal|lumber|paydirt|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
 	local what = match(args[1] or "all", RESOURCE_NAMES)
 	if not what then
-		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, metal, lumber, dynamite, nitro or all."
+		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, metal, lumber, paydirt, dynamite, nitro or all."
 	end
 	local amount = tonumber(args[2]) or (if what == "Dynamite" or what == "Nitro" then 5 else 100)
 	amount = math.clamp(math.floor(amount), -A.MaxAmount, A.MaxAmount)
@@ -779,21 +798,84 @@ add("refillrocks", "refillrocks", "Fill every mined-out gold rock back up to 100
 	return true, `Refilled {n} gold rock{if n == 1 then "" else "s"}.`
 end)
 
-add("mine", "mine [fill|release]", "Get the nearest free gold mine at the diggings for free, fill your mines, or give them up", function(player, args)
-	local what = string.lower(args[1] or "")
-	if what == "fill" then
-		local n = MineService.AdminFill(player)
-		return n > 0, if n > 0 then `Filled {n} mine{if n == 1 then "" else "s"}. Hold E at the sign to collect.` else "You don't own a mine. Type 'mine' to get one."
-	elseif what == "release" then
-		local n = MineService.AdminRelease(player)
-		return true, `Put {n} mine{if n == 1 then "" else "s"} back up for sale.`
+-- Toll booths, game traps and mines (PropertyService)
+local function giveProperty(kind: string)
+	return function(player: Player, args: { string }): (boolean, string)
+		local what = string.lower(args[1] or "")
+		if what == "fill" or what == "release" or what == "upgrade" then
+			local n = PropertyService.AdminEach(player, kind, what)
+			return n > 0, if n > 0 then `Done for {n}.` else "You don't own one."
+		end
+		local root = rootOf(player)
+		return PropertyService.AdminGive(player, kind, tonumber(args[1]) or 1, if root then root.Position else Vector3.zero)
 	end
-	if not player:GetAttribute("Faction") then
-		return false, "Pick a faction first."
+end
+
+add("tollbooth", "tollbooth [1|2|fill|upgrade|release]", "Get a free toll booth (tier 1 or 2) on the nearest free site by a wagon trail", giveProperty("TollBooth"), { "toll", "booth" })
+add("trap", "trap [1|2|fill|upgrade|release]", "Get a free game trap (1 snare, 2 lean-to) on the nearest free game trail", giveProperty("GameTrail"), { "gametrail", "snare" })
+add("mine", "mine [1|2|fill|upgrade|release]", "Get a free mine (1 pit, 2 shaft) on the nearest free plot at the diggings", giveProperty("Mine"), { "mines" })
+
+local PROP_ACTIONS = {
+	list = "Show your toll booths, traps and mines",
+	ff = "Fast-forward production, upkeep and wear by <hours> (e.g. 'prop ff 5', 'prop ff 24 mine')",
+	fill = "Fill their storage",
+	stock = "Fill their supplies (meat and gunpowder)",
+	empty = "Empty their supplies (to test running out)",
+	["break"] = "Make them need a repair",
+	spring = "Spring your traps (need a reset)",
+	fix = "Repair and reset them for free",
+	wreck = "Wreck them as if dynamited",
+	upgrade = "Upgrade them to tier 2 for free",
+	release = "Give them up",
+	tp = "Go to one: 'prop tp toll', 'prop tp trap', 'prop tp mine'",
+}
+
+add("prop", "prop <list|ff|fill|stock|empty|break|spring|fix|wreck|upgrade|release|tp> [hours] [toll|trap|mine]", "Test your toll booths, traps and mines", function(player, args)
+	local action = string.lower(args[1] or "list")
+	if action == "list" then
+		return true, PropertyService.AdminList(player)
 	end
-	local root = rootOf(player)
-	return MineService.AdminGiveNearest(player, if root then root.Position else Vector3.zero)
-end, { "mines" })
+	if not PROP_ACTIONS[action] then
+		local names = keys(PROP_ACTIONS)
+		return false, "Which? " .. table.concat(names, ", ")
+	end
+	local hours = nil
+	local kindArg = args[2]
+	if action == "ff" then
+		hours = tonumber(args[2])
+		if not hours then
+			return false, "How many hours? e.g. 'prop ff 5'."
+		end
+		hours = math.clamp(hours, 0, 24 * 30)
+		kindArg = args[3]
+	end
+	local kind = PropertyService.MatchKind(kindArg)
+	if kindArg and not kind then
+		return false, "Which kind? toll, trap or mine."
+	end
+	if action == "tp" then
+		local target = PropertyService.AdminPosition(player, kind)
+		if not target then
+			return false, "You don't own one. Try 'tollbooth', 'trap' or 'mine'."
+		end
+		teleport(player, target)
+		return true, "There you go."
+	end
+	local n = PropertyService.AdminEach(player, kind, action, if hours then hours * 3600 else nil)
+	if n == 0 then
+		return false, "You don't own any. Try 'tollbooth', 'trap' or 'mine'."
+	end
+	local what = if hours then `Fast-forwarded {hours} hour{if hours == 1 then "" else "s"}` else PROP_ACTIONS[action]
+	return true, `{what}: {n} done.`
+end, { "props", "property" })
+
+add("processor", "processor", "Get a free dirt processor at your base (shows once the base is tier 2)", function(player)
+	return DirtProcessorService.AdminGive(player)
+end, { "dirtprocessor" })
+
+add("basetier", "basetier <1|2>", "Set your base's tier for free (tier 2 unlocks the dirt processor spot)", function(player, args)
+	return BaseService.AdminSetTier(player, tonumber(args[1]) or 2)
+end)
 
 add("refillgold", "refillgold", "Bring back every picked-up gold piece along the river now", function()
 	local n = ResourceService.RefillGoldPieces()
@@ -912,12 +994,25 @@ add("tp", "tp <place|player>", "Teleport to a place or a player (type 'places' f
 	local place = match(typed, placeOrder)
 	local target: Vector3? = nil
 	local label = typed
+	local MY = { MyTollBooth = "TollBooth", MyTrap = "GameTrail", MyMine = "Mine" }
 	if place == "Base" then
 		local cf = BaseService.GetSpawnCFrame(player)
 		if not cf then
 			return false, "You haven't placed a base."
 		end
 		target, label = cf.Position, "your base"
+	elseif place and MY[place] then
+		target = PropertyService.AdminPosition(player, MY[place])
+		if not target then
+			return false, `You don't own one. Try '{string.lower(MY[place])}' to get one free.`
+		end
+		label = "your " .. string.lower(string.sub(place, 3))
+	elseif place == "MyProcessor" then
+		target = DirtProcessorService.Position(player)
+		if not target then
+			return false, "No dirt processor spot yet: your base needs to be tier 2 ('basetier 2')."
+		end
+		label = "your dirt processor"
 	elseif place then
 		target, label = places[place](), place
 		if not target then

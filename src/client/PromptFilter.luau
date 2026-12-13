@@ -23,6 +23,9 @@ local function shouldShow(prompt: ProximityPrompt): boolean
 	local ownerId = prompt:GetAttribute("OwnerUserId")
 	if audience == "Anyone" then
 		return true
+	elseif audience == "Faction" then
+		-- only one faction may use it (e.g. buying a toll booth site: Outlaws)
+		return prompt:GetAttribute("ForFaction") == myFaction
 	elseif audience == "Owner" then
 		return ownerId == player.UserId
 	elseif audience == "NotOwner" then

@@ -73,8 +73,9 @@ src/client/   Main.client starts the UI
 | --- | --- |
 | Map | `MapBuilder` (builds terrain and parts, `Rebuild()` for edit mode), `Landscape`, `Zones` |
 | Admin | `AdminService` (server commands, places list), `AdminConsole` (client GUI, tabs) |
-| Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo), `LumberService` (chopping trees, fallen trees), `MineService`, `GearService` (pickaxe), `Inventory`, `CollectorService` (collectors, toll booths, dynamite) |
-| Long actions | server `Progress` sets the bar; client `ProgressBar` draws it (also for hold prompts over 2 s); `GatherAnimation` poses (PickUp, Mine, Chop, Haul) |
+| Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo, game trail spots), `LumberService` (chopping trees, fallen trees), `GearService` (pickaxe), `Inventory` |
+| Properties | `PropertyService` (toll booths, game traps, mines: one shared system for sites, tiers, production, upkeep, repairs, trap resets, dynamite, claim jumping, offline catch-up, saving; numbers in `Config.Properties`), `PropertyModels` (looks and worker NPCs), `DirtProcessorService` (tier 2 base add-on, pay dirt into gold), `LongAction` (timed stand-still actions) |
+| Long actions | server `Progress` sets the bar; client `ProgressBar` draws it (also for hold prompts over 2 s); `GatherAnimation` poses (PickUp, Mine, Chop, Haul, Process) |
 | Combat | `CombatService`, `WeaponService`, `NpcGun`; client `WeaponController`, `AimController`, `CombatAnimation`, `Effects` |
 | NPCs | `BotService`, `NpcOutfits`, `BanditService`, `GhostTownService`, `LawService`, `WagonService`, `TrainService` |
 | Animals and horses | `AnimalModels`, `ResourceService` (herds, spawn regions, flee and buffalo charge AI), `HorseService`; client `HorseControls`, `HorseAnimation` |
@@ -96,6 +97,7 @@ The README's "How the code is laid out" section has one line per file.
 | 9, 13, 17 | Faster walking, 4 horse tiers with health and animations, bot outfits, mounted lawmen, train robbery wanted, real deer and buffalo, roaming bandits |
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
 | 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
+| (this batch) | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
@@ -106,12 +108,18 @@ Not built yet: NPC traders and base tiers 3 to 8.
 
 ## Open ideas (not approved yet)
 
-- **Secondary resources.** **Metal** (Outlaw secondary, from supply wagons) is
-  in; using it to build game trails and other items is not built yet. Settler
-  secondary **Lumber** now exists (chop trees with an axe, fallen trees in the
-  desert and sagebrush) but isn't spent on anything yet. Planned use: building
-  **toll booths**, later fences, bridges and buildings. Confirm with Roy before
-  wiring costs to either.
+- **Secondary resources.** **Metal** (Outlaw secondary, from supply wagons) and
+  **Lumber** (Settler secondary) are now spent on toll booths, game traps, mines,
+  repairs and the dirt processor. Later: fences, bridges and buildings. Confirm
+  with Roy before wiring new costs.
+- **Property choices to confirm with Roy** (made where his spec was unclear;
+  all numbers in `Config.Properties`): toll booth tier 1 holds 50 meat (spec
+  said 25 but starts with 50); tier 2 toll booth holds 150 metal (spec repeated
+  "meat"); tier 2 toll booth repairs like tier 1; mines never need repairs and
+  tier 1 mines have no upkeep; tier 2 mine holds 400 gunpowder (spec said 125
+  but starts with 400); every tier 2 price is an upgrade price; dirt processor
+  cost (150 Gold, 30 Lumber, 10 Metal) and speed (5 s a sack) were made up;
+  game traps are open to every faction and toll booths are Outlaws only.
 - **Map size.** The map is 4,080 studs across (`MAP_SCALE = 4080 / 2400` in
   `Config.luau`, layout on a ±1200 grid). It can grow to about 6,000 to 7,000
   studs; keep the size a multiple of 136. Suggested performance tweaks to go

@@ -189,7 +189,7 @@ end
 --   Inventory  y = -120
 --   Map        y = -70
 --   Base       y = -20   (Place only shows inside your faction's area)
---   Toll booth y = +30   (Outlaws)
+--   Properties y = +30  (how many toll booths, traps and mines you own)
 Hud.StackButtonSize = UDim2.fromOffset(130, 44)
 Hud.StackX = -16
 Hud.StackY = { Horse = -170, Inventory = -120, Map = -70, Base = -20, TollBooth = 30 }
@@ -261,43 +261,36 @@ local function buildBaseButton(gui: ScreenGui)
 	end)
 end
 
--- Outlaws only: build a toll booth for passive gunpowder.
-local function buildTollBoothButton(gui: ScreenGui)
-	local cost = Config.Collectors.Cost
-	local button = Ui.Button({
-		Name = "TollBooth",
+-- What you own: toll booths, traps and mines (bought at their signs on the map).
+local function buildPropertiesLabel(gui: ScreenGui)
+	local label = Ui.Label({
+		Name = "Properties",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, Hud.StackX, 0.42, Hud.StackY.TollBooth),
-		Size = Hud.StackButtonSize,
-		BackgroundColor3 = Config.Factions.Outlaws.Color,
-		Text = `Toll booth ({cost.Gold} each)`,
-		MaxTextSize = 15,
-		Visible = false,
-		Parent = gui,
-	})
-	local collectorsLabel = Ui.Label({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, Hud.StackX, 0.42, Hud.StackY.TollBooth + 48),
-		Size = UDim2.fromOffset(130, 20),
+		Size = UDim2.fromOffset(170, 60),
 		TextStrokeTransparency = 0.4,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		MaxTextSize = 15,
 		Visible = false,
 		Parent = gui,
 	})
+	local NAMES = { TollBooth = "Toll booths", GameTrail = "Traps", Mine = "Mines" }
 	local function refresh()
-		local faction = player:GetAttribute("Faction")
-		button.Visible = faction == "Outlaws"
-		local count = player:GetAttribute("Collectors") or 0
-		collectorsLabel.Visible = faction ~= nil and count > 0
-		collectorsLabel.Position = UDim2.new(1, Hud.StackX, 0.42, if faction == "Outlaws" then Hud.StackY.TollBooth + 48 else Hud.StackY.TollBooth)
-		collectorsLabel.Text = `Collectors: {count}/{Config.Collectors.MaxPerPlayer}`
+		local lines = {}
+		for _, kind in { "TollBooth", "GameTrail", "Mine" } do
+			local n = player:GetAttribute(`Owned{kind}`) or 0
+			if n > 0 then
+				table.insert(lines, `{NAMES[kind]}: {n}/{Config.Properties[kind].MaxPerPlayer}`)
+			end
+		end
+		label.Text = table.concat(lines, "\n")
+		label.Visible = #lines > 0
 	end
 	refresh()
-	player:GetAttributeChangedSignal("Faction"):Connect(refresh)
-	player:GetAttributeChangedSignal("Collectors"):Connect(refresh)
-	button.Activated:Connect(function()
-		Remotes.CollectorAction:FireServer("TollBooth")
-	end)
+	for _, kind in { "TollBooth", "GameTrail", "Mine" } do
+		player:GetAttributeChangedSignal(`Owned{kind}`):Connect(refresh)
+	end
 end
 
 -- Nitro Express countdown, and the Craft dynamite button.
@@ -568,7 +561,7 @@ function Hud.Start()
 	buildZoneLabels(gui)
 	buildBaseButton(gui)
 	buildWeaponHint(gui)
-	buildTollBoothButton(gui)
+	buildPropertiesLabel(gui)
 	buildTrainWidgets(gui)
 	buildWantedBanner(gui)
 

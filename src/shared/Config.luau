@@ -9,7 +9,7 @@ local Config = {}
 -- Resources
 ---------------------------------------------------------------------------
 
-Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder", "Metal", "Lumber" }
+Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder", "Metal", "Lumber", "PayDirt" }
 
 Config.ResourceInfo = {
 	Gold = { DisplayName = "Gold", Color = Color3.fromRGB(255, 196, 46) },
@@ -20,10 +20,12 @@ Config.ResourceInfo = {
 	-- bandits and random loot bags never drop them.
 	Metal = { DisplayName = "Metal", Color = Color3.fromRGB(150, 165, 180), Secondary = true },
 	Lumber = { DisplayName = "Lumber", Color = Color3.fromRGB(160, 112, 64) },
+	-- Pay dirt comes from mines; a dirt processor (tier 2 base add-on) turns it into gold.
+	PayDirt = { DisplayName = "Pay Dirt", Color = Color3.fromRGB(122, 96, 66), Secondary = true },
 }
 
 -- Everyone starts with nothing in a live game.
-Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0, Metal = 0, Lumber = 0 }
+Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0, Metal = 0, Lumber = 0, PayDirt = 0 }
 
 -- When you press Play in Roblox Studio you get this many of each resource,
 -- so you can test the tent upgrade and trading without grinding first.
@@ -376,11 +378,9 @@ Config.Combat = {
 -- Bases (tier 1 is free; tier 2 shows the "needs all three resources" loop)
 ---------------------------------------------------------------------------
 
--- Gold mines: passive gold now comes from mines you buy (not collectors on
--- gold rocks). Mine plots are tucked into two patches of hill country near
--- Settler Valley (one just across the river, one to the south-east):
--- anyone can buy one, but the Settlers live closest. Players from another
--- faction can jump a mine's claim by holding the prompt at it.
+-- Mine plots: two patches of hill country near Settler Valley (one just
+-- across the river, one to the south-east) with flat pads cut into the hills.
+-- What a mine costs and makes is in Config.Properties.Mine below.
 Config.Mines = {
 	Areas = {
 		-- across the river from Settler Valley (north bank), the bigger one
@@ -389,13 +389,6 @@ Config.Mines = {
 		{ Key = "SouthEastDiggings", Name = "South-East Diggings", Center = at(-640, 930), Radius = 90 * MAP_SCALE, Plots = 4, Hills = 7 },
 	},
 	PlotRadius = 9, -- flat pad for each mine
-	Cost = { Gold = 50, Meat = 10, Hide = 10, Gunpowder = 30 },
-	MaxPerPlayer = 2,
-	TickSeconds = 6, -- makes GoldPerTick every 6 seconds while the owner is in the server
-	GoldPerTick = 1,
-	StorageCap = 80,
-	JumpHoldSeconds = 8, -- another faction holds the prompt this long to take the mine over
-	JumpLootFraction = 1, -- and gets whatever gold was stored in it
 }
 
 -- Pickaxe: needed to mine gold rocks (gold pieces by the river don't need one).
@@ -439,26 +432,145 @@ Config.Bases = {
 }
 
 ---------------------------------------------------------------------------
--- Collectors (design doc section 3)
+-- Properties: toll booths, game trails and mines (PropertyService)
 ---------------------------------------------------------------------------
 
+-- Game trail spots for traps (ResourceService places these on each server)
 Config.Collectors = {
-	-- Gold collectors go on gold rocks, game traps go on game trails.
-	-- Gunpowder has no nodes: Outlaws build a toll booth instead.
-	Cost = { Gold = 25, Meat = 13, Hide = 13, Gunpowder = 25 },
-	RepairFraction = 0.25, -- repair a wrecked collector for 25% of its cost
-	MaxPerPlayer = 3, -- collectors + toll booths
-	TickSeconds = 8, -- makes 1 resource every 8 seconds (rich nodes make 2)
-	StorageCap = 60, -- stops filling up until the owner collects
-	AttackerLootFraction = 0.5, -- whoever blows it up takes half of what's stored
-	SettlerDynamiteHits = 2, -- Settler collectors are tougher: 2 dynamite to wreck
-	GameTrailsPerArea = 10,
-	RichGameTrails = 2, -- by the buffalo herd in no-man's-land
+	GameTrailsPerArea = 10, -- in the Warrior Lands
+	RichGameTrails = 2, -- by the buffalo herd in no-man's-land (anyone may dynamite a trap there)
+}
 
-	-- Robux collectors: create a Developer Product in the Creator Dashboard and put
-	-- its ID here. 0 = Robux option switched off.
-	RobuxProductId = 0,
-	RobuxFreeRepairSeconds = 600, -- Robux collectors repair free after 10 minutes
+-- Times are real time, in seconds. They keep running while you're offline:
+-- when you come back, your toll booths, traps and mines catch up on everything
+-- they made (and ate) while you were gone, up to their storage limits.
+local HOUR = 3600
+local DAY = 24 * HOUR
+
+-- Every property works the same way:
+--   Cost        what tier 1 costs to buy, and what upgrading to tier 2 costs
+--   Produce     { Item, Amount, Every }: makes Amount of Item every Every seconds
+--   Storage     most of each Item it holds; it stops making that item when full
+--   Upkeep      eaten per day (Meat, Gunpowder). It stops working when any runs out
+--   Supplies    most upkeep it can hold (stock it up at the property)
+--   StartSupplies  what it comes with when bought or upgraded
+--   RepairEvery / RepairCost  it breaks down after this long and stops until repaired
+--   ResetEvery  (traps) it springs after this long and stops until reset
+Config.Properties = {
+	-- Outlaws only. Sites sit beside the wagon trails (Landscape.TollBoothSites).
+	TollBooth = {
+		DisplayName = "Toll Booth",
+		Faction = "Outlaws",
+		MaxPerPlayer = 2,
+		SitesPerRoute = 4, -- for-sale sites along each wagon trail
+		SiteOffset = 13, -- studs from the middle of the trail
+		CanDynamite = true,
+		Tiers = {
+			{
+				Name = "Toll booth",
+				Cost = { Gold = 200, Meat = 50, Gunpowder = 100, Lumber = 25 },
+				Produce = {
+					{ Item = "Gunpowder", Amount = 2, Every = HOUR },
+					{ Item = "Metal", Amount = 1, Every = HOUR },
+					{ Item = "Gold", Amount = 1, Every = 2 * HOUR },
+				},
+				Storage = { Gunpowder = 100, Metal = 50, Gold = 25 },
+				Upkeep = { Meat = 25, Gunpowder = 25 },
+				-- Roy's note said it holds 25 meat but starts with 50, so it holds 50
+				Supplies = { Gunpowder = 100, Meat = 50 },
+				StartSupplies = { Gunpowder = 100, Meat = 50 },
+				RepairEvery = 5 * DAY,
+				RepairCost = { Gold = 5, Lumber = 2 },
+			},
+			{
+				Name = "Toll house",
+				Cost = { Gold = 500, Meat = 100, Gunpowder = 200, Lumber = 50 }, -- upgrade price
+				Produce = {
+					{ Item = "Gunpowder", Amount = 5, Every = HOUR },
+					{ Item = "Metal", Amount = 2, Every = HOUR },
+					{ Item = "Gold", Amount = 1, Every = HOUR },
+				},
+				Storage = { Gunpowder = 250, Metal = 150, Gold = 50 },
+				Upkeep = { Meat = 25, Gunpowder = 25 },
+				Supplies = { Gunpowder = 250, Meat = 150 },
+				StartSupplies = { Gunpowder = 200, Meat = 100 },
+				RepairEvery = 5 * DAY, -- not given for tier 2, same as tier 1
+				RepairCost = { Gold = 5, Lumber = 2 },
+			},
+		},
+	},
+
+	-- Anyone can set a trap on a game trail.
+	GameTrail = {
+		DisplayName = "Game Trap",
+		Faction = nil,
+		MaxPerPlayer = 3,
+		CanDynamite = true,
+		-- Collecting: kneel and process each rabbit with a knife
+		ProcessSeconds = 15, -- per rabbit
+		RabbitGives = { Meat = 1, Hide = 1 },
+		Tiers = {
+			{
+				Name = "Snare trap",
+				Cost = { Gold = 50, Hide = 20, Metal = 10, Lumber = 10 },
+				Produce = { { Item = "Rabbit", Amount = 1, Every = 30 * 60 } },
+				Storage = { Rabbit = 10 },
+				ResetEvery = 5 * HOUR,
+				RepairEvery = 3 * DAY,
+				RepairCost = { Hide = 5, Lumber = 2 },
+			},
+			{
+				Name = "Lean-to trap",
+				Cost = { Gold = 50, Hide = 30, Metal = 30, Lumber = 20 }, -- upgrade price
+				Produce = { { Item = "Rabbit", Amount = 2, Every = 30 * 60 } },
+				Storage = { Rabbit = 48 },
+				ResetEvery = 24 * HOUR,
+				RepairEvery = 5 * DAY,
+				RepairCost = { Hide = 5, Lumber = 5 },
+			},
+		},
+	},
+
+	-- Anyone can buy a mine at the diggings. Another faction can jump its claim.
+	Mine = {
+		DisplayName = "Mine",
+		Faction = nil,
+		MaxPerPlayer = 2,
+		CanDynamite = false,
+		JumpHoldSeconds = 8, -- another faction holds the prompt this long to take the mine over
+		JumpLootFraction = 1, -- and gets whatever pay dirt is stored in it
+		Tiers = {
+			{
+				Name = "Mining pit",
+				Cost = { Gold = 500, Lumber = 20, Meat = 50, Gunpowder = 200 },
+				Produce = { { Item = "PayDirt", Amount = 1, Every = 30 * 60 } },
+				Storage = { PayDirt = 12 },
+				-- no upkeep or repairs given for tier 1
+			},
+			{
+				Name = "Mine shaft",
+				Cost = { Gold = 1500, Lumber = 50, Meat = 100, Gunpowder = 400 }, -- upgrade price
+				Produce = { { Item = "PayDirt", Amount = 2, Every = 30 * 60 } },
+				Storage = { PayDirt = 30 },
+				Upkeep = { Meat = 25, Gunpowder = 25 },
+				-- Roy's note said it holds 125 gunpowder but starts with 400, so it holds 400
+				Supplies = { Meat = 125, Gunpowder = 400 },
+				StartSupplies = { Meat = 100, Gunpowder = 400 },
+			},
+		},
+	},
+
+	-- Shared rules
+	OfflineCatchUpMaxSeconds = 30 * DAY,
+	AttackerLootFraction = 0.5, -- whoever blows one up takes half of what's stored
+	SettlerDynamiteHits = 2, -- Settler-owned ones are tougher: 2 dynamite to wreck
+}
+
+-- Dirt processor: an add-on for tier 2 bases. Turns pay dirt into gold.
+Config.DirtProcessor = {
+	Cost = { Gold = 150, Lumber = 30, Metal = 10 },
+	GoldPerBag = 10,
+	SecondsPerBag = 5,
 }
 
 Config.Dynamite = {

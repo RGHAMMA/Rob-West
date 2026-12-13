@@ -8,6 +8,7 @@
 	  "Enemy"    - other factions carrying dynamite (or anyone but the owner if Contested)
 	  "NotOwner" - anyone with a faction except the owner
 	  "OtherFaction" - anyone whose faction isn't the OwnerFaction attribute
+	  "Faction"  - only players in the faction named by the ForFaction attribute
 	Set the "Active" attribute to false to hide it for everyone.
 	The server must still check everything when the prompt is triggered.
 ]]
