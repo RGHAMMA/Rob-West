@@ -15,6 +15,7 @@ local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local FilteredPrompt = require(script.Parent.FilteredPrompt)
 local WeaponService = require(script.Parent.WeaponService)
+local GearService = require(script.Parent.GearService)
 
 local LootService = {}
 
@@ -27,7 +28,8 @@ local function contentsText(resources: { [string]: number }, weapons: { string }
 		table.insert(parts, resourceText)
 	end
 	for _, name in weapons do
-		table.insert(parts, Config.Weapons[name].DisplayName)
+		local weapon = Config.Weapons[name]
+		table.insert(parts, if weapon then weapon.DisplayName else name)
 	end
 	return table.concat(parts, ", ")
 end
@@ -58,14 +60,21 @@ local function makeBag(position: Vector3, title: string, resources: { [string]: 
 		local left = {}
 		local got = {}
 		for _, name in weapons do
-			if WeaponService.Give(picker, name) then
+			if name == "Pickaxe" then
+				-- a dropped pickaxe (see ItemService)
+				if GearService.Give(picker) then
+					table.insert(got, "Pickaxe")
+				else
+					table.insert(left, name)
+				end
+			elseif WeaponService.Give(picker, name) then
 				table.insert(got, Config.Weapons[name].DisplayName)
 			else
 				table.insert(left, name)
 			end
 		end
 		weapons = left
-		Notify.Send(picker, if #got > 0 then `Looted! New weapons: {table.concat(got, ", ")}.` else "Looted!", "gain")
+		Notify.Send(picker, if #got > 0 then `Looted! New: {table.concat(got, ", ")}.` else "Looted!", "gain")
 		if #weapons == 0 then
 			bag:Destroy()
 		else
@@ -99,6 +108,12 @@ function LootService.DropOnDeath(player: Player, position: Vector3)
 	end
 
 	makeBag(position, `{player.DisplayName}'s loot`, resources, weapons)
+end
+
+-- Something a player dropped from their inventory (ItemService).
+-- `items` are weapon names or "Pickaxe".
+function LootService.DropItems(position: Vector3, title: string, resources: { [string]: number }, items: { string })
+	makeBag(position, title, resources, items)
 end
 
 -- Bots drop a small bag of resources (never weapons).

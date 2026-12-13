@@ -116,7 +116,7 @@ local function runOneStampede()
 		model.Parent = folder
 		table.insert(herd, { Model = model, Start = model:GetPivot() })
 	end
-	notifyAll("STAMPEDE! Buffalo are charging across no-man's-land!")
+	-- (no announcement: the small event timer at the top left says it's on)
 
 	local hitCooldown: { [Player]: number } = {}
 	local travelled = 0
@@ -216,12 +216,12 @@ function EventService.StartNow(name: string): (boolean, string)
 		Workspace:SetAttribute("Event", name)
 		Workspace:SetAttribute("EventActive", true)
 		Workspace:SetAttribute("EventAt", Workspace:GetServerTimeNow() + duration)
-		notifyAll(`{info.DisplayName}! {info.Text}`)
+		if not info.Quiet then notifyAll(`{info.DisplayName}! {info.Text}`) end
 		runner(duration)
 		Workspace:SetAttribute("EventActive", false)
 		Workspace:SetAttribute("Event", oldName)
 		Workspace:SetAttribute("EventAt", oldAt)
-		notifyAll(`The {info.DisplayName} is over.`)
+		if not info.Quiet then notifyAll(`The {info.DisplayName} is over.`) end
 	end)
 	return true, `{info.DisplayName} started.`
 end
@@ -254,10 +254,10 @@ function EventService.Init()
 				Workspace:SetAttribute("Event", name)
 				Workspace:SetAttribute("EventActive", true)
 				Workspace:SetAttribute("EventAt", Workspace:GetServerTimeNow() + duration)
-				notifyAll(`{info.DisplayName}! {info.Text}`)
+				if not info.Quiet then notifyAll(`{info.DisplayName}! {info.Text}`) end
 				runner(duration)
 				Workspace:SetAttribute("EventActive", false)
-				notifyAll(`The {info.DisplayName} is over.`)
+				if not info.Quiet then notifyAll(`The {info.DisplayName} is over.`) end
 			end
 			waitFor = math.max(10, interval - duration)
 		end
