@@ -135,7 +135,10 @@ Config.Balance = {
 Config.Map = {
 	GroundSize = 2400 * MAP_SCALE,
 	Scale = MAP_SCALE, -- positions in Landscape and here are on a ±1200 grid times this
-	TownRadius = 60, -- neutral trading post town at the centre (no fighting)
+	-- The Trading Post: the neutral no-fighting town in the middle. Everything
+	-- within this many studs of the centre is safe. The town itself (a main
+	-- street running east to west) is laid out in Shared/Town.
+	TownRadius = 140,
 	FactionCampRadius = 35, -- no bases inside a faction's own spawn camp
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
@@ -430,8 +433,7 @@ Config.Pickaxe = {
 	DisplayName = "Pickaxe",
 	Cost = { Gold = 10 },
 	FreeFor = { Settlers = true },
-	ShopAngleDegrees = 270, -- in front of the General Store
-	ShopDistance = 30,
+	-- Sold at the counter in the town's General Store (spot "GeneralStoreCounter" in Shared/Town).
 }
 
 ---------------------------------------------------------------------------
@@ -859,11 +861,21 @@ Config.Horses = {
 	RespawnSeconds = 60, -- a horse that dies comes back at its owner's base
 	WhistleCooldownSeconds = 60,
 
-	-- The horse trader in town sells these (rare breeds are wild-only)
+	-- The horse trader in the town's stable sells these (rare breeds are wild-only)
 	ForSale = {
 		Common = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
 		Mustang = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
 	},
+	-- ...and buys any horse back at the hitching rail out front, for gold only:
+	-- 5 for a Common up to 25 for the rarest.
+	SellPrices = {
+		Common = { Gold = 5 },
+		Mustang = { Gold = 12 },
+		QuarterHorse = { Gold = 18 },
+		Appaloosa = { Gold = 25 },
+	},
+	SellDistance = 25, -- your horse has to be this close to the stable's hitching rail
+	SellHoldSeconds = 1.5,
 	MountedHipHeightBoost = 3.35, -- lifts the rider so the horse's hooves reach the ground
 }
 for _, breed in Config.Horses.Breeds do

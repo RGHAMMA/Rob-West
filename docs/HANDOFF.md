@@ -18,7 +18,9 @@ build up a base. Everything is still placeholder blocks.
 | **Settlers** | Settler Valley, prairie south of the river | Gold | Gold rocks, river gold, mines at the diggings | Six-shooter |
 | **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Six-shooter |
 
-The neutral **Trading Post** in the middle is a no-fighting town. No-man's-land
+The neutral **Trading Post** in the middle is a no-fighting town: a western
+main street (east to west) with enterable buildings (layout in `Shared/Town`,
+built by `TownBuilder`). No-man's-land
 holds bandit camps, the ghost town, the Nitro Express train, supply wagons (gunpowder and metal, two trails),
 wild horses, weekly events (Gold Rush, Stampede, Dust Storm) and the bounty
 board. Wanted level brings lawmen.
@@ -72,6 +74,7 @@ src/client/   Main.client starts the UI
 | Area | Files |
 | --- | --- |
 | Map | `MapBuilder` (builds terrain and parts, `Rebuild()` for edit mode), `Landscape`, `Zones` |
+| Town | `Town` (shared: street, building list, named spots like `GeneralStoreCounter`, `StableCounter`, `StableHitchRail`, `BountyBoard`, and each building's trader spot), `TownBuilder` (walls with door and window openings, furniture). Services put their prompts at the named spots, so moving a building moves its counter too |
 | Admin | `AdminService` (server commands, places list), `AdminConsole` (client GUI, tabs) |
 | Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo, game trail spots), `LumberService` (chopping trees, fallen trees), `GearService` (pickaxe), `Inventory` |
 | Properties | `PropertyService` (toll booths, game traps, mines: one shared system for sites, tiers, production, upkeep, repairs, trap resets, dynamite, claim jumping, offline catch-up, saving; numbers in `Config.Properties`), `PropertyModels` (looks and worker NPCs), `DirtProcessorService` (tier 2 base add-on, pay dirt into gold), `LongAction` (timed stand-still actions) |
@@ -97,6 +100,7 @@ The README's "How the code is laid out" section has one line per file.
 | 9, 13, 17 | Faster walking, 4 horse tiers with health and animations, bot outfits, mounted lawmen, train robbery wanted, real deer and buffalo, roaming bandits |
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
 | 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
+| (town batch) | Trading Post rebuilt as a western main street: 17 enterable buildings (saloon, general store, auction house, stable with horse buying and selling are furnished; the rest are placeholder shops), boardwalks, arches; safe zone 140 studs; pickaxe counter, horse trader and bounty board moved inside/beside the buildings; `town` and `traderspots` admin commands |
 | 25, 26 | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
 | 28 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
 
@@ -122,6 +126,8 @@ the server where the owner left and loot is written into their save). Design doc
 
 Not built yet: NPC traders, building inside land claims, offline bases showing up
 on servers other than the one the owner left.
+
+Town: each town building has a `TraderSpot` part (tagged `TraderSpot`, behind its counter) waiting for an NPC trader; `Town.TraderSpot(building)` gives the CFrame. Auctions are not built yet.
 
 ## Open ideas (not approved yet)
 

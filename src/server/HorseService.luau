@@ -28,6 +28,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Town = require(ReplicatedStorage.Shared.Town)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
@@ -602,40 +603,86 @@ spawnWildHorse = function(at: Vector3?, forceBreed: string?)
 	task.spawn(wildWander, model, home)
 end
 
-local function buildHorseTrader()
-	local a = math.rad(330)
-	local pos = Vector3.new(math.cos(a), 0, math.sin(a)) * 30
-	local stand = Parts.Block({
-		Name = "HorseTrader",
-		Size = Vector3.new(6, 3.5, 3),
-		CFrame = CFrame.lookAt(pos + Vector3.new(0, 1.75, 0), Vector3.new(0, 1.75, 0)),
-		Color = Color3.fromRGB(130, 90, 55),
-		Material = Enum.Material.WoodPlanks,
+-- The horse trader works the counter just inside the town's stable doors
+-- (the counter itself is part of the town; these are invisible prompt spots
+-- on it, side by side so the two prompts don't overlap). Out front at the
+-- hitching rail, the stable buys horses back.
+local function promptSpot(name: string, cf: CFrame): BasePart
+	return Parts.Block({
+		Name = name,
+		Size = Vector3.new(1, 1, 1),
+		CFrame = cf,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
 		Parent = folder,
 	})
-	Parts.Label(stand, "Horse Trader", Color3.fromRGB(255, 235, 200), 80, 4)
+end
+
+local function sellHorse(player: Player, rail: CFrame)
+	local h = horses[player]
+	if not h then
+		Notify.Send(player, "You don't have a horse to sell.", "error")
+		return
+	end
+	if h.Dead then
+		Notify.Send(player, "Your horse is down. Wait for it to come back first.", "error")
+		return
+	end
+	local flat = (h.Body.Position - rail.Position) * Vector3.new(1, 0, 1)
+	if flat.Magnitude > H.SellDistance then
+		Notify.Send(player, "Bring your horse to the stable's hitching rail first (ride it here or whistle for it).", "error")
+		return
+	end
+	local price = H.SellPrices[h.Breed]
+	if not price then
+		return
+	end
+	local name = H.Breeds[h.Breed].DisplayName
+	removeHorse(player)
+	for resource, amount in price do
+		Inventory.Add(player, resource, amount)
+	end
+	Notify.Send(player, `You sold your {name} for {Inventory.CostText(price)}.`, "gain")
+end
+
+local function buildHorseTrader()
+	local counterCf = Town.Spot("StableCounter")
 	for i, breed in { "Common", "Mustang" } do
 		local cost = H.ForSale[breed]
+		-- one prompt spot each, 1.5 studs either side of the counter's middle
+		local stand = promptSpot(`HorseTrader{breed}`, counterCf * CFrame.new((i - 1.5) * 3, 4.2, 1))
+		if i == 1 then
+			Parts.Label(stand, "Horse Trader", Color3.fromRGB(255, 235, 200), 60, 2.5)
+		end
 		local prompt = FilteredPrompt.Make(stand, `Buy{breed}`, `Buy {H.Breeds[breed].DisplayName}`, "Anyone", 0.5, if i == 1 then Enum.KeyCode.E else Enum.KeyCode.F)
 		prompt.ObjectText = Inventory.CostText(cost)
-		prompt.UIOffset = Vector2.new(0, (i - 1) * 60)
 		prompt.Triggered:Connect(function(player)
 			if horses[player] then
-				Notify.Send(player, "You already have a horse.", "error")
+				Notify.Send(player, "You already have a horse. Sell it at the hitching rail out front first.", "error")
 				return
 			end
 			if not Inventory.Spend(player, cost) then
 				Notify.Send(player, `A {H.Breeds[breed].DisplayName} costs {Inventory.CostText(cost)}.`, "error")
 				return
 			end
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local spot = if root then root.Position + root.CFrame.RightVector * 5 else pos + Vector3.new(0, 0, 6)
-			giveHorse(player, breed, CFrame.new(spot * Vector3.new(1, 0, 1)))
-			Notify.Send(player, `You bought a {H.Breeds[breed].DisplayName}! Hold E on it to ride.`, "gain")
+			-- it waits for you in the stable's aisle
+			local spot = counterCf * CFrame.new(0, 0, -5)
+			giveHorse(player, breed, CFrame.lookAt(spot.Position * Vector3.new(1, 0, 1), (spot.Position + counterCf.RightVector) * Vector3.new(1, 0, 1)))
+			Notify.Send(player, `You bought a {H.Breeds[breed].DisplayName}! It's waiting in the stable. Hold E on it to ride.`, "gain")
 		end)
 	end
-end
 
+	local rail = Town.Spot("StableHitchRail")
+	local post = promptSpot("HorseBuyer", rail * CFrame.new(0, 3.2, 0))
+	Parts.Label(post, "Sell your horse here", Color3.fromRGB(255, 235, 200), 60, 2)
+	local sell = FilteredPrompt.Make(post, "SellHorse", "Sell horse", "Anyone", H.SellHoldSeconds)
+	sell.ObjectText = "Stable buys horses"
+	sell.MaxActivationDistance = 12
+	sell.Triggered:Connect(function(player)
+		sellHorse(player, rail)
+	end)
+end
 
 ---------------------------------------------------------------------------
 

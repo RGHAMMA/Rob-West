@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Town = require(ReplicatedStorage.Shared.Town)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -95,27 +96,26 @@ function BountyService.OnPlayerKilled(victim: Player, killer: Player?, wasWanted
 end
 
 function BountyService.Init()
-	-- The board itself, at the front of town
-	local a = math.rad(190)
-	local pos = Vector3.new(math.cos(a), 0, math.sin(a)) * 32
+	-- The board itself, on the boardwalk beside the sheriff's office door, facing the street
+	local spot = Town.Spot("BountyBoard")
 	local board = Parts.Block({
 		Name = "BountyBoard",
-		Size = Vector3.new(8, 6, 0.6),
-		CFrame = CFrame.lookAt(pos + Vector3.new(0, 4, 0), Vector3.new(0, 4, 0)),
+		Size = Vector3.new(4.6, 5, 0.6),
+		CFrame = spot * CFrame.new(0, 4.6, 0),
 		Color = Color3.fromRGB(90, 60, 35),
 		Material = Enum.Material.WoodPlanks,
 		Parent = Workspace,
 	})
-	for _, x in { -3.5, 3.5 } do
+	for _, x in { -2, 2 } do
 		Parts.Block({
 			Name = "BoardLeg",
-			Size = Vector3.new(0.5, 4, 0.5),
-			CFrame = board.CFrame * CFrame.new(x, -4, 0),
+			Size = Vector3.new(0.5, 2.3, 0.5),
+			CFrame = board.CFrame * CFrame.new(x, -3.6, 0),
 			Color = Color3.fromRGB(70, 45, 25),
 			Parent = Workspace,
 		})
 	end
-	Parts.Label(board, "BOUNTY BOARD", Color3.fromRGB(255, 220, 140), 120, 5)
+	Parts.Label(board, "BOUNTY BOARD", Color3.fromRGB(255, 220, 140), 120, 4)
 	local prompt = FilteredPrompt.Make(board, "BountyPrompt", "View jobs", "Anyone", 0)
 	prompt.Triggered:Connect(function(player)
 		Remotes.BountyAction:FireClient(player, "Open")
