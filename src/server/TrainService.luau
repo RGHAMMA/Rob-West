@@ -34,6 +34,11 @@ local T = Config.Train
 
 local TrainService = {}
 
+-- Fired as (robber: Player) whenever someone cracks the safe. Robbing the
+-- train makes you wanted (Main hooks this up to LawService).
+local robbedEvent = Instance.new("BindableEvent")
+TrainService.Robbed = robbedEvent.Event
+
 local FLOOR_Y = 3.5 -- flatcar floor height
 local CAR_LENGTH = 16
 local CAR_GAP = 3
@@ -348,6 +353,7 @@ function TrainService.OnCrack(player: Player, prompt: ProximityPrompt)
 	train.VialsLeft -= 1
 	NitroService.Add(player, 1)
 	Notify.Send(player, "You grabbed a vial of nitroglycerin! Don't get shot, and don't fall hard.", "gain")
+	robbedEvent:Fire(player)
 	prompt.ObjectText = `{train.VialsLeft} vial{if train.VialsLeft == 1 then "" else "s"} left`
 	if train.VialsLeft <= 0 then
 		prompt:SetAttribute("Active", false)
