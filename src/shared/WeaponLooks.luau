@@ -22,7 +22,9 @@ export type Look = {
 }
 
 WeaponLooks.Looks = {
-	Knife = { Size = Vector3.new(0.25, 0.4, 1.8), Color = Color3.fromRGB(190, 190, 195), Material = Enum.Material.Metal, GripForward = 0.5 },
+	-- Bowie knife: the handle is the wooden grip in your hand; the brass guard,
+	-- steel blade, bright edge, clipped tip and pommel are extras below.
+	Knife = { Size = Vector3.new(0.2, 0.3, 0.72), Color = Color3.fromRGB(92, 58, 36), Material = Enum.Material.Wood, GripForward = 0.05 },
 	Bow = { Size = Vector3.new(0.25, 4.2, 0.35), Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Wood },
 	-- Default gun skins: dull gray metal, black pistol grip, dull wood-grain stocks.
 	-- The handle is the gun's frame; barrels, grips and sights are extras below.
@@ -113,6 +115,19 @@ local EXTRAS: { [string]: { Extra } } = {
 		{ Name = "Head", Size = Vector3.new(0.18, 0.75, 0.62), Offset = CFrame.new(0, -0.3, -1.2), Color = Color3.fromRGB(95, 95, 100), Material = M.Metal },
 		{ Name = "Edge", Size = Vector3.new(0.08, 0.12, 0.8), Offset = CFrame.new(0, -0.72, -1.2), Color = Color3.fromRGB(200, 200, 205), Material = M.Metal },
 		{ Name = "Poll", Size = Vector3.new(0.24, 0.26, 0.5), Offset = CFrame.new(0, 0.14, -1.2), Color = Color3.fromRGB(80, 80, 85), Material = M.Metal },
+	},
+	-- Blade edge faces down (-Y) when held; the tip is at -Z.
+	Knife = {
+		{ Name = "Pommel", Size = Vector3.new(0.26, 0.26, 0.26), Offset = CFrame.new(0, 0, 0.42), Color = BRASS, Material = M.Metal, Shape = Enum.PartType.Ball },
+		{ Name = "RivetFront", Size = Vector3.new(0.22, 0.07, 0.07), Offset = CFrame.new(0, 0, -0.18), Color = BRASS, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "RivetBack", Size = Vector3.new(0.22, 0.07, 0.07), Offset = CFrame.new(0, 0, 0.18), Color = BRASS, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "Wrap", Size = Vector3.new(0.22, 0.32, 0.12), Offset = CFrame.new(0, 0, 0.3), Color = Color3.fromRGB(55, 35, 22), Material = M.Leather },
+		{ Name = "Guard", Size = Vector3.new(0.24, 0.56, 0.09), Offset = CFrame.new(0, -0.02, -0.4), Color = BRASS, Material = M.Metal },
+		{ Name = "Blade", Size = Vector3.new(0.06, 0.3, 1.05), Offset = CFrame.new(0, 0.01, -0.97), Color = Color3.fromRGB(165, 168, 175), Material = M.Metal },
+		{ Name = "Edge", Size = Vector3.new(0.04, 0.07, 1.05), Offset = CFrame.new(0, -0.165, -0.97), Color = Color3.fromRGB(228, 230, 235), Material = M.Metal },
+		{ Name = "Fuller", Size = Vector3.new(0.07, 0.05, 0.75), Offset = CFrame.new(0, 0.07, -0.92), Color = Color3.fromRGB(110, 112, 118), Material = M.Metal },
+		-- wedge: flat along the edge, the spine slopes down to the point
+		{ Name = "Tip", Size = Vector3.new(0.06, 0.37, 0.4), Offset = CFrame.new(0, -0.015, -1.695), Color = Color3.fromRGB(165, 168, 175), Material = M.Metal, Shape = Enum.PartType.Wedge },
 	},
 	Tomahawk = {
 		{ Name = "Head", Size = Vector3.new(0.18, 0.9, 0.55), Offset = CFrame.new(0, -0.3, -0.85), Color = METAL, Material = Enum.Material.Metal },

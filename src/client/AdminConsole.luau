@@ -267,6 +267,12 @@ local function runLocal(name: string, args: { string }): (boolean?, string?)
 		return true, if CameraLock.IsEnabled()
 			then "Mouse lock on: the camera follows the mouse (Alt frees the cursor)."
 			else "Mouse lock off: hold right-click to turn the camera, like before."
+	elseif name == "cursorhide" then
+		CameraLock.SetCursorAutoHide(not CameraLock.IsCursorAutoHide())
+		setToggleLook("cursorhide", CameraLock.IsCursorAutoHide())
+		return true, if CameraLock.IsCursorAutoHide()
+			then "Cursor auto-hide on: the cursor hides when you aren't using it."
+			else "Cursor auto-hide off: the cursor always shows."
 	elseif name == "map" then
 		MapScreen.SetOpen(true)
 		return true, "Map open: click anywhere on it to teleport there."
@@ -492,6 +498,7 @@ local function build()
 	addButton(spawnPage, "Clear wanted", "clearwanted")
 	addButton(spawnPage, "3 Deer", "animal deer 3")
 	addButton(spawnPage, "3 Buffalo", "animal buffalo 3")
+	addButton(spawnPage, "Buffalo charges me", "charge")
 	addButton(spawnPage, "Rich gold rock", "goldrock")
 	addButton(spawnPage, "Powder kegs", "kegs")
 	addButton(spawnPage, "Pickaxe", "pickaxe")
@@ -533,6 +540,8 @@ local function build()
 	addButton(mePage, "Fly", "fly", "fly")
 	addButton(mePage, "Mouse lock", "mouselock", "mouselock")
 	setToggleLook("mouselock", CameraLock.IsEnabled())
+	addButton(mePage, "Hide cursor", "cursorhide", "cursorhide")
+	setToggleLook("cursorhide", CameraLock.IsCursorAutoHide())
 	addButton(mePage, "Noclip", "noclip", "noclip")
 	addButton(mePage, "God mode", "god", "god")
 	setToggleLook("god", player:GetAttribute("AdminGod") == true)
@@ -572,6 +581,7 @@ local function build()
 	addButton(worldPage, "Dust Storm", "event duststorm")
 	addButton(worldPage, "Daytime", "time 13")
 	addButton(worldPage, "Night", "time 22")
+	addButton(worldPage, "Animal count", "animals")
 	addButton(worldPage, "Command list", "help")
 
 	-- Output log

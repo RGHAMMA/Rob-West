@@ -8,6 +8,15 @@
 	  - Press Alt (left or right) to free it, e.g. to click the buttons on the
 	    side of the screen. Press Alt again to lock it.
 
+	Hiding the cursor when it isn't in use:
+	  - Locked in the middle with nothing in your hands: hidden (nothing to aim).
+	  - Holding a weapon or tool: shown in the middle as your aim point, except
+	    while aiming down the sights, where the sight dot takes its place.
+	  - Freed with Alt: shown, but it hides after a few seconds without moving
+	    the mouse (Config.Cursor.IdleHideSeconds) and comes back when you move it.
+	  - Menus open: always shown.
+	The admin console's "cursorhide" command turns the hiding off and on.
+
 	Only for mouse and keyboard. Phones and gamepads already turn the camera by
 	dragging or with the stick, so nothing changes for them.
 	The admin console's "mouselock" command turns the whole thing off and on.
@@ -17,8 +26,11 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Ui = require(script.Parent.Ui)
+local AimController = require(script.Parent.AimController)
 
 local player = Players.LocalPlayer
 
@@ -32,6 +44,8 @@ local enabled = true -- switched off with the admin "mouselock" command
 local freedByKey = false
 local menuOpen = false
 local hint: TextLabel
+local autoHide = true -- switched off with the admin "cursorhide" command
+local lastMouseMove = os.clock()
 
 local function usesMouse(): boolean
 	return UserInputService.MouseEnabled and UserInputService.KeyboardEnabled
@@ -76,6 +90,37 @@ function CameraLock.IsEnabled(): boolean
 	return enabled
 end
 
+function CameraLock.SetCursorAutoHide(on: boolean)
+	autoHide = on
+end
+
+function CameraLock.IsCursorAutoHide(): boolean
+	return autoHide
+end
+
+local function holdingTool(): boolean
+	local character = player.Character
+	return character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil
+end
+
+-- Should the mouse pointer be drawn right now?
+local function cursorWanted(): boolean
+	if not autoHide or not usesMouse() or player:GetAttribute("Faction") == nil then
+		return true
+	end
+	if menuOpen or GuiService.MenuIsOpen or UserInputService:GetFocusedTextBox() ~= nil then
+		return true
+	end
+	if AimController.IsAiming() then
+		return false -- the sight dot is the aim point
+	end
+	if enabled and not freedByKey then
+		return holdingTool() -- locked in the middle: only as an aim point
+	end
+	-- free cursor (Alt, or mouse lock switched off): hide it while idle
+	return os.clock() - lastMouseMove < Config.Cursor.IdleHideSeconds
+end
+
 local function refreshHint()
 	if not hint then
 		return
@@ -104,7 +149,13 @@ function CameraLock.Start()
 	UserInputService.InputBegan:Connect(function(input)
 		if TOGGLE_KEYS[input.KeyCode] and UserInputService:GetFocusedTextBox() == nil then
 			freedByKey = not freedByKey
+			lastMouseMove = os.clock() -- show the freed cursor straight away
 			refreshHint()
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement then
+			lastMouseMove = os.clock()
 		end
 	end)
 
@@ -121,7 +172,13 @@ function CameraLock.Start()
 
 	-- After the camera and the aim controller each frame
 	local wasLocked = false
+	local iconShown = true
 	RunService:BindToRenderStep("RobWestCameraLock", Enum.RenderPriority.Camera.Value + 3, function()
+		local want = cursorWanted()
+		if want ~= iconShown then
+			iconShown = want
+			UserInputService.MouseIconEnabled = want
+		end
 		if not enabled or not usesMouse() or player:GetAttribute("Faction") == nil then
 			if wasLocked then
 				wasLocked = false
