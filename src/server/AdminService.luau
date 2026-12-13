@@ -610,6 +610,42 @@ add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of 
 	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
 end, { "nugget", "nuggets" })
 
+add("railcheck", "railcheck", "Check the whole railway for ground poking up over the track (takes you to the first bad spot)", function(player)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+	local top = Config.Train.TrackBedHeight
+	local bad, first, worst = 0, nil, 0
+	local half = Config.Map.GroundSize / 2
+	for d = 0, Landscape.RailwayLength, 8 do
+		local p = Landscape.RailwayAt(d)
+		if math.abs(p.X) < half and math.abs(p.Z) < half then
+			local hit = Workspace:Raycast(Vector3.new(p.X, top + 60, p.Z), Vector3.new(0, -70, 0), params)
+			if hit and hit.Position.Y > top + 0.1 then
+				bad += 1
+				worst = math.max(worst, hit.Position.Y - top)
+				first = first or p
+			end
+		end
+	end
+	local railroad = Workspace:FindFirstChild("Railroad")
+	local rails = 0
+	for _, part in if railroad then railroad:GetChildren() else {} do
+		if part.Name == "Rail" then
+			rails += 1
+		end
+	end
+	local map = Workspace:FindFirstChild("Map")
+	local bed = map and map:FindFirstChild("TrackBed")
+	local bedText = if bed then `{#bed:GetChildren()} track bed pieces` else "NO track bed (old saved map? run Rebuild)"
+	if bad == 0 then
+		return true, `Railway OK: no ground above the track. {rails} rails, {bedText}, map layout {if map then map:GetAttribute("LayoutVersion") else "none"}.`
+	end
+	teleport(player, (first :: Vector3) + Vector3.new(12, top, 0))
+	return false, string.format("%d spots have ground up to %.1f studs above the track bed (you're at the first one). %d rails, %s.", bad, worst, rails, bedText)
+end)
+
 add("refillrocks", "refillrocks", "Fill every mined-out gold rock back up to 100 gold now", function()
 	local n = ResourceService.RefillGoldRocks()
 	return true, `Refilled {n} gold rock{if n == 1 then "" else "s"}.`

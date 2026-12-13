@@ -565,12 +565,16 @@ end
 ---------------------------------------------------------------------------
 
 -- A random flat spot that passes `accept`, or nil
-local function flatSpot(accept: (Vector3) -> boolean, clearance: number?): Vector3?
-	return Landscape.RandomFlatPoint(rng, accept, clearance or 8)
+local function flatSpot(accept: (Vector3) -> boolean, clearance: number?, tries: number?): Vector3?
+	return Landscape.RandomFlatPoint(rng, accept, clearance or 8, tries)
 end
 
--- Where gold is: within a band along the south bank of the river (outside Settler Valley)
+-- Where gold is: within a band along the south bank of the river (outside
+-- Settler Valley), only in the south-west quarter of the map
 local function isGoldBank(p: Vector3): boolean
+	if p.X > 0 or p.Z < 0 then
+		return false
+	end
 	local d = Landscape.WaterDistance(p.X, p.Z)
 	local band = G.GoldRiverBankDistance
 	return d > band[1]
@@ -650,7 +654,7 @@ local function goldPieceSpots(): { Vector3 }
 			local half = Landscape.RiverWidthAt(centre.X, centre.Z) / 2
 			local offset = if inWater
 				then spotRng:NextNumber(-(half - 3), half - 3)
-				else (half + spotRng:NextNumber(2, G.GoldPieceBankDistance)) * (if spotRng:NextNumber() < 0.5 then -1 else 1)
+				else (half + spotRng:NextNumber(0.5, G.GoldPieceBankDistance)) * (if spotRng:NextNumber() < 0.5 then -1 else 1)
 			local p = centre + side * offset
 			local clear = math.abs(p.X) < Config.Map.GroundSize / 2 - 30 and math.abs(p.Z) < Config.Map.GroundSize / 2 - 30
 			for _, c in crossings do
@@ -658,7 +662,7 @@ local function goldPieceSpots(): { Vector3 }
 					clear = false
 				end
 			end
-			if clear and (inWater or not Landscape.IsOnFeature(p, 2, true)) then
+			if clear and not Landscape.IsOnRock(p, 2) then
 				table.insert(spots, Vector3.new(p.X, 0, p.Z))
 				break
 			end
@@ -681,8 +685,16 @@ local function createGoldPiece(spot: Vector3, respawns: boolean): BasePart
 		Parent = goldPiecesFolder,
 	})
 	nugget:SetAttribute("InWater", Landscape.WaterDistance(spot.X, spot.Z) < 0)
-	local sparkles = Instance.new("Sparkles")
-	sparkles.SparkleColor = Color3.fromRGB(255, 220, 90)
+	-- a small glint, not a big Sparkles cloud
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkles.Color = ColorSequence.new(Color3.fromRGB(255, 225, 110))
+	sparkles.LightEmission = 1
+	sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparkles.Lifetime = NumberRange.new(0.4, 0.7)
+	sparkles.Rate = 3
+	sparkles.Speed = NumberRange.new(0.3, 0.8)
+	sparkles.SpreadAngle = Vector2.new(60, 60)
 	sparkles.Parent = nugget
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -755,7 +767,7 @@ function ResourceService.Init()
 
 	-- Gold: mostly along the south bank of the river, a few in Settler Valley
 	for _ = 1, G.GoldRiverNodes do
-		local p = flatSpot(isGoldBank, 6)
+		local p = flatSpot(isGoldBank, 6, 4000) -- a small band, so look hard
 		if p then
 			createGoldRock(p, false, true)
 		end
