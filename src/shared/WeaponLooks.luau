@@ -29,7 +29,8 @@ WeaponLooks.Looks = {
 	SixShooter = { Size = Vector3.new(0.26, 0.42, 0.75), Color = Color3.fromRGB(105, 105, 110), Material = Enum.Material.Metal, GripAt = Vector3.new(0, -0.38, 0.3) },
 	Tomahawk = { Size = Vector3.new(0.3, 0.3, 2.2), Color = Color3.fromRGB(110, 80, 55), Material = Enum.Material.Wood, GripForward = 0.6 },
 	Spear = { Size = Vector3.new(0.3, 0.3, 7), Color = Color3.fromRGB(130, 95, 60), Material = Enum.Material.Wood, GripForward = 1.8 },
-	Axe = { Size = Vector3.new(0.4, 1.2, 3), Color = Color3.fromRGB(150, 150, 155), Material = Enum.Material.Metal },
+	-- wooden haft; the steel head and edge are extras (blade faces down when held)
+	Axe = { Size = Vector3.new(0.24, 0.26, 3), Color = Color3.fromRGB(128, 92, 58), Material = Enum.Material.Wood, GripForward = 0.8 },
 	Shotgun = { Size = Vector3.new(0.32, 0.36, 1.6), Color = Color3.fromRGB(96, 66, 42), Material = Enum.Material.Wood, GripAt = Vector3.new(0, -0.05, 0.55) },
 	Rifle = { Size = Vector3.new(0.24, 0.34, 3), Color = Color3.fromRGB(122, 88, 56), Material = Enum.Material.Wood, GripAt = Vector3.new(0, -0.05, 0.75) },
 	-- not a weapon you hold: the arrow the bow shoots
@@ -49,7 +50,21 @@ local M = Enum.Material
 -- a cylinder lying along the gun (Roblox cylinders run along X)
 local ALONG = CFrame.Angles(0, math.rad(90), 0)
 
-type Extra = { Name: string, Size: Vector3, Offset: CFrame, Color: Color3, Material: Enum.Material, Shape: Enum.PartType? }
+type Extra = {
+	Name: string,
+	Size: Vector3,
+	Offset: CFrame,
+	Color: Color3,
+	Material: Enum.Material,
+	Shape: Enum.PartType?,
+	-- Moving parts (rifle bolt, shotgun pump): joined with a Motor6D named
+	-- <Name>Joint at Offset, so CombatAnimation can move them. PartFromJoint
+	-- is where the part's centre sits relative to that joint.
+	Joint: boolean?,
+	PartFromJoint: CFrame?,
+	-- Welded to another extra instead of the handle (moves with it)
+	AttachTo: string?,
+}
 
 --[[
 	Guns are laid out with -Z as the muzzle end and +Y as the top (where the
@@ -68,30 +83,39 @@ local EXTRAS: { [string]: { Extra } } = {
 		{ Name = "RearSightL", Size = Vector3.new(0.05, 0.08, 0.06), Offset = CFrame.new(-0.055, 0.25, 0.24), Color = SIGHT, Material = M.Metal },
 		{ Name = "RearSightR", Size = Vector3.new(0.05, 0.08, 0.06), Offset = CFrame.new(0.055, 0.25, 0.24), Color = SIGHT, Material = M.Metal },
 	},
-	-- Lever-action rifle: one long thin barrel with a tube under it, lever loop
+	-- Bolt-action rifle: long slim barrel, full-length wood stock, bolt handle on the right
 	Rifle = {
 		{ Name = "Stock", Size = Vector3.new(0.28, 0.62, 1.1), Offset = CFrame.new(0, -0.12, 1.95), Color = RIFLE_WOOD, Material = M.Wood },
-		{ Name = "Receiver", Size = Vector3.new(0.27, 0.34, 0.8), Offset = CFrame.new(0, 0.12, 0.25), Color = GUNMETAL, Material = M.Metal },
-		{ Name = "Lever", Size = Vector3.new(0.06, 0.3, 0.5), Offset = CFrame.new(0, -0.3, 0.4), Color = DARK_GUNMETAL, Material = M.Metal },
-		{ Name = "Barrel", Size = Vector3.new(2.6, 0.13, 0.13), Offset = CFrame.new(0, 0.22, -1.55) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
-		{ Name = "Tube", Size = Vector3.new(2, 0.1, 0.1), Offset = CFrame.new(0, 0.1, -1.3) * ALONG, Color = DARK_GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
-		{ Name = "FrontSight", Size = Vector3.new(0.04, 0.12, 0.06), Offset = CFrame.new(0, 0.33, -2.75), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.09, 0.06), Offset = CFrame.new(-0.05, 0.33, -0.55), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.09, 0.06), Offset = CFrame.new(0.05, 0.33, -0.55), Color = SIGHT, Material = M.Metal },
+		{ Name = "Receiver", Size = Vector3.new(0.25, 0.3, 0.9), Offset = CFrame.new(0, 0.14, 0.2), Color = GUNMETAL, Material = M.Metal },
+		{ Name = "Barrel", Size = Vector3.new(2.7, 0.13, 0.13), Offset = CFrame.new(0, 0.2, -1.6) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "TriggerGuard", Size = Vector3.new(0.05, 0.16, 0.34), Offset = CFrame.new(0, -0.24, 0.55), Color = DARK_GUNMETAL, Material = M.Metal },
+		{ Name = "Bolt", Size = Vector3.new(0.34, 0.08, 0.08), Offset = CFrame.new(0, 0.2, 0.45), PartFromJoint = CFrame.new(0.2, 0, 0), Joint = true, Color = DARK_GUNMETAL, Material = M.Metal },
+		{ Name = "BoltKnob", Size = Vector3.new(0.14, 0.14, 0.14), Offset = CFrame.new(0.38, 0.2, 0.45), AttachTo = "Bolt", Color = DARK_GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Ball },
+		{ Name = "FrontSight", Size = Vector3.new(0.04, 0.12, 0.06), Offset = CFrame.new(0, 0.31, -2.85), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.09, 0.06), Offset = CFrame.new(-0.05, 0.31, -0.5), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.09, 0.06), Offset = CFrame.new(0.05, 0.31, -0.5), Color = SIGHT, Material = M.Metal },
 	},
-	-- Double-barrel shotgun: shorter, chunkier, two fat barrels side by side, brass bead
+	-- Pump-action shotgun: one fat barrel, magazine tube, sliding wooden pump, brass bead
 	Shotgun = {
 		{ Name = "Stock", Size = Vector3.new(0.32, 0.66, 1), Offset = CFrame.new(0, -0.14, 1.25), Color = SHOTGUN_WOOD, Material = M.Wood },
-		{ Name = "Action", Size = Vector3.new(0.36, 0.36, 0.5), Offset = CFrame.new(0, 0.14, 0.05), Color = GUNMETAL, Material = M.Metal },
-		{ Name = "BarrelL", Size = Vector3.new(2.1, 0.17, 0.17), Offset = CFrame.new(-0.085, 0.24, -1.2) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
-		{ Name = "BarrelR", Size = Vector3.new(2.1, 0.17, 0.17), Offset = CFrame.new(0.085, 0.24, -1.2) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
-		{ Name = "Rib", Size = Vector3.new(0.06, 0.05, 2), Offset = CFrame.new(0, 0.33, -1.15), Color = DARK_GUNMETAL, Material = M.Metal },
-		{ Name = "FrontSight", Size = Vector3.new(0.09, 0.09, 0.09), Offset = CFrame.new(0, 0.39, -2.12), Color = BRASS, Material = M.Metal, Shape = Enum.PartType.Ball },
-		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(-0.045, 0.38, -0.2), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(0.045, 0.38, -0.2), Color = SIGHT, Material = M.Metal },
+		{ Name = "Receiver", Size = Vector3.new(0.34, 0.38, 0.9), Offset = CFrame.new(0, 0.12, 0.15), Color = GUNMETAL, Material = M.Metal },
+		{ Name = "Barrel", Size = Vector3.new(2.3, 0.2, 0.2), Offset = CFrame.new(0, 0.24, -1.3) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "Tube", Size = Vector3.new(1.7, 0.14, 0.14), Offset = CFrame.new(0, 0.05, -1.1) * ALONG, Color = DARK_GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "Pump", Size = Vector3.new(0.27, 0.24, 0.8), Offset = CFrame.new(0, 0.04, -1.05), Joint = true, Color = SHOTGUN_WOOD, Material = M.Wood },
+		{ Name = "TriggerGuard", Size = Vector3.new(0.05, 0.16, 0.34), Offset = CFrame.new(0, -0.24, 0.4), Color = DARK_GUNMETAL, Material = M.Metal },
+		{ Name = "FrontSight", Size = Vector3.new(0.09, 0.09, 0.09), Offset = CFrame.new(0, 0.385, -2.38), Color = BRASS, Material = M.Metal, Shape = Enum.PartType.Ball },
+		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(-0.045, 0.34, -0.25), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(0.045, 0.34, -0.25), Color = SIGHT, Material = M.Metal },
+	},
+	-- Blades face down (-Y) when you hold the weapon, so you chop with the edge
+	Axe = {
+		{ Name = "Wrap", Size = Vector3.new(0.28, 0.3, 0.55), Offset = CFrame.new(0, 0, 0.95), Color = Color3.fromRGB(70, 45, 30), Material = M.Fabric },
+		{ Name = "Head", Size = Vector3.new(0.18, 0.75, 0.62), Offset = CFrame.new(0, -0.3, -1.2), Color = Color3.fromRGB(95, 95, 100), Material = M.Metal },
+		{ Name = "Edge", Size = Vector3.new(0.08, 0.12, 0.8), Offset = CFrame.new(0, -0.72, -1.2), Color = Color3.fromRGB(200, 200, 205), Material = M.Metal },
+		{ Name = "Poll", Size = Vector3.new(0.24, 0.26, 0.5), Offset = CFrame.new(0, 0.14, -1.2), Color = Color3.fromRGB(80, 80, 85), Material = M.Metal },
 	},
 	Tomahawk = {
-		{ Name = "Head", Size = Vector3.new(0.18, 0.9, 0.55), Offset = CFrame.new(0, 0.3, -0.85), Color = METAL, Material = Enum.Material.Metal },
+		{ Name = "Head", Size = Vector3.new(0.18, 0.9, 0.55), Offset = CFrame.new(0, -0.3, -0.85), Color = METAL, Material = Enum.Material.Metal },
 	},
 	Arrow = {
 		{ Name = "Tip", Size = Vector3.new(0.22, 0.22, 0.35), Offset = CFrame.new(0, 0, -1.4) * CFrame.Angles(0, 0, math.rad(45)), Color = METAL, Material = Enum.Material.Metal },
@@ -148,21 +172,34 @@ end
 -- false for an anchored copy (the extras are then placed once and moved with
 -- the model by PivotTo).
 function WeaponLooks.AddExtras(weaponName: string, handle: BasePart, parent: Instance, welded: boolean)
+	local made: { [string]: BasePart } = {}
 	for _, extra in EXTRAS[weaponName] or {} do
 		local part = newPart(extra.Name, extra.Size, extra.Color, extra.Material)
 		if extra.Shape then
 			part.Shape = extra.Shape
 		end
-		part.CFrame = handle.CFrame * extra.Offset
+		local fromJoint = extra.PartFromJoint or CFrame.new()
+		part.CFrame = handle.CFrame * extra.Offset * (if extra.Joint then fromJoint else CFrame.new())
 		part.Massless = true
 		part.Anchored = not welded
 		part.CanQuery = false
 		if welded then
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = handle
-			weld.Part1 = part
-			weld.Parent = part
+			if extra.Joint then
+				local motor = Instance.new("Motor6D")
+				motor.Name = extra.Name .. "Joint"
+				motor.Part0 = handle
+				motor.Part1 = part
+				motor.C0 = extra.Offset
+				motor.C1 = fromJoint:Inverse()
+				motor.Parent = part
+			else
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = if extra.AttachTo and made[extra.AttachTo] then made[extra.AttachTo] else handle
+				weld.Part1 = part
+				weld.Parent = part
+			end
 		end
+		made[extra.Name] = part
 		part.Parent = parent
 	end
 end

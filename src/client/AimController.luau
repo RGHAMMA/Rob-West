@@ -113,7 +113,25 @@ local function setHeadHidden(hidden: boolean)
 end
 
 -- Puts the camera behind the sights. Runs after the normal camera each frame.
-local function sightCamera(camera: Camera, character: Model)
+-- The sight view is smoothed a little so footsteps and the horse's gait
+-- don't shake it; aiming still follows the mouse straight away.
+local SMOOTHING = 30 -- higher = snappier
+local smoothedSight: CFrame? = nil
+
+local function settle(target: CFrame, dt: number): CFrame
+	local previous = smoothedSight
+	if not previous or (previous.Position - target.Position).Magnitude > 4 then
+		smoothedSight = target
+		return target
+	end
+	local alpha = 1 - math.exp(-SMOOTHING * dt)
+	-- smooth where the eye is; keep the direction exact so aim isn't sluggish
+	local position = previous.Position:Lerp(target.Position, alpha)
+	smoothedSight = target.Rotation + position
+	return smoothedSight :: CFrame
+end
+
+local function sightCamera(camera: Camera, character: Model, dt: number)
 	local tool = character:FindFirstChildOfClass("Tool")
 	if not tool then
 		return
@@ -132,12 +150,12 @@ local function sightCamera(camera: Camera, character: Model)
 		forward = forward.Unit
 		local up = handle.CFrame.UpVector
 		local eye = rear - forward * EYE_BEHIND_SIGHT + up * EYE_ABOVE_SIGHT
-		camera.CFrame = CFrame.lookAt(eye, eye + forward, up)
+		camera.CFrame = settle(CFrame.lookAt(eye, eye + forward, up), dt)
 		setHeadHidden(true)
 	elseif tool:GetAttribute("Weapon") == "Bow" and handle then
 		-- bow: keep looking where you aim, from just left of and behind the bow
 		local rotation = camera.CFrame.Rotation
-		camera.CFrame = CFrame.new(handle.Position) * rotation * CFrame.new(BOW_CAMERA)
+		camera.CFrame = settle(CFrame.new(handle.Position) * rotation * CFrame.new(BOW_CAMERA), dt)
 		setHeadHidden(true)
 	end
 end
@@ -160,7 +178,9 @@ local function setAiming(on: boolean)
 		baseFov = if camera then camera.FieldOfView else 70
 		tweenFov(ZOOM_FOV[weaponName :: string] or 50)
 		if h then
-			h.AutoRotate = false
+			-- on foot your body turns with the camera; on a horse the horse
+			-- keeps steering and you twist at the waist instead
+			h.AutoRotate = player.Character ~= nil and player.Character:GetAttribute("Mounted") == true
 		end
 		-- slower mouse while zoomed in, so small adjustments are easy
 		pcall(function()
@@ -187,6 +207,7 @@ local function setAiming(on: boolean)
 			camera.CFrame = trueView
 		end
 		trueView = nil
+		smoothedSight = nil
 	end
 	if crosshair then
 		crosshair.Visible = on
@@ -278,7 +299,23 @@ function AimController.Start()
 		end
 	end)
 	-- runs after the default camera each frame
-	RunService:BindToRenderStep("RobWestAim", Enum.RenderPriority.Camera.Value + 2, function()
+	-- On a horse in first person, Roblox normally turns your body (and so the
+	-- horse) to wherever the camera looks, which locks your view to the front.
+	-- While riding, let the horse face the way it's moving instead, so you can
+	-- look around freely.
+	local gameSettings = UserSettings():GetService("UserGameSettings")
+	RunService:BindToRenderStep("RobWestRideLook", Enum.RenderPriority.Camera.Value + 1, function()
+		local character = player.Character
+		if character and character:GetAttribute("Mounted") then
+			pcall(function()
+				if gameSettings.RotationType ~= Enum.RotationType.MovementRelative then
+					gameSettings.RotationType = Enum.RotationType.MovementRelative
+				end
+			end)
+		end
+	end)
+
+	RunService:BindToRenderStep("RobWestAim", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		if not aiming then
 			return
 		end
@@ -301,7 +338,7 @@ function AimController.Start()
 				root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
 			end
 		end
-		sightCamera(camera, character)
+		sightCamera(camera, character, dt)
 	end)
 	if player.Character then
 		watchCharacter(player.Character)
