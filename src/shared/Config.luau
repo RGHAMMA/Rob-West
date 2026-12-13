@@ -671,13 +671,13 @@ Config.Horses = {
 		Common = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
 		Mustang = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
 	},
-	-- ...and buys any horse back at the hitching rail out front, for this.
-	-- (Half the shop price; the rare breeds' prices were made up. Change freely.)
+	-- ...and buys any horse back at the hitching rail out front, for gold only:
+	-- 5 for a Common up to 25 for the rarest.
 	SellPrices = {
-		Common = { Gold = 7, Meat = 4, Hide = 4, Gunpowder = 7 },
-		Mustang = { Gold = 15, Meat = 7, Hide = 7, Gunpowder = 15 },
-		QuarterHorse = { Gold = 25, Meat = 12, Hide = 12, Gunpowder = 25 },
-		Appaloosa = { Gold = 40, Meat = 20, Hide = 20, Gunpowder = 40 },
+		Common = { Gold = 5 },
+		Mustang = { Gold = 12 },
+		QuarterHorse = { Gold = 18 },
+		Appaloosa = { Gold = 25 },
 	},
 	SellDistance = 25, -- your horse has to be this close to the stable's hitching rail
 	SellHoldSeconds = 1.5,
