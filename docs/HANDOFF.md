@@ -77,7 +77,7 @@ src/client/   Main.client starts the UI
 | Long actions | server `Progress` sets the bar; client `ProgressBar` draws it (also for hold prompts over 2 s); `GatherAnimation` poses (PickUp, Mine, Chop, Haul) |
 | Combat | `CombatService`, `WeaponService`, `NpcGun`; client `WeaponController`, `AimController`, `CombatAnimation`, `Effects` |
 | NPCs | `BotService`, `NpcOutfits`, `BanditService`, `GhostTownService`, `LawService`, `WagonService`, `TrainService` |
-| Animals and horses | `AnimalModels`, `ResourceService` (herds), `HorseService`; client `HorseControls`, `HorseAnimation` |
+| Animals and horses | `AnimalModels`, `ResourceService` (herds, spawn regions, flee and buffalo charge AI), `HorseService`; client `HorseControls`, `HorseAnimation` |
 | Bases and trade | `BaseService` (bases, land claims), `TradeService`, `LootService`, `ItemService` |
 | Systems | `SaveService`, `EventService`, `BountyService`, `CosmeticService`, `NitroService` |
 | UI | `Ui`, `Hud`, `InventoryMenu` (B), `MapScreen` (M), `FactionPicker`, `TradeUi`, `WeaponsMenu`, `BountyBoard`, `PromptUi`, `CameraLock` |

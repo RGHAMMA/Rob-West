@@ -14,8 +14,11 @@
 	                3 minutes later. Most are in the badlands (a few in the desert
 	                and sagebrush), plus small depots. The moving powder wagons
 	                are in WagonService.
-	  Meat & Hide - hunt deer (in the forest) and buffalo (in herds on the prairie
-	                north of the river). Every kill drops both.
+	  Meat & Hide - hunt deer (mostly in the forest, some on the prairie and
+	                sagebrush flats) and buffalo (herds mostly round Buffalo
+	                Hills, a few on the prairie and sagebrush). Every kill drops
+	                both. They run from any non-Warrior player they see and from
+	                anyone who hurts them; a shot buffalo may charge instead.
 
 	Anyone from any faction can gather anything. The gold vein on the south bank
 	gives double.
@@ -24,6 +27,7 @@
 	(works the same on phone, PC and console).
 ]]
 
+local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -473,44 +477,180 @@ local function groundedCf(model: Model, x: number, z: number, look: Vector3): CF
 	return CFrame.lookAt(p, p + flat)
 end
 
--- Walks the animal around its home spot; runs away for a moment after being hit.
-local function wander(model: Model, home: Vector3)
-	while model.Parent do
-		local current = model:GetPivot().Position
-		local target: Vector3
-		local speed = 6
-		local fleeFrom = model:GetAttribute("FleeFrom")
-		if fleeFrom and os.clock() < (model:GetAttribute("FleeUntil") or 0) then
-			local away = Vector3.new(current.X - fleeFrom.X, 0, current.Z - fleeFrom.Z)
-			away = if away.Magnitude > 0.1 then away.Unit else Vector3.new(1, 0, 0)
-			target = current + away * 20
-			speed = 18
-		else
-			local a = rng:NextNumber(0, math.pi * 2)
-			local r = rng:NextNumber(0, G.AnimalWanderRadius)
-			target = home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		end
-		-- keep animals from leaving their spawn zone
-		local offset = Vector3.new(target.X - home.X, 0, target.Z - home.Z)
-		if offset.Magnitude > G.AnimalWanderRadius * 1.5 then
-			target = Vector3.new(home.X, 0, home.Z) + offset.Unit * G.AnimalWanderRadius * 1.5
-		end
-		-- follow the ground (hills, banks) so it never sinks in or floats
-		local flat = Vector3.new(target.X - current.X, 0, target.Z - current.Z)
-		local distance = flat.Magnitude
-		if distance > 0.5 then
-			local steps = math.max(1, math.floor(distance / speed / 0.1))
-			for i = 1, steps do
-				if not model.Parent then
-					return
+-- Animal brains: where home is, and whether it's running away or charging.
+type Brain = {
+	Home: Vector3,
+	FleeFrom: Vector3?,
+	FleeUntil: number,
+	ChargeTarget: Player?,
+	ChargeUntil: number,
+	LastHit: number,
+}
+local brains: { [Model]: Brain } = {}
+
+local TICK = 0.1
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function aliveRoot(player: Player): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if root and humanoid and humanoid.Health > 0 then
+		return root
+	end
+	return nil
+end
+
+-- The nearest player within range who would scare game away. Warriors are
+-- hunters the animals are used to, so they can walk right up.
+local function scaryPlayerNear(position: Vector3, range: number): Vector3?
+	local best, bestDistance = nil, range
+	for _, player in Players:GetPlayers() do
+		local faction = player:GetAttribute("Faction")
+		if faction and faction ~= "Warriors" then
+			local root = aliveRoot(player)
+			if root then
+				local d = flat(root.Position - position).Magnitude
+				if d < bestDistance then
+					best, bestDistance = root.Position, d
 				end
-				local t = i / steps
-				model:PivotTo(groundedCf(model, current.X + flat.X * t, current.Z + flat.Z * t, flat))
-				task.wait(0.1)
 			end
 		end
-		task.wait(rng:NextNumber(1.5, 4))
 	end
+	return best
+end
+
+-- Somewhere an animal can step: on the map, out of the water, off bare rock.
+local function canStand(p: Vector3): boolean
+	local half = Config.Map.GroundSize / 2 - 40
+	if math.abs(p.X) > half or math.abs(p.Z) > half then
+		return false
+	end
+	return Landscape.WaterDistance(p.X, p.Z) > 3 and not Landscape.IsOnRock(p, 1)
+end
+
+local function buffaloHit(model: Model, player: Player)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	humanoid:TakeDamage(humanoid.MaxHealth * G.BuffaloHitShare) -- respects spawn force fields
+	Notify.Send(player, "Gored by a buffalo!", "error")
+end
+
+-- Walks the animal around home; runs from non-Warrior players it sees and
+-- from anyone who hurts it; a shot buffalo may charge instead.
+local function runBrain(model: Model, brain: Brain)
+	local isBuffalo = model:GetAttribute("Animal") == "Buffalo"
+	local sight = if isBuffalo then G.BuffaloSightRange else G.DeerSightRange
+	local runSpeed = if isBuffalo then G.BuffaloRunSpeed else G.DeerRunSpeed
+	local heading = model:GetPivot().LookVector
+	local walkTarget: Vector3? = nil
+	local restUntil = os.clock() + rng:NextNumber(0, 3)
+	local lastLook = 0
+	while model.Parent do
+		local dt = task.wait(TICK)
+		if not model.Parent then
+			break
+		end
+		local now = os.clock()
+		local pos = model:GetPivot().Position
+
+		if now - lastLook > 0.3 and not brain.ChargeTarget then
+			lastLook = now
+			local threat = scaryPlayerNear(pos, sight)
+			if threat then
+				brain.FleeFrom = threat
+				brain.FleeUntil = math.max(brain.FleeUntil, now + G.FleeSeconds)
+			end
+		end
+
+		local dir: Vector3? = nil
+		local speed = G.AnimalWalkSpeed
+
+		-- charging whoever shot it
+		local target = brain.ChargeTarget
+		if target then
+			local root = target.Parent and aliveRoot(target)
+			if not root or now > brain.ChargeUntil then
+				brain.ChargeTarget = nil
+				brain.FleeFrom = if root then root.Position else pos - heading * 10
+				brain.FleeUntil = now + G.FleeSeconds
+				model:SetAttribute("Charging", nil)
+			else
+				local to = flat(root.Position - pos)
+				if to.Magnitude <= G.BuffaloHitRange and math.abs(root.Position.Y - pos.Y) < 10 then
+					if now - brain.LastHit >= G.BuffaloHitCooldown then
+						brain.LastHit = now
+						buffaloHit(model, target)
+					end
+				end
+				if to.Magnitude > 2 then
+					dir = to.Unit
+				end
+				speed = G.BuffaloChargeSpeed
+			end
+		end
+
+		-- running away
+		if not brain.ChargeTarget and brain.FleeFrom and now < brain.FleeUntil then
+			local away = flat(pos - brain.FleeFrom)
+			away = if away.Magnitude > 0.1 then away.Unit else heading
+			local fromHome = flat(pos - brain.Home)
+			if fromHome.Magnitude > G.FleeLeash then
+				-- too far from home: curve back round instead of running off the map
+				local bent = away - fromHome.Unit * 1.5
+				away = if bent.Magnitude > 0.1 then bent.Unit else -fromHome.Unit
+			end
+			dir = away
+			speed = runSpeed
+			walkTarget = nil
+		elseif not brain.ChargeTarget then
+			brain.FleeFrom = nil
+			-- calm: stroll about home, resting in between
+			if walkTarget then
+				local to = flat(walkTarget - pos)
+				if to.Magnitude < 1 then
+					walkTarget = nil
+					restUntil = now + rng:NextNumber(1.5, 4)
+				else
+					dir = to.Unit
+				end
+			elseif now >= restUntil then
+				local a = rng:NextNumber(0, math.pi * 2)
+				local r = rng:NextNumber(0, G.AnimalWanderRadius)
+				walkTarget = brain.Home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+			end
+		end
+
+		if dir then
+			local step = speed * dt
+			if not canStand(pos + dir * step) then
+				-- swerve round water, rocks and the map edge
+				local swerved = nil
+				for _, angle in { 0.6, -0.6, 1.2, -1.2, 2, -2, math.pi } do
+					local d = CFrame.Angles(0, angle, 0):VectorToWorldSpace(dir)
+					if canStand(pos + d * step) then
+						swerved = d
+						break
+					end
+				end
+				dir = swerved
+				if not dir then
+					walkTarget = nil
+					restUntil = now + 1
+				end
+			end
+			if dir then
+				heading = dir
+				model:PivotTo(groundedCf(model, pos.X + dir.X * step, pos.Z + dir.Z * step, dir))
+			end
+		end
+	end
+	brains[model] = nil
 end
 
 spawnAnimal = function(kind: string, home: Vector3, homeRadius: number)
@@ -529,7 +669,9 @@ spawnAnimal = function(kind: string, home: Vector3, homeRadius: number)
 	model:SetAttribute("Home", home)
 	model.Parent = nodesFolder
 
-	task.spawn(wander, model, spot)
+	local brain: Brain = { Home = spot, FleeUntil = 0, ChargeUntil = 0, LastHit = 0 }
+	brains[model] = brain
+	task.spawn(runBrain, model, brain)
 	return model
 end
 
@@ -541,6 +683,68 @@ function ResourceService.AdminSpawnAnimal(kind: string, position: Vector3): Mode
 	return model
 end
 
+local function startCharge(model: Model, brain: Brain, player: Player)
+	brain.ChargeTarget = player
+	brain.ChargeUntil = os.clock() + G.BuffaloChargeSeconds
+	model:SetAttribute("Charging", true)
+	Notify.Send(player, "The buffalo turns and charges you!", "error")
+end
+
+-- Admin console: the nearest buffalo (within 300 studs) charges you.
+function ResourceService.AdminChargeNearest(player: Player): (boolean, string)
+	local root = aliveRoot(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local best, bestDistance = nil, 300
+	for model, brain in brains do
+		if model:GetAttribute("Animal") == "Buffalo" then
+			local d = flat(model:GetPivot().Position - root.Position).Magnitude
+			if d < bestDistance then
+				best, bestDistance = model, d
+			end
+		end
+	end
+	if not best then
+		return false, "No buffalo within 300 studs. Try 'animal buffalo' or 'tp buffalohills'."
+	end
+	startCharge(best, brains[best], player)
+	return true, `A buffalo {math.floor(bestDistance)} studs away is charging you. Run!`
+end
+
+-- Admin console: how many animals are where, and what they're doing.
+function ResourceService.AnimalReport(): string
+	local counts: { [string]: { [string]: number } } = { Deer = {}, Buffalo = {} }
+	local fleeing, charging = 0, 0
+	local now = os.clock()
+	for model, brain in brains do
+		local kind = model:GetAttribute("Animal")
+		local p = model:GetPivot().Position
+		local biome = Landscape.BiomeAt(p.X, p.Z)
+		local byBiome = counts[kind]
+		if byBiome then
+			byBiome[biome] = (byBiome[biome] or 0) + 1
+		end
+		if brain.ChargeTarget then
+			charging += 1
+		elseif brain.FleeFrom and now < brain.FleeUntil then
+			fleeing += 1
+		end
+	end
+	local parts = {}
+	for _, kind in { "Deer", "Buffalo" } do
+		local list, total = {}, 0
+		for biome, n in counts[kind] do
+			local info = Landscape.Biomes[biome]
+			table.insert(list, `{n} {if info then info.DisplayName else biome}`)
+			total += n
+		end
+		table.sort(list)
+		table.insert(parts, `{total} {kind} ({table.concat(list, ", ")})`)
+	end
+	return `{table.concat(parts, "; ")}. Running: {fleeing}, charging: {charging}.`
+end
+
 -- Called by CombatService when a weapon hits an animal.
 function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Player)
 	local health = model:GetAttribute("AnimalHealth")
@@ -549,10 +753,16 @@ function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Pl
 	end
 	health -= damage
 	model:SetAttribute("AnimalHealth", health)
-	local root = attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart")
-	if root then
-		model:SetAttribute("FleeFrom", root.Position)
-		model:SetAttribute("FleeUntil", os.clock() + 3)
+	local brain = brains[model]
+	local root = aliveRoot(attacker)
+	if brain and root and health > 0 then
+		if model:GetAttribute("Animal") == "Buffalo" and not brain.ChargeTarget and rng:NextNumber() < G.BuffaloChargeChance then
+			startCharge(model, brain, attacker)
+		elseif not brain.ChargeTarget then
+			-- every animal runs when hurt, even from a Warrior
+			brain.FleeFrom = root.Position
+			brain.FleeUntil = os.clock() + G.ShotFleeSeconds
+		end
 	end
 
 	if health <= 0 then
@@ -561,6 +771,7 @@ function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Pl
 		local homeRadius = model:GetAttribute("HomeRadius")
 		local drops = if kind == "Buffalo" then G.BuffaloDrops else G.DeerDrops
 		local respawn = not model:GetAttribute("NoRespawn") -- stampede buffalo don't come back
+		brains[model] = nil
 		model:Destroy()
 		for _, resource in { "Meat", "Hide" } do
 			if (drops[resource] or 0) > 0 then
@@ -569,6 +780,109 @@ function ResourceService.DamageAnimal(model: Model, damage: number, attacker: Pl
 		end
 		if respawn then
 			task.delay(G.AnimalRespawnSeconds, spawnAnimal, kind, home, homeRadius)
+		end
+	end
+end
+
+-- Where animals live. A region is { Biome = <Landscape.Biomes key> } or
+-- { Near = <hill name>, Within = <grid distance>, Biomes = {...}? }.
+local function hillNamed(name: string): (Vector3?, number)
+	for _, h in Landscape.Hills do
+		if h.Name == name then
+			return Vector3.new(h.X, 0, h.Z), h.Radius
+		end
+	end
+	return nil, 0
+end
+
+local function awayFromCamps(q: Vector3): boolean
+	if Zones.IsInTown(q) then
+		return false
+	end
+	for _, faction in Config.FactionOrder do
+		if Zones.IsInFactionCamp(q, faction) then
+			return false
+		end
+	end
+	return true
+end
+
+local function regionSpot(region, clearance: number): Vector3?
+	if region.Near then
+		local center, radius = hillNamed(region.Near)
+		if not center then
+			warn(`[Animals] no hill named {region.Near}`)
+			return nil
+		end
+		local within = (region.Within or 200) * Config.Map.Scale
+		return Landscape.RandomFlatPoint(rng, function(q)
+			local d = flat(q - center).Magnitude
+			local biome = Landscape.BiomeAt(q.X, q.Z)
+			return d > radius and d < radius + within and (biome == "Prairie" or biome == "Scrub") and awayFromCamps(q)
+		end, clearance, 1200)
+	end
+	return Landscape.RandomFlatPoint(rng, function(q)
+		return Landscape.BiomeAt(q.X, q.Z) == region.Biome and awayFromCamps(q)
+	end, clearance)
+end
+
+local extraHerdHomes: { { Name: string, Position: Vector3 } } = {}
+
+-- Admin console travel spots for the herds placed at random.
+function ResourceService.ExtraHerdSpot(name: string): Vector3?
+	for _, herd in extraHerdHomes do
+		if herd.Name == name then
+			return herd.Position
+		end
+	end
+	return nil
+end
+
+-- Names of those spots, worked out from Config so the place list can be built early.
+function ResourceService.ExtraHerdNames(): { string }
+	local names = {}
+	for _, region in G.BuffaloExtraHerds do
+		local base = if region.Near then string.gsub(region.Near, "%s", "") .. "Herd" elseif region.Biome == "Scrub" then "SagebrushBuffalo" else `{region.Biome}Buffalo`
+		for i = 1, region.Count do
+			table.insert(names, if region.Count > 1 then `{base}{i}` else base)
+		end
+	end
+	return names
+end
+
+local function spawnWildAnimals()
+	local clearance = G.AnimalWanderRadius * 1.5 + 12
+	-- Deer: a share of them in each biome
+	for biome, share in G.DeerSpawnShare do
+		for _ = 1, math.floor(G.Deer * share + 0.5) do
+			local home = regionSpot({ Biome = biome }, clearance)
+			if home then
+				spawnAnimal("Deer", home, 10)
+			end
+		end
+	end
+
+	-- Buffalo: the two big herds by Buffalo Hills...
+	for _, herd in G.BuffaloHerds do
+		for _ = 1, G.BuffaloPerHerd do
+			spawnAnimal("Buffalo", herd, 20)
+		end
+	end
+	-- ...and smaller ones round the hills, on the prairie and the sagebrush flats
+	local names = ResourceService.ExtraHerdNames()
+	local n = 0
+	for _, region in G.BuffaloExtraHerds do
+		for _ = 1, region.Count do
+			n += 1
+			local home = regionSpot(region, clearance)
+			if home then
+				table.insert(extraHerdHomes, { Name = names[n], Position = home })
+				for _ = 1, region.Size do
+					spawnAnimal("Buffalo", home, 16)
+				end
+			else
+				warn(`[Animals] no room for a buffalo herd ({names[n]})`)
+			end
 		end
 	end
 end
@@ -798,22 +1112,8 @@ function ResourceService.Init()
 		createPromptNode("PowderDepot", spot, false)
 	end
 
-	-- Deer in the forest (with room to wander on flat ground)
-	for _ = 1, G.Deer do
-		local home = flatSpot(function(q)
-			return Landscape.BiomeAt(q.X, q.Z) == "Forest" and not Zones.IsInFactionCamp(q, "Warriors")
-		end, G.AnimalWanderRadius * 1.5 + 12)
-		if home then
-			spawnAnimal("Deer", home, 10)
-		end
-	end
-
-	-- Buffalo herds on the prairie north of the river
-	for _, herd in G.BuffaloHerds do
-		for _ = 1, G.BuffaloPerHerd do
-			spawnAnimal("Buffalo", herd, 20)
-		end
-	end
+	-- Deer and buffalo, by region
+	spawnWildAnimals()
 
 	-- Game trails for trap collectors: in the Warrior Lands, and rich ones by the buffalo herds
 	for _ = 1, Config.Collectors.GameTrailsPerArea do
