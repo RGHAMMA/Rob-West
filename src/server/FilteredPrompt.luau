@@ -7,6 +7,7 @@
 	  "Owner"    - only the player whose UserId is in the OwnerUserId attribute
 	  "Enemy"    - other factions carrying dynamite (or anyone but the owner if Contested)
 	  "NotOwner" - anyone with a faction except the owner
+	  "OtherFaction" - anyone whose faction isn't the OwnerFaction attribute
 	Set the "Active" attribute to false to hide it for everyone.
 	The server must still check everything when the prompt is triggered.
 ]]

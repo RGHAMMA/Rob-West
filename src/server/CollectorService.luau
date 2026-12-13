@@ -2,7 +2,8 @@
 	CollectorService: passive resource collectors (design doc section 3).
 
 	  - Anyone can place a collector on a free node, in any area:
-	      gold rock -> gold collector, game trail -> trap line.
+	      game trail -> trap line. (Gold rocks no longer take collectors:
+	      passive gold comes from mines now, see MineService.)
 	  - Outlaws build a toll booth in the Outlaw Badlands for passive gunpowder.
 	  - Collectors fill up over time; the owner walks up and presses Collect.
 	  - Players from OTHER factions can plant dynamite on them. On contested

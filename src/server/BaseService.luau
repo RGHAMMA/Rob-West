@@ -301,6 +301,11 @@ local function canPlaceAt(player: Player, faction: string, position: Vector3, cl
 		return false, "Too close to the railway. Move away from the tracks."
 	end
 	local radius = claimTierInfo(claimTier or LC.StartTier).ClaimRadius
+	for _, area in Config.Mines.Areas do
+		if ((area.Center - position) * Vector3.new(1, 0, 1)).Magnitude < area.Radius + radius then
+			return false, `Your land claim would cover the {area.Name}. Move further away.`
+		end
+	end
 	local owner = overlappingClaim(player, position, radius)
 	if owner then
 		return false, `Your land claim would overlap {owner} land claim. Move further away from their stakes.`

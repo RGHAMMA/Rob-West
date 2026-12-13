@@ -112,7 +112,7 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 3,
+	LayoutVersion = 4,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -121,9 +121,18 @@ Config.Map = {
 ---------------------------------------------------------------------------
 
 Config.Gathering = {
-	-- Gold rocks: mostly along the south bank of the river, a few in Settler Valley
-	GoldRiverNodes = 12,
-	GoldSettlerNodes = 4,
+	-- Gold rocks: mostly along the south bank of the river, a few in Settler Valley.
+	-- Mining: press E with a pickaxe and you keep striking the rock. Each strike
+	-- (every 1.2 s) gives 1 gold, so a full rock (100 gold) takes 100 strikes =
+	-- 2 minutes. Rich rocks give 2 per strike: 100 gold in 1 minute.
+	-- An empty rock fills up again an hour later.
+	GoldRiverNodes = 9,
+	GoldSettlerNodes = 3,
+	GoldPerRock = 100,
+	StrikeSeconds = 1.2,
+	GoldPerStrike = 1,
+	RockRefillSeconds = 3600,
+	MineReach = 9, -- you stop mining if you walk further than this from the rock
 	GoldRiverBankDistance = { 30, 90 }, -- how far from the water's edge
 	-- Powder kegs (Outlaws hold E to take powder): mostly in the badlands
 	PowderKegs = 10,
@@ -136,6 +145,7 @@ Config.Gathering = {
 	GoldPieceRespawnSeconds = 300, -- each spot gets a new piece 5 minutes after pickup
 	GoldPiecesInWater = 0.4, -- the rest lie on the banks
 	GoldPieceBankDistance = 22, -- how far up the bank they can be
+	GoldPiecePickupSeconds = 3, -- press once: you kneel and pick it up
 	PromptHoldSeconds = 1.2,
 	YieldPerGather = 2,
 	UsesBeforeDepleted = 5,
@@ -155,7 +165,7 @@ Config.Gathering = {
 
 	-- Contested rich gold vein on the south bank gives double
 	RichMultiplier = 2,
-	RichGoldNodes = 5,
+	RichGoldNodes = 4,
 	GoldVein = at(-300, 60),
 	-- Powder depots: small piles scattered mostly around the badlands
 	PowderDepotSpots = { at(300, 500), at(600, 300), at(160, 860), at(560, 940), at(1060, 90) },
@@ -279,6 +289,26 @@ Config.Combat = {
 ---------------------------------------------------------------------------
 -- Bases (tier 1 is free; tier 2 shows the "needs all three resources" loop)
 ---------------------------------------------------------------------------
+
+-- Gold mines: passive gold now comes from mines you buy (not collectors on
+-- gold rocks). Mine plots sit around two hilly diggings next to Settler Valley:
+-- anyone can buy one, but the Settlers live closest. Players from another
+-- faction can jump a mine's claim by holding the prompt at it.
+Config.Mines = {
+	Areas = {
+		{ Key = "NorthDiggings", Name = "North Diggings", Center = at(-770, 290), Radius = 55 * MAP_SCALE },
+		{ Key = "SouthEastDiggings", Name = "South-East Diggings", Center = at(-600, 720), Radius = 80 * MAP_SCALE },
+	},
+	PlotsPerArea = 4,
+	PlotRadius = 9, -- flat pad for each mine
+	Cost = { Gold = 50, Meat = 10, Hide = 10, Gunpowder = 30 },
+	MaxPerPlayer = 2,
+	TickSeconds = 6, -- makes GoldPerTick every 6 seconds while the owner is in the server
+	GoldPerTick = 1,
+	StorageCap = 80,
+	JumpHoldSeconds = 8, -- another faction holds the prompt this long to take the mine over
+	JumpLootFraction = 1, -- and gets whatever gold was stored in it
+}
 
 -- Pickaxe: needed to mine gold rocks (gold pieces by the river don't need one).
 -- Settlers get one free when they join; everyone else buys one at the General Store.

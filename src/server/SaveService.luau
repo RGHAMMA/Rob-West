@@ -27,6 +27,7 @@ local BaseService = require(script.Parent.BaseService)
 local HorseService = require(script.Parent.HorseService)
 local CollectorService = require(script.Parent.CollectorService)
 local GearService = require(script.Parent.GearService)
+local MineService = require(script.Parent.MineService)
 
 local SaveService = {}
 
@@ -63,6 +64,8 @@ local function snapshot(player: Player): { [string]: any }
 		PendingBaseTier = player:GetAttribute("PendingBaseTier"),
 		PendingClaimTier = player:GetAttribute("PendingClaimTier"),
 		Pickaxe = if GearService.Has(player) then true else nil,
+		-- mines go back up for sale when you leave; you keep a free one per mine
+		MineCredits = (player:GetAttribute("MineCredits") or 0) + MineService.CountOwned(player),
 		Horse = HorseService.GetSaveData(player),
 	}
 	for _, saver in extraSavers do
@@ -148,6 +151,10 @@ function SaveService.ApplyBasics(player: Player, data: { [string]: any })
 	if data.Pickaxe == true then
 		GearService.Give(player)
 	end
+	local mineCredits = tonumber(data.MineCredits)
+	if mineCredits and mineCredits > 0 then
+		player:SetAttribute("MineCredits", math.floor(mineCredits))
+	end
 	for _, loader in extraLoaders do
 		loader(player, data)
 	end
@@ -163,6 +170,10 @@ function SaveService.ApplyFactionStuff(player: Player, data: { [string]: any })
 	local credits = player:GetAttribute("CollectorCredits") or 0
 	if credits > 0 then
 		Notify.Send(player, `Welcome back! You have {credits} free collector{if credits == 1 then "" else "s"} to place again.`, "gain")
+	end
+	local mineCredits = player:GetAttribute("MineCredits") or 0
+	if mineCredits > 0 then
+		Notify.Send(player, `You can claim {mineCredits} mine{if mineCredits == 1 then "" else "s"} for free at the diggings.`, "gain")
 	end
 end
 

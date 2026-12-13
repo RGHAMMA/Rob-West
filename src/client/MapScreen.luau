@@ -200,7 +200,13 @@ local function drawFeatures()
 	end
 
 	-- River and spring
-	polyline(features, Landscape.River.Points, math.max(3, studsToPixels(Landscape.River.Width)), WATER, 4)
+	-- (the river widens as it flows, so each stretch is drawn at its own width)
+	local riverPoints = Landscape.River.Points
+	for i = 1, #riverPoints - 1 do
+		local a, b = riverPoints[i], riverPoints[i + 1]
+		local mid = (a + b) / 2
+		line(features, toMap(a.X, a.Z), toMap(b.X, b.Z), math.max(3, studsToPixels(Landscape.RiverWidthAt(mid.X, mid.Z))), WATER, 4)
+	end
 	for _, c in Landscape.Lake.Circles do
 		circle(features, toMap(c.X, c.Z), math.max(4, studsToPixels(c.Radius)), WATER, 0, 4)
 	end

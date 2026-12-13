@@ -94,7 +94,7 @@ local function buildGroundTerrain(terrain: Terrain)
 
 	-- Box around all the water, so most chunks can skip the water maths
 	local wMinX, wMaxX, wMinZ, wMaxZ = math.huge, -math.huge, math.huge, -math.huge
-	local pad = Landscape.River.Width + 10
+	local pad = Landscape.River.EndWidth / 2 + 10
 	for _, p in Landscape.River.Points do
 		wMinX, wMaxX = math.min(wMinX, p.X - pad), math.max(wMaxX, p.X + pad)
 		wMinZ, wMaxZ = math.min(wMinZ, p.Z - pad), math.max(wMaxZ, p.Z + pad)
@@ -168,7 +168,7 @@ local function buildGroundTerrain(terrain: Terrain)
 						local clearance = math.huge
 						for _, c in nearCircles do
 							local dx, dz = x - c.X, z - c.Z
-							clearance = math.min(clearance, math.sqrt(dx * dx + dz * dz) - c.Radius)
+							clearance = math.min(clearance, (math.sqrt(dx * dx + dz * dz) - c.Radius) * (c.Scale or 1))
 						end
 						for _, seg in nearSegments do
 							clearance = math.min(clearance, Landscape.SegmentDistance(x, z, seg.A.X, seg.A.Z, seg.B.X, seg.B.Z) - seg.HalfWidth)
@@ -984,8 +984,8 @@ local function buildBridge(parent: Instance, name: string, center: Vector3, dir:
 		for z = -length / 2 + 2, length / 2 - 2, 8 do
 			Parts.Block({
 				Name = "Piling",
-				Size = Vector3.new(0.8, if railings then 16 else 12.6, 0.8),
-				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), if railings then -5 else -7, z),
+				Size = Vector3.new(0.8, 20, 0.8),
+				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), -10, z),
 				Color = DARK_WOOD,
 				Material = Enum.Material.Wood,
 				Parent = parent,
@@ -998,37 +998,43 @@ end
 -- top when the game starts). Over the river the trestle carries the track.
 local function buildTrackBed(map: Folder)
 	local bed = folder("TrackBed", map)
+	local terrain = Workspace.Terrain
 	local top = Config.Train.TrackBedHeight
-	local points = Landscape.Railway
-	local half = Config.Map.GroundSize / 2 + 40
-	for i = 1, #points - 1 do
-		local a, b = points[i], points[i + 1]
+	local half = Config.Map.GroundSize / 2 + 20
+	local step = 12
+	for d = 0, Landscape.RailwayLength - 1, step do
+		local a = Landscape.RailwayAt(d)
+		local b = Landscape.RailwayAt(math.min(d + step, Landscape.RailwayLength))
 		local mid = (a + b) / 2
 		local onMap = math.max(math.abs(mid.X), math.abs(mid.Z)) < half
-		if onMap and Landscape.WaterDistance(mid.X, mid.Z) > 6 then
+		-- Over open water the trestle carries the track; the bed runs right up to it on both banks
+		if onMap and Landscape.WaterDistance(mid.X, mid.Z) > -2 then
 			local length = (b - a).Magnitude
+			local cf = CFrame.lookAt(mid, b)
 			Parts.Block({
 				Name = "Ballast",
-				Size = Vector3.new(9, top + 1, length + 1),
-				CFrame = CFrame.lookAt(mid + Vector3.new(0, (top - 1) / 2, 0), b + Vector3.new(0, (top - 1) / 2, 0)),
+				Size = Vector3.new(9, top + 1, length + 0.6),
+				CFrame = cf * CFrame.new(0, (top - 1) / 2, 0),
 				Color = Color3.fromRGB(120, 108, 96),
 				Material = Enum.Material.Slate,
 				Parent = bed,
 			})
+			-- Make sure no terrain pokes up through the track
+			terrain:FillBlock(cf * CFrame.new(0, top + 6, 0), Vector3.new(14, 12, length + 1), Enum.Material.Air)
 		end
 	end
 end
 
 local function buildRiverCrossings(map: Folder)
 	local bridges = folder("Bridges", map)
-	local span = Landscape.River.Width + 34
-	-- The railway crosses on a trestle (no railings: the train is wider than the deck)
+	-- The railway crosses on a trestle (no railings: the train is wider than the deck).
+	-- Its deck is level with the gravel bed and reaches well onto both banks.
 	for _, crossing in Landscape.RiverTrackCrossings() do
-		buildBridge(bridges, "RailBridge", crossing.Position + Vector3.new(0, Config.Train.TrackBedHeight, 0), crossing.Along, span, 14, false)
+		buildBridge(bridges, "RailBridge", crossing.Position + Vector3.new(0, Config.Train.TrackBedHeight - 0.1, 0), crossing.Along, crossing.Span + 34, 14, false)
 	end
 	-- Roads cross on wooden bridges
 	for _, crossing in Landscape.RiverRoadCrossings() do
-		buildBridge(bridges, "RoadBridge", crossing.Position, crossing.Along, span, 16, true)
+		buildBridge(bridges, "RoadBridge", crossing.Position, crossing.Along, crossing.Span + 34, 16, true)
 	end
 	-- Footbridges along the river
 	local points = Landscape.River.Points
@@ -1038,7 +1044,7 @@ local function buildRiverCrossings(map: Folder)
 		local mid = (a + b) / 2
 		if not Landscape.IsNearGameplay(mid, 20) then
 			local across = Vector3.new(-(b - a).Z, 0, (b - a).X).Unit
-			buildBridge(bridges, "FootBridge", mid, across, Landscape.River.Width + 18, 7, true)
+			buildBridge(bridges, "FootBridge", mid, across, Landscape.RiverWidthAt(mid.X, mid.Z) + 18, 7, true)
 		end
 	end
 end
@@ -1153,8 +1159,8 @@ function MapBuilder.Build()
 		buildFactionArea(map, name)
 	end
 	buildTown(map)
-	buildTrackBed(map)
 	buildRiverCrossings(map)
+	buildTrackBed(map)
 	buildLandmarkSigns(map)
 	buildScenery(map)
 	return map
