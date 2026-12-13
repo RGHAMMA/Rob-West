@@ -7,6 +7,9 @@ build up your base.
 This is the **first playable slice**: everything is made of simple placeholder
 blocks so the game loop can be tested before real art goes in.
 
+**Starting a new thread?** Read [`docs/HANDOFF.md`](docs/HANDOFF.md) first: rules,
+workflow, code map, what's shipped and open ideas in one short page.
+
 ## What's in this slice
 
 | Feature | How it works right now |
@@ -177,6 +180,8 @@ Creator Dashboard, open the experience, then **Places > (your place) > Configure
 place** (or **Server fill** settings) and set **Server size** to 45.
 
 ## How the code is laid out
+
+For a quick overview for new work, see [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 ```
 default.project.json   Tells Rojo where each folder goes in Studio

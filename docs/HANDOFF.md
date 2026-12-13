@@ -1,0 +1,120 @@
+# Handoff for new threads
+
+Read this first. It's the short version of everything a fresh Claude thread
+needs to pick up Rob West without rereading old threads. The full player-facing
+feature list and setup steps are in the [README](../README.md).
+
+Last updated after PR 19 (December 2026).
+
+## The game in one minute
+
+Rob West is a western faction game for Roblox (server size 45). Players pick a
+faction, gather their own resource, and trade or fight for the other two to
+build up a base. Everything is still placeholder blocks.
+
+| Faction | Home area | Resource | How they get it | Ranged weapon |
+| --- | --- | --- | --- | --- |
+| **Warriors** | Warrior Lands, north-west forest | Meat and Hide | Hunting deer and buffalo, game traps on game trails | Bow |
+| **Settlers** | Settler Valley, prairie south of the river | Gold | Gold rocks, river gold, mines at the diggings | Six-shooter |
+| **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Six-shooter |
+
+The neutral **Trading Post** in the middle is a no-fighting town. No-man's-land
+holds bandit camps, the ghost town, the Nitro Express train, powder wagons,
+wild horses, weekly events (Gold Rush, Stampede, Dust Storm) and the bounty
+board. Wanted level brings lawmen.
+
+## Standing rules
+
+1. **Every new or changed feature goes into the admin console.** Items,
+   weapons, NPCs, animals, locations, events: Roy must be able to spawn it,
+   test it and travel to it. That means a command in `AdminService.luau`
+   (`add("name", "usage", "help", fn)`), a button on the right tab in
+   `AdminConsole.luau` (Spawn, Travel, Me, World), a named place in
+   `buildPlaces()` if it's somewhere on the map, and a line in the README's
+   admin section.
+2. **All tunable numbers live in `src/shared/Config.luau`.** Map shapes live in
+   `src/shared/Landscape.luau`.
+3. **The server checks everything.** Clients only ask; services validate.
+4. **Keep the README current.** Update the feature table and the admin command
+   list in the same PR as the feature.
+5. **Bump `Config.Map.LayoutVersion`** whenever the map layout changes, so old
+   saved maps get rebuilt.
+6. Write to Roy in plain, non-technical language. He tests in Studio, not code.
+
+## How Roy works
+
+- **Get code:** GitHub Desktop, **Fetch origin** then **Pull** on the working
+  branch `claude/project-thread-5wa89d` (also the repo's default branch).
+- **Sync to Studio:** VS Code Rojo extension, start `default.project.json`,
+  then **Plugins > Rojo > Connect** in Studio.
+- **After any map change:** in Studio edit mode, open the Command Bar and run
+  ```
+  require(game.ServerScriptService.Server.MapBuilder).Rebuild()
+  ```
+  then press **Ctrl+S**. If it builds an old map, reopen the place first.
+- **Test:** press Play, open the admin console with **`** and use commands
+  such as `help`, `tp <place>`, `tpmap <x> <z>`, `railcheck`, `trainladder`,
+  `train`, `wagon`, `kegs 2`, `give all 500`, `weapon all`, `clear`.
+- **Merging:** each thread works on its own `claude/...` branch and opens a PR
+  **into `claude/project-thread-5wa89d`** (not main). Roy merges, or asks
+  Claude to. Before opening a PR, merge the latest working branch in to avoid
+  conflicts, since several threads land there.
+
+## Code map
+
+```
+src/shared/   Config (all numbers), Landscape (biomes, hills, river, lake,
+              railway), Zones, Rules, WeaponLooks, WeaponSounds
+src/server/   Main.server starts every service
+src/client/   Main.client starts the UI
+```
+
+| Area | Files |
+| --- | --- |
+| Map | `MapBuilder` (builds terrain and parts, `Rebuild()` for edit mode), `Landscape`, `Zones` |
+| Admin | `AdminService` (server commands, places list), `AdminConsole` (client GUI, tabs) |
+| Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo), `MineService`, `GearService` (pickaxe), `Inventory`, `CollectorService` (collectors, toll booths, dynamite) |
+| Combat | `CombatService`, `WeaponService`, `NpcGun`; client `WeaponController`, `AimController`, `CombatAnimation`, `Effects` |
+| NPCs | `BotService`, `NpcOutfits`, `BanditService`, `GhostTownService`, `LawService`, `WagonService`, `TrainService` |
+| Animals and horses | `AnimalModels`, `ResourceService` (herds), `HorseService`; client `HorseControls`, `HorseAnimation` |
+| Bases and trade | `BaseService` (bases, land claims), `TradeService`, `LootService`, `ItemService` |
+| Systems | `SaveService`, `EventService`, `BountyService`, `CosmeticService`, `NitroService` |
+| UI | `Ui`, `Hud`, `InventoryMenu` (B), `MapScreen` (M), `FactionPicker`, `TradeUi`, `WeaponsMenu`, `BountyBoard`, `PromptUi`, `CameraLock` |
+
+The README's "How the code is laid out" section has one line per file.
+
+## What has shipped (PRs 1 to 19)
+
+| PR | What |
+| --- | --- |
+| 1 | Admin cheat console |
+| 2, 6, 10, 15, 16 | Combat: thrusts, throws, recoil, visible arrows, aim down sights, iron sights, falloff, weapon sounds, reloads, bow aim view, 4-shot shotgun, explosion sound |
+| 3, 4, 5 | Big terrain map from Roy's biome sketch, spawn areas, Meat and Hide, powder wagons, edit-mode map build |
+| 7, 12, 18 | Inventory (B) and map (M) screens, HUD cleanup, Store/Drop, small prompts, camera follows mouse |
+| 8, 11, 14 | Pickaxe, river gold, land claims, gold mining strikes, mines at the diggings, wider river, raised railway, gold moved south-west |
+| 9, 13, 17 | Faster walking, 4 horse tiers with health and animations, bot outfits, mounted lawmen, train robbery wanted, real deer and buffalo, roaming bandits |
+| 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
+
+Not built yet: NPC traders and base tiers 3 to 8.
+
+## Open ideas (not approved yet)
+
+- **Secondary resources.** Roy wants **Metal** as an Outlaw secondary, taken
+  from supply wagons, used to build game trails and other items. Suggested
+  Settler secondary: **Lumber**, from a settler sawmill or logging camp (plus
+  lumber wagons Outlaws can raid, mirroring metal), used to build **toll
+  booths** and later fences, bridges and buildings. Alternative: survey
+  permits from a land office. Confirm with Roy before building.
+- **Map size.** The map is 3,400 studs across (`MAP_SCALE = 3400 / 2400` in
+  `Config.luau`, layout on a ±1200 grid). It can grow to about 6,000 to 7,000
+  studs; keep the size a multiple of 136. Suggested performance tweaks to go
+  with it: `StreamOutBehavior = Opportunistic`, no shadows on small scenery,
+  and Atomic streaming for the train, horses and wagons. Not approved yet.
+
+## Tips for keeping usage down
+
+- Start each batch in a fresh thread; read this file and only the files the
+  batch touches.
+- Don't render preview images unless Roy asks.
+- When a batch ships, update this file (shipped table and open ideas) in the
+  same PR.
