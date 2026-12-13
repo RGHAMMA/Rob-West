@@ -159,7 +159,8 @@ Config.Gathering = {
 	DeerDrops = { Meat = 1, Hide = 1 },
 	BuffaloHerds = { at(60, -640), at(-330, -420) },
 	BuffaloPerHerd = 4,
-	BuffaloHealth = 70,
+	BuffaloHealth = 120, -- big and tough
+	BuffaloScale = 1.15, -- size multiplier for the buffalo model
 	BuffaloDrops = { Meat = 2, Hide = 2 },
 	AnimalRespawnSeconds = 30,
 	AnimalWanderRadius = 30,
@@ -644,6 +645,7 @@ Config.Events = {
 
 	GoldRushRocks = 8, -- extra rich gold rocks in no-man's-land during a Gold Rush
 	StampedeBuffalo = 8,
+	StampedeBuffaloHealth = 60,
 	StampedeSpeed = 32,
 	-- Herds charge along one of these lanes across the buffalo prairie (north of the river)
 	StampedeLanes = { { at(-230, -290), at(90, -590) }, { at(-560, -130), at(-300, -330) } },

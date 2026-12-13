@@ -2,12 +2,16 @@
 	NpcOutfits: faction looks for the bots, built from simple parts welded to
 	an R15 character (no catalog items needed).
 
-	  Outlaws:  black leather, black cowboy hat, a bandana over the face in the
-	            Outlaw crimson, and a bullet bandolier across the chest.
-	  Warriors: buckskin, a bone breastplate, face paint, and either a feathered
-	            war bonnet or a headband with a feather or two (orange accents).
-	  Settlers: half cowboys (hat, vest, neckerchief, jeans) and half farmers
-	            (straw hat, denim overalls), with Settler blue shirts in the mix.
+	  Outlaws:  Outlaw (black leather, cowboy hat, crimson bandana, bandolier),
+	            Duster (long black coat, flat hat), Desperado (sombrero, striped
+	            serape, crossed bandoliers).
+	  Warriors: buckskin, bone breastplates and face paint, with a feathered war
+	            Bonnet, a feathered Headband, a Roach crest with armbands, or as a
+	            Hunter in long buckskins with a fur mantle and quiver.
+	  Settlers: Cowboy (hat, vest, neckerchief, jeans), Farmer (straw hat,
+	            overalls), Prospector (slouch hat, beard, red flannel, suspenders),
+	            Homesteader (sun bonnet, long dress and apron). Settler blue is
+	            mixed into the shirts.
 
 	Each bot gets a random variation (skin tone, colours, headgear), so a group
 	of them doesn't look cloned. Use NpcOutfits.Describe for the body colours
@@ -48,48 +52,80 @@ local STRAW = rgb(214, 186, 112)
 
 export type Look = {
 	Faction: string,
-	Variant: string, -- "Outlaw", "Bonnet", "Headband", "Cowboy", "Farmer"
+	-- Outlaws: "Outlaw", "Duster", "Desperado"
+	-- Warriors: "Bonnet", "Headband", "Roach", "Hunter"
+	-- Settlers: "Cowboy", "Farmer", "Prospector", "Homesteader"
+	Variant: string,
 	Skin: Color3,
 	Shirt: Color3,
 	Arms: Color3,
 	Legs: Color3,
 }
 
-function NpcOutfits.Describe(faction: string, rng: Random, description: HumanoidDescription): Look
+-- Each bot gets one of its faction's outfits at random.
+NpcOutfits.Variants = {
+	Outlaws = { "Outlaw", "Outlaw", "Duster", "Desperado" },
+	Warriors = { "Bonnet", "Headband", "Roach", "Hunter" },
+	Settlers = { "Cowboy", "Farmer", "Prospector", "Homesteader" },
+}
+
+function NpcOutfits.Describe(faction: string, rng: Random, description: HumanoidDescription, variant: string?): Look
 	local factionColor = Config.Factions[faction] and Config.Factions[faction].Color or rgb(120, 100, 80)
+	local variants = NpcOutfits.Variants[faction] or NpcOutfits.Variants.Settlers
+	variant = variant or pick(rng, variants)
 	local look: Look
 	if faction == "Outlaws" then
 		local skin = pick(rng, SKIN.Default)
 		look = {
 			Faction = faction,
-			Variant = "Outlaw",
+			Variant = variant :: string,
 			Skin = skin,
 			Shirt = BLACK_LEATHER,
 			Arms = if rng:NextNumber() < 0.6 then BLACK_LEATHER else skin, -- leather coat or rolled sleeves
 			Legs = pick(rng, { rgb(36, 32, 30), DARK_LEATHER, rgb(54, 48, 44) }),
 		}
+		if variant == "Duster" then
+			look.Shirt = pick(rng, { rgb(60, 56, 54), rgb(120, 34, 34), rgb(84, 76, 66) }) -- waistcoat/shirt under the coat
+			look.Arms = BLACK_LEATHER -- coat sleeves
+		elseif variant == "Desperado" then
+			look.Shirt = pick(rng, { rgb(214, 200, 170), rgb(70, 62, 56) })
+			look.Arms = look.Shirt
+			look.Legs = pick(rng, { rgb(36, 32, 30), rgb(96, 70, 48) })
+		end
 	elseif faction == "Warriors" then
 		local skin = pick(rng, SKIN.Warriors)
 		look = {
 			Faction = faction,
-			Variant = if rng:NextNumber() < 0.45 then "Bonnet" else "Headband",
+			Variant = variant :: string,
 			Skin = skin,
 			Shirt = if rng:NextNumber() < 0.5 then BUCKSKIN else skin, -- buckskin shirt or bare chest
 			Arms = skin,
 			Legs = pick(rng, { BUCKSKIN_DARK, BUCKSKIN, rgb(128, 92, 60) }),
 		}
+		if variant == "Hunter" then
+			look.Shirt = BUCKSKIN
+			look.Arms = BUCKSKIN -- long buckskin sleeves for the hunt
+		end
 	else
 		local skin = pick(rng, SKIN.Default)
-		local farmer = rng:NextNumber() < 0.5
 		local shirt = pick(rng, { factionColor, factionColor, rgb(160, 52, 46), rgb(222, 208, 176), rgb(118, 140, 96) })
 		look = {
 			Faction = faction,
-			Variant = if farmer then "Farmer" else "Cowboy",
+			Variant = variant :: string,
 			Skin = skin,
 			Shirt = shirt,
 			Arms = shirt, -- long sleeves
-			Legs = if farmer then DENIM else pick(rng, { DENIM, rgb(110, 84, 60), rgb(84, 70, 58) }),
+			Legs = if variant == "Farmer" then DENIM else pick(rng, { DENIM, rgb(110, 84, 60), rgb(84, 70, 58) }),
 		}
+		if variant == "Prospector" then
+			look.Shirt = pick(rng, { rgb(170, 52, 44), rgb(150, 60, 50) }) -- red flannel
+			look.Arms = look.Shirt
+			look.Legs = pick(rng, { rgb(110, 92, 70), rgb(92, 80, 64) })
+		elseif variant == "Homesteader" then
+			look.Shirt = pick(rng, { factionColor, rgb(120, 70, 90), rgb(90, 110, 80), rgb(200, 180, 150) })
+			look.Arms = look.Shirt
+			look.Legs = look.Shirt -- long dress
+		end
 	end
 
 	description.HeadColor = look.Skin
@@ -319,6 +355,122 @@ local function overalls(torso: BasePart, lower: BasePart)
 	attach(lower, "OverallWaist", Vector3.new(l.X * 1.04, l.Y * 0.9, l.Z * 1.06), CFrame.new(0, 0, 0), DENIM, Enum.Material.Fabric)
 end
 
+-- A long coat: panels hanging from the shoulders past the knees.
+local function duster(torso: BasePart, lower: BasePart, color: Color3)
+	local t = torso.Size
+	for _, side in { -1, 1 } do
+		attach(torso, "Duster", Vector3.new(t.X * 0.3, t.Y * 1.05, 0.12), CFrame.new(side * t.X * 0.37, 0, -t.Z / 2 - 0.06), color, Enum.Material.Leather)
+		attach(torso, "DusterSide", Vector3.new(0.12, t.Y * 1.05, t.Z * 1.05), CFrame.new(side * (t.X / 2 + 0.06), 0, 0), color, Enum.Material.Leather)
+		attach(lower, "DusterTail", Vector3.new(t.X * 0.5, 2.3, 0.12), CFrame.new(side * t.X * 0.27, -1.0, -lower.Size.Z / 2 - 0.1), color, Enum.Material.Leather)
+	end
+	attach(torso, "DusterBack", Vector3.new(t.X * 1.05, t.Y * 1.05, 0.12), CFrame.new(0, 0, t.Z / 2 + 0.06), color, Enum.Material.Leather)
+	attach(lower, "DusterBackTail", Vector3.new(t.X * 1.05, 2.3, 0.12), CFrame.new(0, -1.0, lower.Size.Z / 2 + 0.1), color, Enum.Material.Leather)
+	attach(torso, "Collar", Vector3.new(t.X * 0.9, 0.3, t.Z * 1.1), CFrame.new(0, t.Y / 2 + 0.05, 0.05), color, Enum.Material.Leather)
+end
+
+-- A low flat-crowned hat with a wide stiff brim.
+local function flatHat(head: BasePart, color: Color3)
+	local h = head.Size
+	local top = h.Y / 2
+	disc(head, "HatBrim", h.X * 2.1, 0.1, CFrame.new(0, top - 0.02, 0), color, Enum.Material.Leather)
+	attach(head, "HatCrown", Vector3.new(h.Y * 0.4, h.X * 0.95, h.X * 0.95), CFrame.new(0, top + h.Y * 0.18, 0) * CFrame.Angles(0, 0, math.rad(90)), color, Enum.Material.Leather, Enum.PartType.Cylinder)
+end
+
+-- A tall sombrero with a very wide brim.
+local function sombrero(head: BasePart, color: Color3, bandColor: Color3)
+	local h = head.Size
+	local top = h.Y / 2
+	disc(head, "HatBrim", h.X * 3.0, 0.12, CFrame.new(0, top - 0.02, 0), color, Enum.Material.Fabric)
+	for _, side in { -1, 1 } do
+		attach(head, "HatBrimCurl", Vector3.new(0.12, 0.35, h.Z * 1.8), CFrame.new(side * h.X * 1.45, top + 0.12, 0) * CFrame.Angles(0, 0, math.rad(side * -30)), color, Enum.Material.Fabric)
+	end
+	attach(head, "HatCrown", Vector3.new(h.Y * 0.9, h.X * 0.9, h.X * 0.9), CFrame.new(0, top + h.Y * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), color, Enum.Material.Fabric, Enum.PartType.Cylinder)
+	attach(head, "HatBand", Vector3.new(0.18, h.X * 0.92, h.X * 0.92), CFrame.new(0, top + h.Y * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), bandColor, Enum.Material.Fabric, Enum.PartType.Cylinder)
+end
+
+-- A striped blanket over one shoulder.
+local function serape(torso: BasePart, color: Color3)
+	local t = torso.Size
+	local stripes = { color, rgb(230, 210, 160), color, rgb(40, 34, 30) }
+	for i, c in stripes do
+		attach(torso, "Serape", Vector3.new(0.3, t.Y * 1.3, t.Z * 1.12), CFrame.Angles(0, 0, math.rad(40)) * CFrame.new((i - 2.5) * 0.3, 0, 0), c, Enum.Material.Fabric)
+	end
+end
+
+-- A crossed pair of bandoliers.
+local function crossedBandoliers(torso: BasePart)
+	bandolier(torso)
+	local t = torso.Size
+	attach(torso, "Bandolier", Vector3.new(0.32, t.Y * 1.25, t.Z * 1.1), CFrame.Angles(0, 0, math.rad(35)), DARK_LEATHER, Enum.Material.Leather)
+end
+
+-- A Plains-style roach headpiece: a crest of stiff red and black hair along the top of the head.
+local function roach(head: BasePart, accent: Color3)
+	local h = head.Size
+	for i = 0, 6 do
+		local z = h.Z * (-0.35 + i * 0.12)
+		local height = h.Y * (0.35 + 0.08 * (3 - math.abs(i - 3)))
+		attach(head, "Roach", Vector3.new(0.14, height, 0.2), CFrame.new(-0.05, h.Y / 2 + height / 2 - 0.05, z), accent, Enum.Material.Fabric)
+		attach(head, "Roach", Vector3.new(0.14, height * 0.8, 0.2), CFrame.new(0.07, h.Y / 2 + height * 0.4 - 0.05, z), rgb(30, 26, 26), Enum.Material.Fabric)
+	end
+	feather(head, CFrame.new(0, h.Y * 0.95, -h.Z * 0.1) * CFrame.Angles(math.rad(20), 0, 0), h.Y * 0.7)
+end
+
+-- Beaded bands around the upper arms.
+local function armbands(model: Model, color: Color3)
+	for _, name in { "LeftUpperArm", "RightUpperArm" } do
+		local arm = model:FindFirstChild(name) :: BasePart?
+		if arm then
+			attach(arm, "Armband", Vector3.new(arm.Size.X * 1.1, 0.2, arm.Size.Z * 1.1), CFrame.new(0, arm.Size.Y * 0.2, 0), color, Enum.Material.Fabric)
+		end
+	end
+end
+
+-- A fur mantle over the shoulders and a quiver on the back.
+local function hunterGear(torso: BasePart)
+	local t = torso.Size
+	local fur = rgb(96, 72, 52)
+	attach(torso, "Mantle", Vector3.new(t.X * 1.12, t.Y * 0.35, t.Z * 1.2), CFrame.new(0, t.Y * 0.38, 0), fur, Enum.Material.Fabric)
+	attach(torso, "Quiver", Vector3.new(0.5, t.Y * 1.1, 0.5), CFrame.new(t.X * 0.15, t.Y * 0.15, t.Z / 2 + 0.3) * CFrame.Angles(0, 0, math.rad(-20)), BUCKSKIN_DARK, Enum.Material.Leather, Enum.PartType.Block)
+	for i = -1, 1 do
+		attach(torso, "Arrow", Vector3.new(0.06, 0.7, 0.06), CFrame.new(t.X * 0.15 + i * 0.12 + 0.25, t.Y * 0.75, t.Z / 2 + 0.3) * CFrame.Angles(0, 0, math.rad(-20)), rgb(236, 230, 220), Enum.Material.Fabric)
+	end
+end
+
+-- A floppy, battered slouch hat.
+local function slouchHat(head: BasePart, color: Color3)
+	local h = head.Size
+	local top = h.Y / 2
+	disc(head, "HatBrim", h.X * 1.9, 0.1, CFrame.new(0, top - 0.08, 0) * CFrame.Angles(math.rad(10), 0, math.rad(6)), color, Enum.Material.Fabric)
+	attach(head, "HatCrown", Vector3.new(h.X * 0.95, h.Y * 0.55, h.Z * 0.95), CFrame.new(0, top + h.Y * 0.22, 0) * CFrame.Angles(math.rad(-6), 0, math.rad(5)), color, Enum.Material.Fabric)
+end
+
+local function beard(head: BasePart, color: Color3)
+	local h = head.Size
+	attach(head, "Beard", Vector3.new(h.X * 0.85, h.Y * 0.5, h.Z * 0.4), CFrame.new(0, -h.Y * 0.32, -h.Z * 0.35), color, Enum.Material.Fabric)
+	attach(head, "Moustache", Vector3.new(h.X * 0.6, h.Y * 0.1, 0.1), CFrame.new(0, -h.Y * 0.08, -h.Z * 0.52), color, Enum.Material.Fabric)
+end
+
+local function suspenders(torso: BasePart, color: Color3)
+	local t = torso.Size
+	for _, side in { -1, 1 } do
+		attach(torso, "Suspender", Vector3.new(0.16, t.Y * 1.0, 0.08), CFrame.new(side * t.X * 0.24, 0, -t.Z / 2 - 0.04), color, Enum.Material.Leather)
+		attach(torso, "SuspenderBack", Vector3.new(0.16, t.Y * 1.0, 0.08), CFrame.new(side * t.X * 0.12, 0, t.Z / 2 + 0.04) * CFrame.Angles(0, 0, math.rad(side * 15)), color, Enum.Material.Leather)
+	end
+end
+
+-- Sun bonnet and a long skirt with an apron.
+local function homesteader(head: BasePart, torso: BasePart, lower: BasePart, dress: Color3)
+	local h = head.Size
+	attach(head, "Bonnet", Vector3.new(h.X * 1.12, h.Y * 0.95, h.Z * 0.95), CFrame.new(0, h.Y * 0.12, h.Z * 0.12), dress:Lerp(rgb(240, 236, 224), 0.4), Enum.Material.Fabric)
+	attach(head, "BonnetBrim", Vector3.new(h.X * 1.25, h.Y * 1.05, 0.12), CFrame.new(0, h.Y * 0.12, -h.Z * 0.38), dress:Lerp(rgb(240, 236, 224), 0.4), Enum.Material.Fabric)
+	local l = lower.Size
+	attach(lower, "Skirt", Vector3.new(l.X * 1.25, 3.0, l.Z * 1.6), CFrame.new(0, -1.35, 0), dress, Enum.Material.Fabric)
+	attach(lower, "Apron", Vector3.new(l.X * 0.9, 2.6, 0.1), CFrame.new(0, -1.15, -l.Z * 0.82), rgb(238, 232, 218), Enum.Material.Fabric)
+	local t = torso.Size
+	attach(torso, "ApronBib", Vector3.new(t.X * 0.5, t.Y * 0.5, 0.1), CFrame.new(0, -t.Y * 0.2, -t.Z / 2 - 0.04), rgb(238, 232, 218), Enum.Material.Fabric)
+end
+
 local function setMaterial(model: Model, names: { string }, material: Enum.Material)
 	for _, name in names do
 		local part = model:FindFirstChild(name)
@@ -344,7 +496,45 @@ function NpcOutfits.Dress(model: Model, look: Look, rng: Random)
 	end
 	local factionColor = Config.Factions[look.Faction] and Config.Factions[look.Faction].Color or rgb(120, 100, 80)
 
-	if look.Variant == "Outlaw" then
+	if look.Variant == "Duster" then
+		setMaterial(model, ARMS, Enum.Material.Leather)
+		setMaterial(model, LEGS, Enum.Material.Leather)
+		flatHat(head, pick(rng, { rgb(24, 22, 22), rgb(40, 34, 30) }))
+		duster(torso, lower, pick(rng, { rgb(30, 27, 26), rgb(58, 44, 34) }))
+		belt(lower, DARK_LEATHER)
+		if rng:NextNumber() < 0.5 then
+			bandana(head, factionColor)
+		end
+	elseif look.Variant == "Desperado" then
+		setMaterial(model, LEGS, Enum.Material.Leather)
+		sombrero(head, pick(rng, { rgb(40, 34, 30), rgb(150, 120, 80) }), factionColor)
+		serape(torso, factionColor)
+		crossedBandoliers(torso)
+		belt(lower, DARK_LEATHER)
+	elseif look.Variant == "Roach" then
+		setMaterial(model, LEGS, Enum.Material.Leather)
+		facePaint(head, rng, factionColor)
+		roach(head, rgb(170, 40, 36))
+		armbands(model, factionColor)
+		breastplate(torso)
+		belt(lower, BUCKSKIN_DARK)
+	elseif look.Variant == "Hunter" then
+		setMaterial(model, TORSO, Enum.Material.Leather)
+		setMaterial(model, ARMS, Enum.Material.Leather)
+		setMaterial(model, LEGS, Enum.Material.Leather)
+		local h = head.Size
+		headband(head, pick(rng, { factionColor, rgb(64, 160, 160) }))
+		feather(head, CFrame.new(0.1, h.Y * 0.55, h.Z * 0.45) * CFrame.Angles(math.rad(15), 0, math.rad(8)), h.Y * 0.8)
+		hunterGear(torso)
+		belt(lower, BUCKSKIN_DARK)
+	elseif look.Variant == "Prospector" then
+		slouchHat(head, pick(rng, { rgb(110, 92, 70), rgb(80, 70, 60) }))
+		beard(head, pick(rng, { rgb(120, 110, 100), rgb(80, 56, 40), rgb(170, 160, 150) }))
+		suspenders(torso, rgb(70, 52, 40))
+		belt(lower, rgb(90, 60, 40))
+	elseif look.Variant == "Homesteader" then
+		homesteader(head, torso, lower, look.Shirt)
+	elseif look.Variant == "Outlaw" then
 		setMaterial(model, TORSO, Enum.Material.Leather)
 		setMaterial(model, LEGS, Enum.Material.Leather)
 		if look.Arms == BLACK_LEATHER then
