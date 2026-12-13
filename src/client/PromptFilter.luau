@@ -30,6 +30,9 @@ local function shouldShow(prompt: ProximityPrompt): boolean
 	elseif audience == "OtherFaction" then
 		-- anyone from a different faction than the owner's (e.g. jumping a mine's claim)
 		return ownerId ~= nil and ownerId ~= player.UserId and prompt:GetAttribute("OwnerFaction") ~= myFaction
+	elseif audience == "Factions" then
+		-- only these factions, e.g. "Settlers,Warriors" for trading with a supply wagon
+		return table.find(string.split(prompt:GetAttribute("Factions") or "", ","), myFaction) ~= nil
 	elseif audience == "Enemy" then
 		if ownerId == player.UserId or (player:GetAttribute("Dynamite") or 0) < 1 then
 			return false

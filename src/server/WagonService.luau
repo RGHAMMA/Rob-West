@@ -6,9 +6,15 @@
 	the middle of town, stop a while to sell their wares, then head back out the
 	same way and leave the map.
 
-	Every wagon carries a random amount of gunpowder and metal. Anyone can hold
-	"Raid wagon" on a moving one to take a little of each (not inside the Trading
-	Post); that comes out of the wagon's stock. A guard rides shotgun on every
+	Every wagon carries a random amount of gunpowder and metal. Warriors and
+	Outlaws can hold "Raid wagon" on a moving one to grab a little of each (not
+	inside the Trading Post); that comes out of the wagon's stock.
+
+	Settlers and Warriors can also trade with a wagon (T): Settlers pay gold,
+	Warriors pay hide (Config.Wagons.Trade). The wagon stops while anyone is
+	trading and rolls on when they're done. What they pay goes into the wagon's
+	load. Settlers can't raid wagons or shoot the guard; a Warrior who raids or
+	attacks a wagon they've traded with becomes wanted. A guard rides shotgun on every
 	wagon. He leaves you alone until someone raids the wagon or shoots him; then
 	he fires back at whoever did it for a while. Take him down and he drops some
 	gunpowder, and the wagon breaks down: the horse bolts, the wagon stops, and
@@ -29,6 +35,7 @@ local LootService = require(script.Parent.LootService)
 local NpcGun = require(script.Parent.NpcGun)
 
 local W = Config.Wagons
+local tradeRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("WagonTrade") :: RemoteEvent
 local GUARD = W.Guard
 
 local WagonService = {}
@@ -40,6 +47,52 @@ WagonService.Arrived = arrivedEvent.Event
 -- Fired as (wagon: Model) when a wagon sets off.
 local departedEvent = Instance.new("BindableEvent")
 WagonService.Departed = departedEvent.Event
+-- Fired as (player: Player) when someone raids or attacks a wagon they traded
+-- with (Main makes them wanted).
+local betrayedEvent = Instance.new("BindableEvent")
+WagonService.Betrayed = betrayedEvent.Event
+
+local RESOURCES = { "Gunpowder", "Metal", "Gold", "Hide" } -- what a wagon can hold
+local RAIDABLE = { "Gunpowder", "Metal" } -- what a raid can grab
+
+-- Per-wagon controls for trading and the admin console.
+type Handle = {
+	StartTrade: (Player) -> (),
+	EndTrade: (Player, string?) -> (),
+	Buy: (Player, string, number) -> (),
+	Refill: () -> (),
+	TradedWith: { [number]: boolean },
+	Traders: { [Player]: number },
+}
+local handles: { [Model]: Handle } = {}
+
+-- Factions that may raid, as a comma list for the prompt filter ("Warriors,Outlaws").
+local function raidFactions(): string
+	local list = {}
+	for _, faction in Config.FactionOrder do
+		local trade = W.Trade[faction]
+		if not trade or trade.CanRaid ~= false then
+			table.insert(list, faction)
+		end
+	end
+	return table.concat(list, ",")
+end
+
+local function tradeFactions(): string
+	local list = {}
+	for _, faction in Config.FactionOrder do
+		if W.Trade[faction] then
+			table.insert(list, faction)
+		end
+	end
+	return table.concat(list, ",")
+end
+
+-- True if this faction is allowed to raid wagons or shoot their guards.
+function WagonService.CanRaid(faction: string?): boolean
+	local trade = faction and W.Trade[faction]
+	return not trade or trade.CanRaid ~= false
+end
 
 local folder: Folder
 local activeOnRoute: { [string]: number } = {}
@@ -253,7 +306,13 @@ end
 type Route = { Name: string, Start: Vector3, End: Vector3 }
 
 local function stockText(stock: { [string]: number }): string
-	return `{stock.Gunpowder} gunpowder, {stock.Metal} metal`
+	local parts = { `{stock.Gunpowder} gunpowder`, `{stock.Metal} metal` }
+	for _, resource in { "Gold", "Hide" } do
+		if stock[resource] > 0 then
+			table.insert(parts, `{stock[resource]} {string.lower(Config.ResourceInfo[resource].DisplayName)}`)
+		end
+	end
+	return table.concat(parts, ", ")
 end
 
 local function launch(route: Route): Model
@@ -268,14 +327,49 @@ local function launch(route: Route): Model
 	local stock = {
 		Gunpowder = rng:NextInteger(W.Gunpowder[1], W.Gunpowder[2]),
 		Metal = rng:NextInteger(W.Metal[1], W.Metal[2]),
+		Gold = 0, -- paid in by Settlers who trade
+		Hide = 0, -- paid in by Warriors who trade
 	}
 	local broken = false
+	local selling = false
+	local tradedWith: { [number]: boolean } = {} -- UserIds who've traded with this wagon
+	local traders: { [Player]: number } = {} -- trading right now -> last time they did something
+	-- gunpowder and metal left to raid or buy
 	local function stockLeft(): number
 		return stock.Gunpowder + stock.Metal
 	end
+	local function lootLeft(): number
+		return stock.Gunpowder + stock.Metal + stock.Gold + stock.Hide
+	end
+	local prompt: ProximityPrompt
+	local tradePrompt: ProximityPrompt
+	local function refreshLabel()
+		if broken then
+			labelText.Text = if lootLeft() > 0 then "Broken wagon (loot it!)" else "Broken wagon (empty)"
+			return
+		end
+		local text = if stockLeft() > 0 then "Supply wagon" else "Supply wagon (empty)"
+		if next(traders) then
+			text ..= " (trading)"
+		elseif selling then
+			text ..= " (selling)"
+		end
+		labelText.Text = text
+	end
 	local function syncStock()
-		model:SetAttribute("Gunpowder", stock.Gunpowder)
-		model:SetAttribute("Metal", stock.Metal)
+		for _, resource in RESOURCES do
+			model:SetAttribute(resource, stock[resource])
+		end
+		model:SetAttribute("Trading", next(traders) ~= nil)
+		if prompt then
+			prompt.ObjectText = stockText(stock)
+			prompt:SetAttribute("Active", not broken and stockLeft() > 0)
+		end
+		if tradePrompt then
+			tradePrompt.ObjectText = stockText(stock)
+			tradePrompt:SetAttribute("Active", not broken)
+		end
+		refreshLabel()
 	end
 	syncStock()
 	model:SetAttribute("Route", route.Name)
@@ -293,10 +387,21 @@ local function launch(route: Route): Model
 		end
 	end
 
+	-- Someone who traded with this wagon turned on it: they're wanted.
+	local function checkBetrayal(player: Player, raided: boolean)
+		if not tradedWith[player.UserId] then
+			return
+		end
+		-- every raid is a fresh crime; shooting the guard only counts once you're not already wanted
+		if raided or not player:GetAttribute("Wanted") then
+			betrayedEvent:Fire(player)
+		end
+	end
+
 	-- Takes up to `want` of each resource out of the wagon and gives it to the player.
 	local function takeFrom(player: Player, want: { [string]: number }): { string }
 		local got = {}
-		for _, resource in { "Gunpowder", "Metal" } do
+		for _, resource in RESOURCES do
 			local amount = math.min(want[resource] or 0, stock[resource])
 			if amount > 0 then
 				stock[resource] -= amount
@@ -308,25 +413,127 @@ local function launch(route: Route): Model
 		return got
 	end
 
-	local prompt = FilteredPrompt.Make(bed, "RaidPrompt", "Raid wagon", "Anyone", W.RaidHoldSeconds)
+	prompt = FilteredPrompt.Make(bed, "RaidPrompt", "Raid wagon", "Factions", W.RaidHoldSeconds)
+	prompt:SetAttribute("Factions", raidFactions())
 	prompt.MaxActivationDistance = 12
-	prompt.ObjectText = stockText(stock)
 	prompt.Triggered:Connect(function(player)
-		if broken or stockLeft() <= 0 or not player:GetAttribute("Faction") then
+		local faction = player:GetAttribute("Faction")
+		if broken or stockLeft() <= 0 or not faction then
+			return
+		end
+		if not WagonService.CanRaid(faction) then
+			Notify.Send(player, `{faction} don't raid supply wagons. Press T to trade instead.`, "error")
 			return
 		end
 		if Zones.IsInTown(bed.Position) then
 			Notify.Send(player, "No raiding inside the Trading Post. Wait till it's out of town!", "error")
 			return
 		end
-		local got = takeFrom(player, W.RaidTake)
-		Notify.Send(player, `{table.concat(got, ", ")} from the wagon!`, "gain")
-		prompt.ObjectText = stockText(stock)
-		if stockLeft() <= 0 then
-			prompt:SetAttribute("Active", false)
-			labelText.Text = "Supply wagon (empty)"
+		local want = {}
+		for _, resource in RAIDABLE do
+			local range = W.RaidTake[resource]
+			want[resource] = rng:NextInteger(range[1], range[2])
 		end
+		local got = takeFrom(player, want)
+		Notify.Send(player, `{table.concat(got, ", ")} from the wagon!`, "gain")
 		provoke(player)
+		checkBetrayal(player, true)
+	end)
+
+	-- Trading: Settlers and Warriors press T. The wagon waits while anyone trades.
+	tradePrompt = FilteredPrompt.Make(bed, "TradePrompt", "Trade", "Factions", 0, Enum.KeyCode.T)
+	tradePrompt:SetAttribute("Factions", tradeFactions())
+	tradePrompt.GamepadKeyCode = Enum.KeyCode.ButtonY
+	tradePrompt.MaxActivationDistance = 12
+	tradePrompt.UIOffset = Vector2.new(0, 60) -- sit under the raid prompt
+	syncStock()
+
+	local function endTrade(player: Player, message: string?)
+		if not traders[player] then
+			return
+		end
+		traders[player] = nil
+		syncStock()
+		if player.Parent then
+			tradeRemote:FireClient(player, "Close", model)
+			if message then
+				Notify.Send(player, message, "info")
+			end
+		end
+	end
+	local function startTrade(player: Player)
+		local faction = player:GetAttribute("Faction")
+		if broken or not model.Parent or not faction or not W.Trade[faction] then
+			return
+		end
+		traders[player] = os.clock()
+		syncStock()
+		tradeRemote:FireClient(player, "Open", model)
+	end
+	local function buy(player: Player, resource: string, count: number)
+		local faction = player:GetAttribute("Faction")
+		local trade = faction and W.Trade[faction]
+		if broken or not traders[player] or not trade or not trade.Prices[resource] then
+			return
+		end
+		traders[player] = os.clock()
+		local price = trade.Prices[resource]
+		local currency = trade.Currency
+		local amount = math.min(count, stock[resource], Inventory.Get(player, currency) // price)
+		if stock[resource] <= 0 then
+			Notify.Send(player, `The wagon is out of {string.lower(resource)}.`, "error")
+			return
+		elseif amount <= 0 then
+			Notify.Send(player, `Not enough {string.lower(currency)}: 1 {string.lower(resource)} costs {price}.`, "error")
+			return
+		end
+		local cost = amount * price
+		if not Inventory.Spend(player, { [currency] = cost }) then
+			return
+		end
+		stock[resource] -= amount
+		stock[currency] += cost
+		Inventory.Add(player, resource, amount)
+		tradedWith[player.UserId] = true
+		syncStock()
+		Notify.Send(player, `Bought {amount} {string.lower(resource)} for {cost} {string.lower(currency)}.`, "gain")
+	end
+	tradePrompt.Triggered:Connect(startTrade)
+	-- end trades for anyone who walked off, went down, left, or went quiet
+	task.spawn(function()
+		while model.Parent do
+			task.wait(1)
+			for player, lastActive in traders do
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if not player.Parent or not root or not humanoid or humanoid.Health <= 0 then
+					endTrade(player)
+				elseif (root.Position - bed.Position).Magnitude > W.TradeDistance then
+					endTrade(player, "You walked away from the wagon. Trade over.")
+				elseif os.clock() - lastActive > W.TradeIdleSeconds then
+					endTrade(player, "The wagon driver got tired of waiting. Trade over.")
+				end
+			end
+		end
+	end)
+	handles[model] = {
+		StartTrade = startTrade,
+		EndTrade = endTrade,
+		Buy = buy,
+		Refill = function()
+			stock.Gunpowder = W.Gunpowder[2]
+			stock.Metal = W.Metal[2]
+			syncStock()
+		end,
+		TradedWith = tradedWith,
+		Traders = traders,
+	}
+	model.Destroying:Connect(function()
+		for player in traders do
+			endTrade(player)
+		end
+		handles[model] = nil
 	end)
 
 	-- The guard is dead: the horse bolts, the wagon slumps onto a broken wheel
@@ -337,7 +544,10 @@ local function launch(route: Route): Model
 		end
 		broken = true
 		model:SetAttribute("Broken", true)
-		prompt:SetAttribute("Active", false)
+		for player in traders do
+			endTrade(player, "The wagon broke down. Trade over.")
+		end
+		syncStock()
 		for _, p in model:GetDescendants() do
 			if p:IsA("BasePart") and p:GetAttribute("WagonHorse") then
 				p:Destroy()
@@ -350,24 +560,24 @@ local function launch(route: Route): Model
 		end
 		-- slump onto the front-left corner
 		model:PivotTo(model:GetPivot() * CFrame.new(0, -0.6, 0) * CFrame.Angles(math.rad(-4), 0, math.rad(7)))
-		labelText.Text = if stockLeft() > 0 then "Broken wagon (loot it!)" else "Broken wagon (empty)"
-		if stockLeft() > 0 then
+		refreshLabel()
+		if lootLeft() > 0 then
 			local loot = FilteredPrompt.Make(bed, "LootPrompt", "Loot wagon", "Anyone", W.LootHoldSeconds)
 			loot.MaxActivationDistance = 12
 			loot.ObjectText = stockText(stock)
 			loot.Triggered:Connect(function(player)
-				if stockLeft() <= 0 or not player:GetAttribute("Faction") then
+				if lootLeft() <= 0 or not player:GetAttribute("Faction") then
 					return
 				end
 				if Zones.IsInTown(bed.Position) then
 					Notify.Send(player, "No looting inside the Trading Post.", "error")
 					return
 				end
-				local got = takeFrom(player, { Gunpowder = stock.Gunpowder, Metal = stock.Metal })
+				local got = takeFrom(player, table.clone(stock))
 				Notify.Send(player, `{table.concat(got, ", ")} looted from the wagon!`, "gain")
 				loot:SetAttribute("Active", false)
 				loot.ObjectText = "empty"
-				labelText.Text = "Broken wagon (empty)"
+				refreshLabel()
 			end)
 		end
 		task.delay(W.BrokenDespawnSeconds, function()
@@ -382,7 +592,11 @@ local function launch(route: Route): Model
 		-- shot at: get angry at whoever hit him
 		guard:GetAttributeChangedSignal("LastHitByUserId"):Connect(function()
 			local id = guard:GetAttribute("LastHitByUserId")
-			provoke(if id then Players:GetPlayerByUserId(id) else nil)
+			local attacker = if id then Players:GetPlayerByUserId(id) else nil
+			provoke(attacker)
+			if attacker then
+				checkBetrayal(attacker, false)
+			end
 		end)
 		humanoid.Died:Connect(function()
 			local root = guard:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -467,10 +681,12 @@ local function launch(route: Route): Model
 			if broken or not model.Parent then
 				break -- broke down mid-stride: stay where it slumped
 			end
-			local step = math.min(length - travelled, W.Speed * dt)
-			travelled += step
-			rolled += step
-			place(start + dir * travelled, dir)
+			if next(traders) == nil then -- stands still while someone trades
+				local step = math.min(length - travelled, W.Speed * dt)
+				travelled += step
+				rolled += step
+				place(start + dir * travelled, dir)
+			end
 		end
 	end
 
@@ -480,14 +696,18 @@ local function launch(route: Route): Model
 			return -- a broken wagon sits where it is until it despawns
 		end
 		arrivedEvent:Fire(model, stockLeft())
-		-- selling in town
-		local text = labelText.Text
-		labelText.Text = text .. " (selling)"
+		-- selling in town (and waiting for anyone still trading)
+		selling = true
+		refreshLabel()
 		task.wait(W.PauseSeconds)
+		while next(traders) and model.Parent and not broken do
+			task.wait(0.5)
+		end
 		if broken or not model.Parent then
 			return
 		end
-		labelText.Text = text
+		selling = false
+		refreshLabel()
 		-- turn around and head back out the way it came
 		drive(to, from)
 		if not broken and model.Parent then
@@ -501,6 +721,19 @@ function WagonService.Init()
 	folder = Instance.new("Folder")
 	folder.Name = "SupplyWagons"
 	folder.Parent = Workspace
+
+	-- the trade window: "Buy" (wagon, resource, count) and "Close" (wagon)
+	tradeRemote.OnServerEvent:Connect(function(player: Player, action: any, wagon: any, resource: any, count: any)
+		local handle = typeof(wagon) == "Instance" and handles[wagon :: any]
+		if not handle then
+			return
+		end
+		if action == "Buy" and typeof(resource) == "string" and typeof(count) == "number" and count == count then
+			handle.Buy(player, resource, math.clamp(math.floor(count), 1, 50))
+		elseif action == "Close" then
+			handle.EndTrade(player)
+		end
+	end)
 
 	-- each route sends its own wagons, the second one a little later so they don't arrive together
 	for i, route in W.Routes do
@@ -552,6 +785,64 @@ function WagonService.BreakNearest(position: Vector3): Model?
 		end
 	end
 	return best
+end
+
+-- The nearest wagon to a position that hasn't broken down.
+function WagonService.Nearest(position: Vector3): Model?
+	local best, bestDistance = nil, math.huge
+	for _, wagon in WagonService.GetActive() do
+		if not wagon:GetAttribute("Broken") then
+			local d = (wagon:GetPivot().Position - position).Magnitude
+			if d < bestDistance then
+				best, bestDistance = wagon, d
+			end
+		end
+	end
+	return best
+end
+
+-- Admin console: opens a trade with a wagon (you must be standing next to it).
+function WagonService.StartTrade(player: Player, wagon: Model)
+	local handle = handles[wagon]
+	if handle then
+		handle.StartTrade(player)
+	end
+end
+
+-- Admin console: fills a wagon back up to the most gunpowder and metal it can carry.
+function WagonService.Refill(wagon: Model)
+	local handle = handles[wagon]
+	if handle then
+		handle.Refill()
+	end
+end
+
+-- Admin console: who has traded with a wagon, and who is trading right now.
+function WagonService.Info(wagon: Model): ({ string }, { string })
+	local handle = handles[wagon]
+	local traded, trading = {}, {}
+	if handle then
+		for userId in handle.TradedWith do
+			local player = Players:GetPlayerByUserId(userId)
+			table.insert(traded, if player then player.Name else tostring(userId))
+		end
+		for player in handle.Traders do
+			table.insert(trading, player.Name)
+		end
+	end
+	return traded, trading
+end
+
+-- Admin console: forgets that this player traded with any wagon (so raiding is no crime again).
+function WagonService.Forget(player: Player): number
+	local count = 0
+	for _, handle in handles do
+		if handle.TradedWith[player.UserId] then
+			handle.TradedWith[player.UserId] = nil
+			count += 1
+		end
+	end
+	return count
 end
 
 -- For bounty jobs: wagons on the road right now.

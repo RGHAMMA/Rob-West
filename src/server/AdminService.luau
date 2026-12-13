@@ -887,6 +887,61 @@ add("wagonbreak", "wagonbreak", "Kill the guard on the nearest supply wagon so i
 	return true, `Broke down a wagon with {wagon:GetAttribute("Gunpowder")} gunpowder and {wagon:GetAttribute("Metal")} metal left. Type 'tp brokenwagon' to loot it. It disappears in {Config.Wagons.BrokenDespawnSeconds // 60} minutes.`
 end, { "breakwagon" })
 
+-- Supply wagon trading (Settlers pay gold, Warriors pay hide)
+local function nearestWagon(player: Player): (Model?, string?)
+	local root = rootOf(player)
+	if not root then
+		return nil, "You need to be alive."
+	end
+	local wagon = WagonService.Nearest(root.Position)
+	if not wagon then
+		return nil, "No supply wagon on the road. Type 'wagon' first."
+	end
+	return wagon, nil
+end
+
+add("wagontrade", "wagontrade", "Jump next to the nearest supply wagon and open its trade window (Settlers and Warriors only)", function(player)
+	local faction = player:GetAttribute("Faction")
+	local trade = faction and Config.Wagons.Trade[faction]
+	if not trade then
+		return false, `{faction or "You"} can't trade with wagons. Try 'faction settlers' or 'faction warriors'.`
+	end
+	local wagon, problem = nearestWagon(player)
+	if not wagon then
+		return false, problem
+	end
+	local character = player.Character :: Model
+	character:PivotTo(wagon:GetPivot() * CFrame.new(5, 2, 0))
+	WagonService.StartTrade(player, wagon)
+	return true, `Trading with a wagon (it stops while you trade). You pay in {string.lower(trade.Currency)}: gunpowder {trade.Prices.Gunpowder}, metal {trade.Prices.Metal} each.`
+end, { "tradewagon" })
+
+add("wagonfill", "wagonfill", "Fill the nearest supply wagon back up with gunpowder and metal", function(player)
+	local wagon, problem = nearestWagon(player)
+	if not wagon then
+		return false, problem
+	end
+	WagonService.Refill(wagon)
+	return true, `The nearest wagon now has {wagon:GetAttribute("Gunpowder")} gunpowder and {wagon:GetAttribute("Metal")} metal.`
+end, { "fillwagon" })
+
+add("wagoninfo", "wagoninfo", "Show what the nearest supply wagon carries and who has traded with it", function(player)
+	local wagon, problem = nearestWagon(player)
+	if not wagon then
+		return false, problem
+	end
+	local traded, trading = WagonService.Info(wagon)
+	local load = `{wagon:GetAttribute("Gunpowder")} gunpowder, {wagon:GetAttribute("Metal")} metal, {wagon:GetAttribute("Gold")} gold, {wagon:GetAttribute("Hide")} hide`
+	local tradedText = if #traded > 0 then table.concat(traded, ", ") else "nobody"
+	local tradingText = if #trading > 0 then ` Trading now (wagon stopped): {table.concat(trading, ", ")}.` else ""
+	return true, `Nearest wagon ({wagon:GetAttribute("Route")} trail) carries {load}. Traded with it: {tradedText}.{tradingText}`
+end)
+
+add("wagonforget", "wagonforget", "Forget that you traded with any wagon, so raiding them is no crime again", function(player)
+	local count = WagonService.Forget(player)
+	return true, `Cleared your trades with {count} wagon(s).`
+end)
+
 add("refill", "refill", "Refill every bandit camp and the ghost town now", function()
 	local n = BanditService.RefillAll()
 	return true, `Refilled {n} camps.`
