@@ -3,8 +3,8 @@
 
 	Walk up to the board and pick ONE job at a time:
 	  - Hunt a wanted outlaw: take down any player who is WANTED.
-	  - Escort a supply wagon: stay with the next gunpowder wagon and keep at
-	    least one crate on it until its trip ends.
+	  - Escort a supply wagon: stay with the next supply wagon and keep at
+	    least some cargo on it until its trip ends.
 	  - Clear a bandit camp: be there when the last bandit of a camp goes down.
 	Rewards are paid in all three resources. Jobs aren't saved.
 ]]

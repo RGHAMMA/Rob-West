@@ -9,22 +9,25 @@ local Config = {}
 -- Resources
 ---------------------------------------------------------------------------
 
-Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder", "Lumber" }
+Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder", "Metal", "Lumber" }
 
 Config.ResourceInfo = {
 	Gold = { DisplayName = "Gold", Color = Color3.fromRGB(255, 196, 46) },
 	Meat = { DisplayName = "Meat", Color = Color3.fromRGB(176, 72, 60) },
 	Hide = { DisplayName = "Hide", Color = Color3.fromRGB(196, 160, 112) },
 	Gunpowder = { DisplayName = "Gunpowder", Color = Color3.fromRGB(120, 120, 130) },
+	-- Secondary resources come from one place only (Metal: supply wagons), so
+	-- bandits and random loot bags never drop them.
+	Metal = { DisplayName = "Metal", Color = Color3.fromRGB(150, 165, 180), Secondary = true },
 	Lumber = { DisplayName = "Lumber", Color = Color3.fromRGB(160, 112, 64) },
 }
 
 -- Everyone starts with nothing in a live game.
-Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0, Lumber = 0 }
+Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0, Metal = 0, Lumber = 0 }
 
 -- When you press Play in Roblox Studio you get this many of each resource,
 -- so you can test the tent upgrade and trading without grinding first.
-Config.StudioStartingResources = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60, Lumber = 5 }
+Config.StudioStartingResources = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60, Metal = 10, Lumber = 5 }
 Config.StudioStartingDynamite = 3
 
 ---------------------------------------------------------------------------
@@ -114,7 +117,7 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 7,
+	LayoutVersion = 8,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -647,21 +650,31 @@ Config.Bots = {
 }
 
 ---------------------------------------------------------------------------
--- No-man's-land: moving gunpowder wagons and bandit camps (design doc section 11)
+-- No-man's-land: moving supply wagons and bandit camps (design doc section 11)
 ---------------------------------------------------------------------------
 
 Config.Wagons = {
-	-- Supply wagons come in from off the map on the desert side, roll to the middle
-	-- of town, stop a while to sell their wares, and head back out the same way.
-	MaxAtOnce = 2,
-	SpawnEverySeconds = 90,
+	-- Supply wagons come in from off the map, roll to the middle of town, stop a
+	-- while to sell their wares, and head back out the same way. There are two
+	-- routes, one from each side of the map; each runs its own wagons.
+	MaxAtOnce = 2, -- per route
+	SpawnEverySeconds = 90, -- per route
 	Speed = 12,
 	PauseSeconds = 25, -- selling in town
-	Crates = 3, -- each raid takes one crate
-	GunpowderPerCrate = 3,
 	RaidHoldSeconds = 2,
-	RouteStart = at(1190, -40), -- the east edge of the map, out in the desert
-	RouteEnd = Vector3.new(26, 0, -2), -- the middle of town
+	-- What each wagon carries, rolled fresh for every wagon (min, max).
+	Gunpowder = { 10, 20 },
+	Metal = { 5, 10 },
+	-- One raid on a moving wagon takes this much (or whatever is left) out of its stock.
+	RaidTake = { Gunpowder = 3, Metal = 2 },
+	-- Kill the guard and the wagon breaks down: the horse bolts and anyone can
+	-- loot everything left in it. The wreck disappears after this long.
+	BrokenDespawnSeconds = 180,
+	LootHoldSeconds = 2,
+	Routes = {
+		{ Name = "East", Start = at(1190, -40), End = Vector3.new(26, 0, -2) }, -- from the east edge, out in the desert
+		{ Name = "West", Start = at(-1190, -40), End = Vector3.new(-26, 0, 2) }, -- from the west edge, across the prairie and the river
+	},
 	-- A guard rides shotgun. He only fires back once someone raids or shoots the wagon.
 	Guard = {
 		Health = 80,
@@ -756,7 +769,7 @@ Config.Bounties = {
 	{
 		Id = "EscortWagon",
 		Title = "Escort a supply wagon",
-		Text = "Stay with the next gunpowder wagon and keep at least one crate on it till the end of its trip.",
+		Text = "Stay with the next gunpowder wagon and keep some of its cargo on it till the end of its trip.",
 		Reward = { Gold = 12, Meat = 6, Hide = 6, Gunpowder = 12 },
 	},
 	{

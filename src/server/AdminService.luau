@@ -247,7 +247,6 @@ local function buildPlaces()
 			return if spot then spot + Vector3.new(0, 0, 25) else Config.Gathering.BuffaloHerds[1]
 		end)
 	end
-	-- Where the powder wagons come in from (desert edge) and where they sell.
 	addPlace("PickaxeShop", function()
 		return GearService.ShopPosition() * 0.8
 	end)
@@ -257,9 +256,12 @@ local function buildPlaces()
 	addPlace("FallenTree", function()
 		return LumberService.FirstLog()
 	end)
-	addPlace("WagonTrailStart", function()
-		return Config.Wagons.RouteStart
-	end)
+	-- Where the supply wagons come in from (one trail off each side of the map)
+	for _, route in Config.Wagons.Routes do
+		addPlace(`WagonTrail{route.Name}`, function()
+			return route.Start
+		end)
+	end
 	for i, spot in Config.Bandits.CampSpots do
 		addPlace(`Camp{i}`, function()
 			return spot + Vector3.new(0, 0, 25)
@@ -290,8 +292,17 @@ local function buildPlaces()
 		return middle + forward * 5 + Vector3.new(0, 3.5, 0)
 	end)
 	addPlace("Wagon", function()
-		local wagon = WagonService.GetActive()[1]
+		local wagons = WagonService.GetActive()
+		local wagon = wagons[#wagons] -- the newest one, so 'wagon' then 'tp wagon' meets it
 		return if wagon then wagon:GetPivot().Position + Vector3.new(0, 0, 8) else nil
+	end)
+	addPlace("BrokenWagon", function()
+		for _, wagon in WagonService.GetActive() do
+			if wagon:GetAttribute("Broken") then
+				return wagon:GetPivot().Position + Vector3.new(0, 0, 8)
+			end
+		end
+		return nil
 	end)
 end
 
@@ -317,12 +328,12 @@ local function add(name: string, usage: string, text: string, run: (Player, { st
 	end
 end
 
-local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Lumber", "Dynamite", "Nitro", "All" }
+local RESOURCE_NAMES = { "Gold", "Meat", "Hide", "Game", "Gunpowder", "Metal", "Lumber", "Dynamite", "Nitro", "All" }
 
-add("give", "give <gold|meat|hide|game|gunpowder|lumber|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
+add("give", "give <gold|meat|hide|game|gunpowder|metal|lumber|dynamite|nitro|all> [amount]", "Give yourself resources", function(player, args)
 	local what = match(args[1] or "all", RESOURCE_NAMES)
 	if not what then
-		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, lumber, dynamite, nitro or all."
+		return false, "Give what? gold, meat, hide, game (meat and hide), gunpowder, metal, lumber, dynamite, nitro or all."
 	end
 	local amount = tonumber(args[2]) or (if what == "Dynamite" or what == "Nitro" then 5 else 100)
 	amount = math.clamp(math.floor(amount), -A.MaxAmount, A.MaxAmount)
@@ -816,7 +827,13 @@ add("lootbag", "lootbag [amount]", "Drop a loot bag in front of you", function(p
 		return false, "You need to be alive."
 	end
 	local amount = math.clamp(math.floor(tonumber(args[1]) or 10), 1, A.MaxAmount)
-	local resource = Config.Resources[math.random(1, #Config.Resources)]
+	local common = {}
+	for _, r in Config.Resources do
+		if not Config.ResourceInfo[r].Secondary then
+			table.insert(common, r)
+		end
+	end
+	local resource = common[math.random(1, #common)]
 	LootService.DropBotLoot(spotInFront(root, 8) + Vector3.new(0, 1, 0), resource, amount, "Admin loot")
 	return true, `Dropped a bag with {amount} {resource}.`
 end, { "bag" })
@@ -850,10 +867,25 @@ add("event", "event <" .. table.concat(EVENTS, "|") .. ">", "Start a weekly even
 	return EventService.StartNow(name)
 end)
 
-add("wagon", "wagon", "Send a powder wagon (with a shotgun guard) in from the desert right now", function()
-	WagonService.LaunchNow()
-	return true, "A powder wagon is rolling in from the desert. Type 'tp wagon' to meet it."
+add("wagon", "wagon [east|west]", "Send a supply wagon (gunpowder, metal and a shotgun guard) in right now, on the east or west trail", function(_player, args)
+	if args[1] and not WagonService.FindRoute(args[1]) then
+		return false, "Which trail? east or west (or leave it out for either)."
+	end
+	local wagon, routeName = WagonService.LaunchNow(args[1])
+	return true, `A supply wagon is rolling in on the {string.lower(routeName)} trail with {wagon:GetAttribute("Gunpowder")} gunpowder and {wagon:GetAttribute("Metal")} metal. Type 'tp wagon' to meet it.`
 end)
+
+add("wagonbreak", "wagonbreak", "Kill the guard on the nearest supply wagon so it breaks down and can be looted", function(player)
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local wagon = WagonService.BreakNearest(root.Position)
+	if not wagon then
+		return false, "No wagon with a guard on the road. Type 'wagon' first."
+	end
+	return true, `Broke down a wagon with {wagon:GetAttribute("Gunpowder")} gunpowder and {wagon:GetAttribute("Metal")} metal left. Type 'tp brokenwagon' to loot it. It disappears in {Config.Wagons.BrokenDespawnSeconds // 60} minutes.`
+end, { "breakwagon" })
 
 add("refill", "refill", "Refill every bandit camp and the ghost town now", function()
 	local n = BanditService.RefillAll()

@@ -19,7 +19,7 @@ build up a base. Everything is still placeholder blocks.
 | **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Six-shooter |
 
 The neutral **Trading Post** in the middle is a no-fighting town. No-man's-land
-holds bandit camps, the ghost town, the Nitro Express train, powder wagons,
+holds bandit camps, the ghost town, the Nitro Express train, supply wagons (gunpowder and metal, two trails),
 wild horses, weekly events (Gold Rush, Stampede, Dust Storm) and the bounty
 board. Wanted level brings lawmen.
 
@@ -97,16 +97,21 @@ The README's "How the code is laid out" section has one line per file.
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
 | 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
 
+Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
+gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
+so bandits and random loot never drop it), raids take from the load, killing the
+guard breaks the wagon down for looting.
+
 Not built yet: NPC traders and base tiers 3 to 8.
 
 ## Open ideas (not approved yet)
 
-- **Secondary resources.** Roy wants **Metal** as an Outlaw secondary, taken
-  from supply wagons, used to build game trails and other items. Suggested
-  Settler secondary: **Lumber** now exists (chop trees with an axe, fallen
-  trees in the desert and sagebrush) but isn't spent on anything yet. Planned
-  use: building **toll booths**, later fences, bridges and buildings. Confirm
-  with Roy before wiring costs to it.
+- **Secondary resources.** **Metal** (Outlaw secondary, from supply wagons) is
+  in; using it to build game trails and other items is not built yet. Settler
+  secondary **Lumber** now exists (chop trees with an axe, fallen trees in the
+  desert and sagebrush) but isn't spent on anything yet. Planned use: building
+  **toll booths**, later fences, bridges and buildings. Confirm with Roy before
+  wiring costs to either.
 - **Map size.** The map is 4,080 studs across (`MAP_SCALE = 4080 / 2400` in
   `Config.luau`, layout on a ±1200 grid). It can grow to about 6,000 to 7,000
   studs; keep the size a multiple of 136. Suggested performance tweaks to go
