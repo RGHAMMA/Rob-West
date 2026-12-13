@@ -100,6 +100,9 @@ end)
 HorseService.Stolen:Connect(function(thief: Player)
 	LawService.MakeWanted(thief, "horse theft")
 end)
+WagonService.Betrayed:Connect(function(raider: Player)
+	LawService.MakeWanted(raider, "turning on a wagon you traded with")
+end)
 
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
