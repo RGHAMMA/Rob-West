@@ -70,11 +70,8 @@ local function resolveTarget(part: Instance): Target?
 		if model:GetAttribute("Animal") then
 			return { Kind = "Animal", Model = model }
 		end
-		if model:GetAttribute("Horse") then
+		if model:GetAttribute("Horse") or model:GetAttribute("WildHorse") then
 			return { Kind = "Horse", Model = model }
-		end
-		if model:GetAttribute("WildHorse") then
-			return nil -- wild horses are tamed, not shot
 		end
 		model = model:FindFirstAncestorOfClass("Model")
 	end

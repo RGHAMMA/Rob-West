@@ -24,7 +24,7 @@ blocks so the game loop can be tested before real art goes in.
 | **Trading** | Walk up to another player and press **T** (or tap **Trade**). Both sides set what they give; the trade only happens when both press **Ready**. Changing an offer un-readies both players. |
 | **Collectors** | Walk up to a gold rock or a game trail (marked with antlers in the Warrior Lands) and hold **F** to place a collector for 25 of each resource. It fills up over time; walk up and press **E** to collect. Outlaws build a **toll booth** for gunpowder with the button on the right. Max 3 per player. |
 | **Dynamite** | If you carry dynamite, hold **E** on another faction's collector to plant it. After 4 seconds it blows up: it's wrecked, you take half of what it stored, and anyone within about 14 studs gets hurt (you too, so run!). Settler collectors need 2 sticks. Anyone except the owner can wreck collectors on the rich nodes in no-man's-land. The owner can **Repair** a wreck for 25% of the cost. (Dynamite can't be earned yet. It will come from the Nitro Express train.) |
-| **Horses** | Wild horses roam the whole prairie. Most are common horses; mustangs only roam north of the river, and the rare Appaloosa only roams the prairie near the mountains. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rare Appaloosa is wild-only. Hold **E** on your horse to ride; you can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses can be shot by other factions and come back at your base after a minute. |
+| **Horses** | Four breeds, slowest and commonest first: **Common horse** (1.5x walking speed), **Mustang** (2x), **Quarter Horse** (2.5x) and the rare **Appaloosa** (3x). Commons roam the whole prairie, mustangs only north of the river, quarter horses along the river and lake banks, and appaloosas only the prairie near the mountains. Hold **E** to tame one (Warriors are faster and almost always succeed). The **Horse Trader** stall in the Trading Post sells common horses and mustangs; the rarer breeds are wild-only. Hold **E** on your horse to ride: you sit astride it and it walks, trots and gallops with your speed. You can shoot and stab while riding. Use the button on the left to **Dismount** or **Whistle** your horse over. Hold **F** on someone else's unattended horse to steal it (Outlaws are faster). Horses have big health pools (wild 250 to 600, tamed 400 to 1000, by breed), show their health when hurt, and owned horses heal slowly when left alone. Anyone can shoot wild horses; owned horses can be shot by other factions and come back at your base after a minute. |
 | **Nitro Express** | Every hour (every 3 minutes in Studio, first one 45 seconds after you press Play) a train comes in through the mountain pass in the north, runs down the west side of the river, loops across it, stops by the station south of town and heads east into the desert. The countdown is at the top of the screen. Guards on the flatcars shoot anyone close. Take them all out, then hold **E** on the safe in the last car to grab a vial of nitroglycerin (3 per train). Carrying nitro slows you down; if you get shot or land a hard fall, it blows up. Knife a carrier down to take their vials. Use the **Craft dynamite** button to turn 1 nitro + 5 gunpowder into 2 dynamite. |
 | **Wanted and lawmen** | Blowing up a collector or stealing a horse makes you **wanted**: a red banner appears and lawmen spawn out of sight and hunt you. Get home to your base (or your faction camp if you have no base) and a 10-minute timer starts; when it ends you're in the clear. Never going home clears it after 25 minutes, and dying clears it straight away. Lawmen won't shoot you inside your base unless you shoot them from there. Take them down and more arrive a minute later. |
 | **Saving** | Your faction, resources, dynamite, base (spot and tier) and horse are saved, and loaded again next time you join. Collectors come back as free collectors to place again. Returning players skip the faction menu. Nitro and wanted status aren't saved. |
@@ -54,7 +54,7 @@ Every command is checked on the server.
 - **Open it:** press **`** (the key left of 1) or click **Admin** at the top left.
 - **Buttons:** four tabs. **Spawn** (resources, dynamite, nitro, every weapon one
   by one, target dummies to practise on, horses, bots, bandits, ghosts, lawmen,
-  animals, gold rocks, powder kegs, wild mustangs and appaloosas, loot bags), **Travel** (every
+  animals, gold rocks, powder kegs, wild mustangs, quarter horses and appaloosas, `hurthorse` to test horse health, loot bags), **Travel** (every
   town and landmark, other players, Ctrl+click teleport), **Me** (fly, noclip, god
   mode, heal, speed, switch faction) and **World** (start the train, a supply wagon
   or an event now, refill camps, day/night).
@@ -74,8 +74,8 @@ Every command is checked on the server.
   South, Sagebrush Flats, Badlands, Painted Desert, Mountains), Devil's Tower and
   the other buttes and mesas (you land on top), Sweetwater Spring, the River Mouth,
   the Mountain Pass and the rail bridge. `tp devilstower` works too.
-- **New spots:** each faction's spawn area (`tp warriors`), the three wild horse
-  ranges (`tp horsescommon`, `tp horsesmustang`, `tp horsesappaloosa`), the two
+- **New spots:** each faction's spawn area (`tp warriors`), the four wild horse
+  ranges (`tp horsescommon`, `tp horsesmustang`, `tp horsesquarterhorse`, `tp horsesappaloosa`), the two
   buffalo herds, the gold vein, the station, every bandit camp and powder depot,
   and the start of the wagon trail out in the desert (`tp wagontrailstart`).
   `tp wagon` takes you to a powder wagon on the road.
@@ -192,7 +192,8 @@ src/server/            ServerScriptService.Server
   CombatService.luau     melee, gun and thrown-weapon hits
   TradeService.luau      player-to-player trading
   CollectorService.luau  collectors, toll booths, dynamite, wreckage and repair
-  HorseService.luau      wild horses, taming, the horse trader, riding, stealing
+  HorseService.luau      wild horses, taming, the horse trader, riding, stealing, horse health
+  NpcOutfits.luau        faction outfits for bots (hats, bandanas, headdresses, overalls)
   FilteredPrompt.luau    prompts that only certain players see
   TrainService.luau      the railway, the Nitro Express, its guards and safe
   NitroService.luau      carrying nitroglycerin, blowing up, crafting dynamite
@@ -221,7 +222,8 @@ src/client/            StarterPlayerScripts.Client
   CombatAnimation.luau   knife/spear thrusts, chops, throws, gun recoil (in code)
   Effects.luau           tracers, hit marker, thrown weapons in flight
   PromptFilter.luau      shows each player only the prompts meant for them
-  HorseControls.luau     riding pose, Dismount and Whistle buttons
+  HorseControls.luau     seated pose, Dismount and Whistle buttons
+  HorseAnimation.luau    horse walk/trot/gallop and the legs-astride riding pose
   WeaponsMenu.luau       the weapon crafting menu
   BountyBoard.luau       the bounty board jobs window
 ```

@@ -10,8 +10,13 @@
 	  - Stealing: hold the Steal prompt on someone's unattended horse. The owner
 	    gets an alert. Outlaws steal faster. (Thieves will become wanted once
 	    the lawmen are in.)
-	  - Horses can be shot by other factions. A horse that dies comes back at
-	    its owner's base after a minute, so it's never lost for good.
+	  - Four breeds, slowest/commonest first: Common (1.5x walking speed),
+	    Mustang (2x), Quarter Horse (2.5x) and Appaloosa (3x).
+	  - Horses have big health pools that grow once tamed; rarer breeds have
+	    more. Wild horses can be shot by anyone (one that dies comes back
+	    somewhere else later). Owned horses can be shot by other factions and
+	    heal slowly when left alone. A horse that dies comes back at its
+	    owner's base after a minute, so it's never lost for good.
 	  - One horse per player for now. Horses aren't saved between sessions yet.
 
 	How riding works: the horse is welded under the player and the player's
@@ -56,52 +61,84 @@ local horses: { [Player]: Horse } = {} -- owner -> horse
 local folder: Folder
 local rng = Random.new()
 local lastWhistle: { [Player]: number } = {}
+local lastHit: { [Model]: number } = {} -- when each owned horse was last hurt (for healing)
 local savedHumanoid: { [Player]: { HipHeight: number, WalkSpeed: number } } = {}
 
 local BODY_HEIGHT = 4.2 -- body centre above the ground
+-- The rider's HumanoidRootPart sits this far above the horse's body centre:
+-- the seat is on top of the saddle, and the client riding pose (HorseAnimation)
+-- keeps the hips there with the legs down either side.
+local RIDER_HEIGHT = 2.15
 
 ---------------------------------------------------------------------------
 -- Model
 ---------------------------------------------------------------------------
 
+-- The legs, neck and tail hang off Motor6D joints so every player's computer
+-- can animate the walk, trot and gallop (see client HorseAnimation). The
+-- server never moves the joints, so the horse looks still to it.
 local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
 	local info = H.Breeds[breed]
 	local color = info.Color
 	local dark = color:Lerp(Color3.new(0, 0, 0), 0.45)
+	local hoofColor = Color3.fromRGB(40, 34, 30)
 	local model = Instance.new("Model")
 	model.Name = breed
 
 	local body = Parts.Block({
 		Name = "Body",
-		Size = Vector3.new(2.4, 2.6, 6),
+		Size = Vector3.new(2.1, 2.6, 6),
 		CFrame = cf * CFrame.new(0, BODY_HEIGHT, 0),
 		Color = color,
 		Material = Enum.Material.Fabric,
 		Parent = model,
 	})
-	local function add(name: string, size: Vector3, offset: CFrame, partColor: Color3)
-		local part = Parts.Block({
+	local function part(name: string, size: Vector3, worldCf: CFrame, partColor: Color3): BasePart
+		return Parts.Block({
 			Name = name,
 			Size = size,
-			CFrame = body.CFrame * offset,
+			CFrame = worldCf,
 			Color = partColor,
 			Material = Enum.Material.Fabric,
 			CanCollide = false,
 			Parent = model,
 		})
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = body
-		weld.Part1 = part
-		weld.Parent = part
-		return part
 	end
-	add("Neck", Vector3.new(1.3, 2.8, 1.4), CFrame.new(0, 1.6, -3) * CFrame.Angles(math.rad(-30), 0, 0), color)
-	add("Head", Vector3.new(1.2, 1.2, 2.6), CFrame.new(0, 2.8, -4.3), color)
-	add("Mane", Vector3.new(0.4, 2.4, 1), CFrame.new(0, 2, -2.6) * CFrame.Angles(math.rad(-30), 0, 0), dark)
-	add("Tail", Vector3.new(0.5, 2.4, 0.5), CFrame.new(0, -0.2, 3.2) * CFrame.Angles(math.rad(25), 0, 0), dark)
-	for _, x in { -0.8, 0.8 } do
+	local function weldTo(base: BasePart, p: BasePart)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = base
+		weld.Part1 = p
+		weld.Parent = p
+	end
+	-- A joint at `pivot` (in base's space). p must already be in place.
+	local function motor(name: string, base: BasePart, p: BasePart, pivot: CFrame)
+		local m = Instance.new("Motor6D")
+		m.Name = name
+		m.Part0 = base
+		m.Part1 = p
+		m.C0 = pivot
+		m.C1 = p.CFrame:ToObjectSpace(base.CFrame * pivot)
+		m.Parent = base
+	end
+
+	-- Neck swings at its base; the head and mane ride on it.
+	local neck = part("Neck", Vector3.new(1.2, 2.8, 1.4), body.CFrame * CFrame.new(0, 1.6, -3) * CFrame.Angles(math.rad(-30), 0, 0), color)
+	motor("NeckJoint", body, neck, CFrame.new(0, 0.5, -2.6))
+	weldTo(neck, part("Head", Vector3.new(1.1, 1.2, 2.6), body.CFrame * CFrame.new(0, 2.8, -4.3), color))
+	weldTo(neck, part("Mane", Vector3.new(0.4, 2.4, 1), body.CFrame * CFrame.new(0, 2, -2.6) * CFrame.Angles(math.rad(-30), 0, 0), dark))
+	local tail = part("Tail", Vector3.new(0.5, 2.4, 0.5), body.CFrame * CFrame.new(0, -0.2, 3.2) * CFrame.Angles(math.rad(25), 0, 0), dark)
+	motor("TailJoint", body, tail, CFrame.new(0, 0.9, 3))
+
+	-- Four legs: upper leg on a hip/shoulder joint, lower leg on a knee joint.
+	for _, x in { -0.65, 0.65 } do
 		for _, z in { -2.3, 2.3 } do
-			add("Leg", Vector3.new(0.6, 3.2, 0.6), CFrame.new(x, -2.9, z), dark)
+			local side = if x < 0 then "Left" else "Right"
+			local ends = if z < 0 then "Front" else "Hind"
+			local upper = part(`{ends}{side}Leg`, Vector3.new(0.6, 1.7, 0.6), body.CFrame * CFrame.new(x, -1.95, z), color)
+			motor(`{ends}{side}Hip`, body, upper, CFrame.new(x, -1.15, z))
+			local lower = part(`{ends}{side}Shin`, Vector3.new(0.5, 1.7, 0.5), body.CFrame * CFrame.new(x, -3.6, z), dark)
+			motor(`{ends}{side}Knee`, upper, lower, CFrame.new(0, -0.8, 0))
+			weldTo(lower, part("Hoof", Vector3.new(0.6, 0.3, 0.7), body.CFrame * CFrame.new(x, -4.45, z - 0.05), hoofColor))
 		end
 	end
 	model.PrimaryPart = body
@@ -129,9 +166,24 @@ local function standAt(h: Horse, position: Vector3, facing: Vector3?)
 	h.Model:PivotTo(CFrame.lookAt(flat + Vector3.new(0, BODY_HEIGHT, 0), flat + Vector3.new(0, BODY_HEIGHT, 0) + look))
 end
 
+-- " (320/550)" while a horse is hurt, nothing at full health.
+local function healthText(model: Model): string
+	local health = model:GetAttribute("Health") or 0
+	local max = model:GetAttribute("MaxHealth") or health
+	if health >= max then
+		return ""
+	end
+	return ` ({math.max(0, math.ceil(health))}/{max})`
+end
+
+local function setHealth(model: Model, max: number)
+	model:SetAttribute("MaxHealth", max)
+	model:SetAttribute("Health", max)
+end
+
 local function refreshLabel(h: Horse)
 	local breed = H.Breeds[h.Breed]
-	h.Label.Text = `{h.Owner.DisplayName}'s {breed.DisplayName}`
+	h.Label.Text = `{h.Owner.DisplayName}'s {breed.DisplayName}{healthText(h.Model)}`
 end
 
 local function refreshPrompts(h: Horse)
@@ -198,12 +250,12 @@ local function mount(player: Player, h: Horse)
 
 	savedHumanoid[player] = { HipHeight = humanoid.HipHeight, WalkSpeed = humanoid.WalkSpeed }
 	-- Lift the player up to saddle height, then hang the horse under them
-	root.CFrame = CFrame.new(h.Body.Position + Vector3.new(0, 2, 0)) * h.Body.CFrame.Rotation
+	root.CFrame = CFrame.new(h.Body.Position + Vector3.new(0, RIDER_HEIGHT, 0)) * h.Body.CFrame.Rotation
 	humanoid.HipHeight += H.MountedHipHeightBoost
 	humanoid.WalkSpeed = H.Breeds[h.Breed].Speed
 
 	setAnchored(h.Model, false)
-	h.Model:PivotTo(root.CFrame * CFrame.new(0, -1.4, 0))
+	h.Model:PivotTo(root.CFrame * CFrame.new(0, -RIDER_HEIGHT, 0))
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = root
 	weld.Part1 = h.Body
@@ -225,6 +277,7 @@ local function removeHorse(player: Player)
 		return
 	end
 	dismount(player)
+	lastHit[h.Model] = nil
 	h.Model:Destroy()
 	horses[player] = nil
 	player:SetAttribute("HorseBreed", nil)
@@ -240,6 +293,7 @@ local function steal(thief: Player, h: Horse)
 	-- (Horses kept in a base's stable tier will be safe once that tier exists.)
 	local spot = h.Body.CFrame
 	local breed = h.Breed
+	lastHit[h.Model] = nil
 	h.Model:Destroy()
 	horses[owner] = nil
 	owner:SetAttribute("HorseBreed", nil)
@@ -283,15 +337,47 @@ local function killHorse(h: Horse, attacker: Player)
 			return
 		end
 		h.Dead = false
-		h.Model:SetAttribute("Health", H.Health)
+		setHealth(h.Model, H.Breeds[h.Breed].TamedHealth)
+		refreshLabel(h)
 		h.Model.Parent = folder
 		standAt(h, respawnPoint(owner).Position, nil)
 		refreshPrompts(h)
 	end)
 end
 
--- Called by CombatService when a weapon hits an owned horse.
+local spawnWildHorse: (Vector3?, string?) -> ()
+
+-- A wild horse that's shot down drops where it stands; a new one turns up
+-- somewhere else later (unless it was spawned from the admin console).
+local function damageWildHorse(model: Model, damage: number, attacker: Player): boolean
+	if not model.Parent or model:GetAttribute("Dead") then
+		return false
+	end
+	local health = (model:GetAttribute("Health") or 0) - damage
+	model:SetAttribute("Health", health)
+	local breed = H.Breeds[model.Name]
+	local label = model:FindFirstChild("Label", true) :: BillboardGui?
+	local text = label and label:FindFirstChildOfClass("TextLabel")
+	if text and breed then
+		text.Text = `Wild {breed.DisplayName}{healthText(model)}`
+	end
+	if health <= 0 then
+		local adminSpawned = model:GetAttribute("AdminSpawned")
+		model:SetAttribute("Dead", true)
+		model:Destroy()
+		Notify.Send(attacker, `You took down a wild {if breed then breed.DisplayName else "horse"}.`)
+		if not adminSpawned then
+			task.delay(H.WildRespawnSeconds, spawnWildHorse)
+		end
+	end
+	return true
+end
+
+-- Called by CombatService when a weapon hits a horse (wild or owned).
 function HorseService.DamageHorse(model: Model, damage: number, attacker: Player): boolean
+	if model:GetAttribute("WildHorse") then
+		return damageWildHorse(model, damage, attacker)
+	end
 	local h: Horse? = nil
 	for _, candidate in horses do
 		if candidate.Model == model then
@@ -309,11 +395,13 @@ function HorseService.DamageHorse(model: Model, damage: number, attacker: Player
 	if Zones.IsInTown(h.Body.Position) then
 		return false
 	end
-	local health = (model:GetAttribute("Health") or H.Health) - damage
+	local health = (model:GetAttribute("Health") or 0) - damage
 	model:SetAttribute("Health", health)
+	lastHit[model] = os.clock()
 	if health <= 0 then
 		killHorse(h, attacker)
 	end
+	refreshLabel(h)
 	return true
 end
 
@@ -332,7 +420,7 @@ giveHorse = function(player: Player, breed: string, cf: CFrame): Horse
 	local faction = player:GetAttribute("Faction")
 	local saddle = Parts.Block({
 		Name = "Saddle",
-		Size = Vector3.new(2.6, 0.4, 2),
+		Size = Vector3.new(2.3, 0.4, 2),
 		CFrame = body.CFrame * CFrame.new(0, 1.4, 0),
 		Color = if faction then Config.Factions[faction].Color else Color3.fromRGB(90, 50, 30),
 		Material = Enum.Material.Leather,
@@ -345,7 +433,7 @@ giveHorse = function(player: Player, breed: string, cf: CFrame): Horse
 	weld.Parent = saddle
 
 	model:SetAttribute("Horse", true)
-	model:SetAttribute("Health", H.Health)
+	setHealth(model, H.Breeds[breed].TamedHealth)
 	local labelGui = Parts.Label(body, "", Color3.fromRGB(255, 235, 200), 60, 4)
 
 	local h: Horse = {
@@ -383,7 +471,8 @@ end
 ---------------------------------------------------------------------------
 
 -- A home spot for a wild horse of this breed: anywhere in the prairie for
--- Commons, north of the river for Mustangs, near the mountains for Appaloosas.
+-- Commons, north of the river for Mustangs, on the river and lake banks for
+-- Quarter Horses, near the mountains for Appaloosas.
 local function rangePoint(breed: string): Vector3
 	local p = Landscape.RandomFlatPoint(rng, function(q)
 		return Landscape.IsHorseRange(breed, q)
@@ -400,16 +489,14 @@ end
 local function randomBreed(): string
 	local roll = rng:NextNumber()
 	local total = 0
-	for _, breed in { "Common", "Mustang", "Appaloosa" } do
-		total += H.WildBreedChances[breed]
+	for _, breed in H.BreedOrder do
+		total += H.WildBreedChances[breed] or 0
 		if roll <= total then
 			return breed
 		end
 	end
 	return "Common"
 end
-
-local spawnWildHorse: (Vector3?, string?) -> ()
 
 local function wildWander(model: Model, home: Vector3)
 	while model.Parent do
@@ -443,7 +530,10 @@ spawnWildHorse = function(at: Vector3?, forceBreed: string?)
 	local home = if at then at * Vector3.new(1, 0, 1) else rangePoint(breed)
 	local spot = home
 	local model, body = buildHorseModel(breed, CFrame.new(spot) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+	setAnchored(model, true) -- only the body is anchored, so the legs can move
 	model:SetAttribute("WildHorse", true)
+	model:SetAttribute("AdminSpawned", at ~= nil)
+	setHealth(model, H.Breeds[breed].WildHealth)
 	Parts.Label(body, `Wild {H.Breeds[breed].DisplayName}`, Color3.fromRGB(240, 230, 210), 50, 3)
 
 	local prompt = FilteredPrompt.Make(body, "TamePrompt", "Tame", "Anyone", H.TameHoldSeconds)
@@ -544,6 +634,23 @@ function HorseService.AdminGive(player: Player, breed: string, cf: CFrame)
 	giveHorse(player, breed, cf)
 end
 
+-- Admin console: take health off your own horse (it can die and respawn as normal).
+function HorseService.AdminHurt(player: Player, amount: number): (boolean, string)
+	local h = horses[player]
+	if not h or h.Dead then
+		return false, "You don't have a horse out."
+	end
+	local health = (h.Model:GetAttribute("Health") or 0) - amount
+	h.Model:SetAttribute("Health", health)
+	lastHit[h.Model] = os.clock()
+	if health <= 0 then
+		killHorse(h, player)
+		return true, "Your horse went down."
+	end
+	refreshLabel(h)
+	return true, `Horse health {math.ceil(health)}/{h.Model:GetAttribute("MaxHealth")}. It heals after {H.RegenDelaySeconds}s without being hit.`
+end
+
 -- Admin console: a tameable wild horse at a spot.
 function HorseService.AdminSpawnWild(position: Vector3, breed: string?)
 	spawnWildHorse(position, breed)
@@ -562,6 +669,23 @@ function HorseService.Init()
 		spawnWildHorse()
 	end
 	buildHorseTrader()
+
+	-- Owned horses heal slowly once they haven't been hit for a while
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local now = os.clock()
+			for _, h in horses do
+				local model = h.Model
+				local health = model:GetAttribute("Health") or 0
+				local max = model:GetAttribute("MaxHealth") or health
+				if not h.Dead and health < max and now - (lastHit[model] or 0) >= H.RegenDelaySeconds then
+					model:SetAttribute("Health", math.min(max, health + max * H.RegenPercentPerSecond))
+					refreshLabel(h)
+				end
+			end
+		end
+	end)
 
 	Remotes.HorseAction.OnServerEvent:Connect(function(player, action)
 		if action == "Dismount" then

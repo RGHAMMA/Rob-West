@@ -23,7 +23,7 @@ local N = Config.Nitro
 
 local NitroService = {}
 
-local DEFAULT_WALK_SPEED = 16
+local DEFAULT_WALK_SPEED = Config.WalkSpeed
 
 function NitroService.Get(player: Player): number
 	return player:GetAttribute("Nitro") or 0

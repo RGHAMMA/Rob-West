@@ -356,20 +356,61 @@ Config.Dynamite = {
 -- Horses (design doc section 5)
 ---------------------------------------------------------------------------
 
+-- Everyone's normal walking speed on foot (Roblox's default is 16).
+Config.WalkSpeed = 32
+
 Config.Horses = {
 	Breeds = {
-		-- Speed is your walking speed while riding (on foot it's 16).
-		Common = { DisplayName = "Common horse", Speed = 30, Color = Color3.fromRGB(120, 80, 50) },
-		Mustang = { DisplayName = "Mustang", Speed = 36, Color = Color3.fromRGB(170, 110, 60) },
-		Appaloosa = { DisplayName = "Appaloosa", Speed = 42, Color = Color3.fromRGB(225, 220, 210), Rare = true },
+		-- Four tiers, slowest/commonest first. SpeedMultiplier is how many times
+		-- faster than a person on foot (Config.WalkSpeed); Speed is filled in below.
+		-- WildHealth is a wild horse's health, TamedHealth once someone owns it
+		-- (players have 100, a rifle shot does 45).
+		Common = {
+			DisplayName = "Common horse",
+			Tier = 1,
+			SpeedMultiplier = 1.5,
+			WildHealth = 250,
+			TamedHealth = 400,
+			Color = Color3.fromRGB(120, 80, 50),
+		},
+		Mustang = {
+			DisplayName = "Mustang",
+			Tier = 2,
+			SpeedMultiplier = 2,
+			WildHealth = 350,
+			TamedHealth = 550,
+			Color = Color3.fromRGB(170, 110, 60),
+		},
+		QuarterHorse = {
+			DisplayName = "Quarter Horse",
+			Tier = 3,
+			SpeedMultiplier = 2.5,
+			WildHealth = 450,
+			TamedHealth = 750,
+			Color = Color3.fromRGB(48, 40, 38), -- glossy black
+			Rare = true,
+		},
+		Appaloosa = {
+			DisplayName = "Appaloosa",
+			Tier = 4,
+			SpeedMultiplier = 3,
+			WildHealth = 600,
+			TamedHealth = 1000,
+			Color = Color3.fromRGB(225, 220, 210),
+			Rare = true,
+		},
 	},
+	-- Slowest to fastest
+	BreedOrder = { "Common", "Mustang", "QuarterHorse", "Appaloosa" },
 	-- Chances for a wild horse's breed
-	WildBreedChances = { Common = 0.6, Mustang = 0.3, Appaloosa = 0.1 },
-	WildHorses = 12,
+	WildBreedChances = { Common = 0.5, Mustang = 0.28, QuarterHorse = 0.15, Appaloosa = 0.07 },
+	WildHorses = 14,
 	WildRespawnSeconds = 45,
 	-- Wild horses roam the prairie. Commons anywhere in it, Mustangs only north of
-	-- the river, Appaloosas only in the prairie close under the mountains.
+	-- the river, Quarter Horses along the river and lake banks (either side), and
+	-- Appaloosas only in the prairie close under the mountains.
 	WanderRadius = 40,
+	QuarterHorseWaterDistance = 150, -- how close to the water (layout studs) counts as "on the banks"
 	AppaloosaMountainDistance = 220, -- how close to the mountains (layout studs) counts as "near"
 
 	TameHoldSeconds = 3,
@@ -380,7 +421,9 @@ Config.Horses = {
 	StealHoldSeconds = 4,
 	OutlawStealHoldSeconds = 2, -- Outlaws steal faster
 
-	Health = 100,
+	-- An owned horse heals slowly once it hasn't been hit for a while
+	RegenDelaySeconds = 15,
+	RegenPercentPerSecond = 0.02,
 	RespawnSeconds = 60, -- a horse that dies comes back at its owner's base
 	WhistleCooldownSeconds = 60,
 
@@ -389,8 +432,11 @@ Config.Horses = {
 		Common = { Gold = 15, Meat = 8, Hide = 8, Gunpowder = 15 },
 		Mustang = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
 	},
-	MountedHipHeightBoost = 2.6,
+	MountedHipHeightBoost = 3.35, -- lifts the rider so the horse's hooves reach the ground
 }
+for _, breed in Config.Horses.Breeds do
+	breed.Speed = Config.WalkSpeed * breed.SpeedMultiplier -- walking speed while riding
+end
 
 ---------------------------------------------------------------------------
 -- The Nitro Express (design doc section 9)
@@ -409,7 +455,7 @@ Config.Train = {
 	-- the desert. Its route is in Shared/Landscape (Landscape.Railway).
 	TrackClearance = 14, -- no bases or collectors this close to the rails
 	TrackBedHeight = 1.2, -- the gravel bed the rails sit on (keeps them above the grass)
-	Speed = 30, -- studs per second: a horse can catch it, running is hard
+	Speed = 42, -- studs per second: a horse can catch it, running (32) is hard
 
 	GuardsPerCar = 2,
 	GuardHealth = 60,
@@ -422,8 +468,8 @@ Config.Train = {
 }
 
 Config.Nitro = {
-	FootSpeed = 12, -- carrying nitroglycerin slows you down
-	MountedSpeed = 24, -- and you can't ride at full gallop
+	FootSpeed = 20, -- carrying nitroglycerin slows you down (normal walking is 32)
+	MountedSpeed = 40, -- and you can't ride at full gallop
 	HardFallSpeed = 60, -- landing faster than this sets it off
 	BlastDamage = 45, -- hurts anyone close when it goes off
 	BlastRadius = 14,
@@ -445,7 +491,7 @@ Config.Law = {
 	LawmenPerChase = 2,
 	SpawnDistance = 170, -- lawmen appear out of sight this far away
 	LawmanHealth = 80,
-	LawmanSpeed = 19, -- a bit faster than running; a horse can outrun them
+	LawmanSpeed = 38, -- a bit faster than running (32); a horse can outrun them
 	LawmanDamage = 8,
 	LawmanRange = 55,
 	LawmanFireSeconds = 1.5,
@@ -467,7 +513,7 @@ Config.Bots = {
 	Range = 60,
 	SightRange = 45, -- they go after enemies this close
 	DefendRange = 40, -- they rush to a friendly collector if an enemy is this close to it
-	WalkSpeed = 15,
+	WalkSpeed = 28, -- a little slower than players (32)
 	HeistChance = 0.3, -- chance a bot heads for the Nitro Express while it runs
 	LootAmount = { 3, 6 }, -- drops this much of its faction's resource
 	RespawnSeconds = 20,
