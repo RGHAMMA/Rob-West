@@ -98,15 +98,19 @@ end
 
 type Pose = { [string]: CFrame }
 
-local localAiming = false -- you're aiming down the sights (set by WeaponController)
+local localAiming = false -- you're aiming down the sights (set by AimController)
+-- While aiming, AimController moves the camera behind the sights, so it tells
+-- us where the player is really looking (the normal camera, before the move).
+local aimLook: Vector3? = nil
 
--- How far up or down the camera looks, in degrees above level
+-- How far up or down you're looking, in degrees above level
 local function cameraPitch(): number
 	local camera = Workspace.CurrentCamera
-	if not camera then
+	local look = aimLook or (camera and camera.CFrame.LookVector)
+	if not look then
 		return 0
 	end
-	return math.clamp(math.deg(math.asin(math.clamp(camera.CFrame.LookVector.Y, -0.95, 0.95))), -50, 50)
+	return math.clamp(math.deg(math.asin(math.clamp(look.Y, -0.95, 0.95))), -50, 50)
 end
 
 local function limb(pitch: number, yaw: number?): CFrame
@@ -196,8 +200,13 @@ local function aimPose(pose: Pose, weaponName: string, a: number)
 	if weaponName == "Bow" then
 		bowPose(pose, a, 0.35)
 	elseif HEAVY_GUNS[weaponName] then
-		longGunHold(pose, 0, a)
-		pose.Neck = torso(-18, -8) -- cheek down to the stock
+		-- stock in the shoulder, barrel level with your eye (forearms level)
+		pose.RightShoulder = limb(72 + a, -16)
+		pose.RightElbow = bend(18)
+		pose.LeftShoulder = limb(86 + a, -46)
+		pose.LeftElbow = bend(4)
+		pose.Waist = torso(16)
+		pose.Neck = torso(-16, -8) -- cheek down to the stock
 	else
 		-- pistol in both hands
 		pose.RightShoulder = limb(90 + a, -12)
@@ -352,19 +361,26 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 	end
 	local k = kickCurve(p) * (BODY_KICK[weaponName] or 0.8)
 	if HEAVY_GUNS[weaponName] then
-		longGunHold(pose, k, a)
 		if aiming then
-			pose.Neck = torso(-18, -8 - 5 * k)
+			aimPose(pose, weaponName, a + 14 * k) -- the view follows the sights, so keep it modest
+			pose.Waist = torso(16, 8 * k)
+			pose.Root = CFrame.new(0, 0, 0.35 * k)
+		else
+			longGunHold(pose, k, a)
 		end
 		return
 	end
 	-- pistol (and NPC guns): arm straight out, kicks up and settles
-	pose.RightShoulder = limb(90 + a + 50 * k, if aiming then -12 else -8)
-	pose.RightElbow = bend(30 * k)
-	pose.RightWrist = bend(25 * k)
 	if aiming then
-		pose.LeftShoulder = limb(86 + a + 40 * k, -48)
-		pose.LeftElbow = bend(30 + 15 * k)
+		-- the view follows the sights, so the kick is smaller and the wrist stays straight
+		pose.RightShoulder = limb(90 + a + 16 * k, -12)
+		pose.RightElbow = bend(8 * k)
+		pose.LeftShoulder = limb(86 + a + 14 * k, -48)
+		pose.LeftElbow = bend(30 + 6 * k)
+	else
+		pose.RightShoulder = limb(90 + a + 50 * k, -8)
+		pose.RightElbow = bend(30 * k)
+		pose.RightWrist = bend(25 * k)
 	end
 	pose.Waist = torso(if aiming then 10 else 15, 8 * k)
 	pose.Neck = torso(if aiming then -10 else -15, -5 * k)
@@ -505,15 +521,26 @@ end
 
 function CombatAnimation.SetLocalAiming(aiming: boolean)
 	localAiming = aiming
+	if not aiming then
+		aimLook = nil
+	end
+end
+
+function CombatAnimation.SetAimLook(look: Vector3?)
+	aimLook = look
 end
 
 -- A brief flash and light at the front of the gun
 function CombatAnimation.MuzzleFlash(character: Model)
 	local tool = character:FindFirstChildOfClass("Tool")
+	local barrel = tool and (tool:FindFirstChild("Barrel") or tool:FindFirstChild("BarrelL")) :: BasePart?
 	local handle = tool and tool:FindFirstChild("Handle") :: BasePart?
 	local hand = character:FindFirstChild("RightHand") :: BasePart?
 	local at: CFrame
-	if handle then
+	if barrel then
+		-- barrels are cylinders lying along the gun: their X axis points out the muzzle
+		at = CFrame.new(barrel.Position + barrel.CFrame.RightVector * (barrel.Size.X / 2 + 0.25))
+	elseif handle then
 		at = handle.CFrame * CFrame.new(0, 0, -handle.Size.Z / 2 - 0.3)
 	elseif hand then
 		at = hand.CFrame * CFrame.new(0, -0.6, 0) -- NPCs with no gun model
