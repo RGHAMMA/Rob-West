@@ -10,7 +10,7 @@
 	    "comes back" when the throw cooldown ends.
 	  - Aim down the sights with guns and the bow: see AimController.
 	  - Guns reload by themselves when empty (six-shooter after 6 shots, rifle
-	    and shotgun after 5), or early with R. The rifle bolt and shotgun pump
+	    after 5, shotgun after 4), or early with R. The rifle bolt and shotgun pump
 	    are worked between shots as part of the shot (CombatAnimation).
 ]]
 

@@ -382,7 +382,8 @@ end
 local function poseReload(pose: Pose, weaponName: string, p: number, a: number)
 	local w = envelope(p, 0.12)
 	-- loading rounds one at a time
-	local rounds = if weaponName == "SixShooter" then 6 else 5
+	local magazine = Config.Weapons[weaponName] and Config.Weapons[weaponName].MagazineSize
+	local rounds = magazine or 5
 	local q = math.clamp((p - 0.15) / 0.65, 0, 1)
 	local push = if q > 0 and q < 1 then 0.5 - 0.5 * math.cos(q * rounds * math.pi * 2) else 0
 	pose.Neck = torso(0, -18 * w) -- look down at the gun
@@ -628,11 +629,7 @@ local function playSound(character: Model, spec: WeaponSounds.SoundSpec?, delayS
 			sound:Destroy()
 		end)
 		sound:Play()
-		task.delay(6, function()
-			if sound.Parent then
-				sound:Destroy()
-			end
-		end)
+		WeaponSounds.Trim(sound, spec)
 	end)
 end
 
@@ -685,9 +682,10 @@ function CombatAnimation.Play(character: Model, weaponName: string, style: strin
 			if weaponName == "Rifle" then
 				playSound(character, WeaponSounds.Bolt, d * 0.03, move)
 			end
-			for i = 1, 5 do
+			local rounds = Config.Weapons[weaponName].MagazineSize or 5
+			for i = 1, rounds do
 				-- one click per round, in time with the hand pushing it in
-				playSound(character, WeaponSounds.Reload[weaponName], d * (0.15 + 0.65 * (i - 0.5) / 5), move)
+				playSound(character, WeaponSounds.Reload[weaponName], d * (0.15 + 0.65 * (i - 0.5) / rounds), move)
 			end
 			if weaponName == "Rifle" then
 				playSound(character, WeaponSounds.Bolt, d * 0.86, move)

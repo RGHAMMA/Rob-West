@@ -35,7 +35,9 @@ local ZOOM_FOV = { SixShooter = 50, Rifle = 30, Shotgun = 55, Bow = 42 } -- defa
 local EYE_BEHIND_SIGHT = 0.9
 local EYE_ABOVE_SIGHT = 0.05
 -- Bow: where the camera sits relative to the bow (behind, left, up), in studs
-local BOW_CAMERA = Vector3.new(-0.65, 0.3, 2.8)
+-- (high enough to look over your bow arm, which is also faded out)
+local BOW_CAMERA = Vector3.new(-0.7, 0.95, 2.4)
+local BOW_ARM_FADE = { RightUpperArm = 0.85, RightLowerArm = 0.6 }
 local ZOOM_TWEEN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local aiming = false
@@ -82,6 +84,20 @@ local function tweenFov(fov: number)
 end
 
 -- Hide your own head and hat while aiming so they can't block the sights
+-- Fade your bow arm while aiming the bow, so it can't cover the view
+local function setBowArmFaded(faded: boolean)
+	local character = player.Character
+	if not character then
+		return
+	end
+	for name, amount in BOW_ARM_FADE do
+		local part = character:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			part.LocalTransparencyModifier = if faded then amount else 0
+		end
+	end
+end
+
 local function setHeadHidden(hidden: boolean)
 	local character = player.Character
 	if not character then
@@ -152,11 +168,13 @@ local function sightCamera(camera: Camera, character: Model, dt: number)
 		local eye = rear - forward * EYE_BEHIND_SIGHT + up * EYE_ABOVE_SIGHT
 		camera.CFrame = settle(CFrame.lookAt(eye, eye + forward, up), dt)
 		setHeadHidden(true)
+		setBowArmFaded(false)
 	elseif tool:GetAttribute("Weapon") == "Bow" and handle then
 		-- bow: keep looking where you aim, from just left of and behind the bow
 		local rotation = camera.CFrame.Rotation
 		camera.CFrame = settle(CFrame.new(handle.Position) * rotation * CFrame.new(BOW_CAMERA), dt)
 		setHeadHidden(true)
+		setBowArmFaded(true)
 	end
 end
 
@@ -193,6 +211,7 @@ local function setAiming(on: boolean)
 			h.AutoRotate = true
 		end
 		setHeadHidden(false)
+		setBowArmFaded(false)
 		if baseSensitivity then
 			local restore = baseSensitivity
 			pcall(function()

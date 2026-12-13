@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local WeaponSounds = require(ReplicatedStorage.Shared.WeaponSounds)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 
@@ -51,6 +52,7 @@ function NitroService.Detonate(player: Player, cause: Player?)
 	boom.BlastPressure = 0
 	boom.DestroyJointRadiusPercent = 0
 	boom.Parent = Workspace
+	WeaponSounds.PlayAt(root.Position, WeaponSounds.Explosion)
 
 	-- Hurt anyone close by
 	for _, other in Players:GetPlayers() do
