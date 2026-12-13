@@ -609,6 +609,14 @@ Config.Bandits = {
 	Range = 45,
 	SightRange = 50,
 	FireSeconds = 1.8,
+	-- Moving around: they mill about camp, then chase and circle for a better
+	-- angle once someone comes close, and give up when the target gets this
+	-- far from the camp.
+	WanderRadius = 16, -- how far from the campfire they stroll
+	WanderSpeed = 8,
+	ChaseSpeed = 22, -- slower than a player on foot (32), so you can get away
+	PreferredRange = 26, -- they close to about this distance, then circle
+	LeashRadius = 90, -- give up once the target is this far from the camp
 	RespawnSeconds = 120, -- a cleared camp fills up again after this long
 	LootAmount = { 3, 6 }, -- each bandit drops this much of a random resource
 }
