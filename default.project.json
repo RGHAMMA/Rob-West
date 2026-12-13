@@ -20,6 +20,7 @@
         "HorseAction": { "$className": "RemoteEvent" },
         "CraftDynamite": { "$className": "RemoteEvent" },
         "WeaponAction": { "$className": "RemoteEvent" },
+        "InventoryAction": { "$className": "RemoteEvent" },
         "BountyAction": { "$className": "RemoteEvent" },
         "AdminCommand": { "$className": "RemoteFunction" }
       }

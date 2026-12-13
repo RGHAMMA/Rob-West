@@ -663,7 +663,8 @@ Config.Events = {
 
 	Info = {
 		GoldRush = { DisplayName = "Gold Rush", Text = "Gold counts double, and rich gold rocks appear in no-man's-land!" },
-		Stampede = { DisplayName = "Stampede", Text = "Buffalo herds thunder across no-man's-land. Hunt them, or get out of the way!" },
+		-- Quiet = no pop-up announcements (the event timer at the top left still shows it)
+		Stampede = { DisplayName = "Stampede", Text = "Buffalo herds thunder across no-man's-land. Hunt them, or get out of the way!", Quiet = true },
 		DustStorm = { DisplayName = "Dust Storm", Text = "A dust storm rolls in. You can barely see: perfect for an ambush." },
 	},
 }

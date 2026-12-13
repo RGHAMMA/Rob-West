@@ -411,9 +411,9 @@ function MapScreen.Start()
 
 	local open = Ui.Button({
 		Name = "MapButton",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -132, 0.42, -92),
-		Size = UDim2.fromOffset(104, 46),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0.42, -70), -- under Inventory (see Hud.StackY)
+		Size = UDim2.fromOffset(130, 44),
 		BackgroundColor3 = Color3.fromRGB(70, 90, 60),
 		Text = if isTouch() then "Map" else "Map (M)",
 		MaxTextSize = 16,

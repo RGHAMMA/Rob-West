@@ -129,7 +129,7 @@ local function buildZoneLabels(gui: ScreenGui)
 	local zoneLabel = Ui.Label({
 		Name = "Zone",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 40),
+		Position = UDim2.new(0.5, 0, 0, 100),
 		Size = UDim2.fromOffset(460, 32),
 		TextStrokeTransparency = 0.4,
 		MaxTextSize = 26,
@@ -140,7 +140,7 @@ local function buildZoneLabels(gui: ScreenGui)
 	local underdogLabel = Ui.Label({
 		Name = "Underdog",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 72),
+		Position = UDim2.new(0.5, 0, 0, 132),
 		Size = UDim2.fromOffset(420, 18),
 		TextColor3 = Color3.fromRGB(255, 220, 120),
 		TextStrokeTransparency = 0.5,
@@ -184,62 +184,77 @@ local function buildZoneLabels(gui: ScreenGui)
 	end)
 end
 
+-- Right-hand button stack (Inventory and Map are made by their own modules):
+--   Inventory  y = -120
+--   Map        y = -70
+--   Base       y = -20   (Place only shows inside your faction's area)
+--   Toll booth y = +30   (Outlaws)
+Hud.StackButtonSize = UDim2.fromOffset(130, 44)
+Hud.StackX = -16
+Hud.StackY = { Inventory = -120, Map = -70, Base = -20, TollBooth = 30 }
+
 local function buildBaseButton(gui: ScreenGui)
-	local holder = Ui.new("Frame", {
+	local button = Ui.Button({
 		Name = "Base",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -16, 0.42, 0),
-		Size = UDim2.fromOffset(220, 110),
-		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, Hud.StackX, 0.42, Hud.StackY.Base),
+		Size = Hud.StackButtonSize,
+		Text = "",
+		MaxTextSize = 16,
 		Visible = false,
 		Parent = gui,
 	})
-	local info = Ui.Label({
-		Size = UDim2.new(1, 0, 0, 40),
-		TextStrokeTransparency = 0.4,
-		MaxTextSize = 16,
-		TextWrapped = true,
-		Parent = holder,
-	})
-	local button = Ui.Button({
-		Position = UDim2.fromOffset(0, 44),
-		Size = UDim2.new(1, 0, 0, 60),
-		Text = "",
-		Parent = holder,
-	})
 
+	local inArea = false
 	local function refresh()
 		local faction = player:GetAttribute("Faction")
-		holder.Visible = faction ~= nil
 		if not faction then
+			button.Visible = false
 			return
 		end
 		local names = Config.Bases.TierNames[faction]
 		local tier = player:GetAttribute("BaseTier") or 0
 		if tier == 0 then
-			info.Text = `Stand in {Config.Factions[faction].AreaName}, away from the camp`
+			-- only inside your own faction's area, where it can go
+			button.Visible = inArea
 			button.Text = `Place {names[1]}`
 			button.BackgroundColor3 = Ui.Colors.Button
 		elseif tier < Config.Bases.MaxTier then
-			local cost = Config.Bases.UpgradeCost[tier + 1]
-			info.Text = `Upgrade costs {Rules.CostText(cost)}`
-			button.Text = `Upgrade to {names[tier + 1]}`
+			button.Visible = true
+			button.Text = "Upgrade base"
 			button.BackgroundColor3 = Ui.Colors.Good
 		else
-			info.Text = "More tiers coming soon"
-			button.Text = names[tier]
-			button.BackgroundColor3 = Ui.Colors.Disabled
+			button.Visible = false
 		end
 	end
 	refresh()
 	player:GetAttributeChangedSignal("Faction"):Connect(refresh)
 	player:GetAttributeChangedSignal("BaseTier"):Connect(refresh)
 
+	task.spawn(function()
+		while true do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local faction = player:GetAttribute("Faction")
+			local now = false
+			if faction and root and root:IsA("BasePart") then
+				now = Zones.GetZone(root.Position) == faction
+			end
+			if now ~= inArea then
+				inArea = now
+				refresh()
+			end
+			task.wait(0.4)
+		end
+	end)
+
 	button.Activated:Connect(function()
 		local tier = player:GetAttribute("BaseTier") or 0
 		if tier == 0 then
 			Remotes.BaseAction:FireServer("Place")
 		elseif tier < Config.Bases.MaxTier then
+			local cost = Config.Bases.UpgradeCost[tier + 1]
+			Hud.Toast(`Upgrading costs {Rules.CostText(cost)}`)
 			Remotes.BaseAction:FireServer("Upgrade")
 		end
 	end)
@@ -250,19 +265,19 @@ local function buildTollBoothButton(gui: ScreenGui)
 	local cost = Config.Collectors.Cost
 	local button = Ui.Button({
 		Name = "TollBooth",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -16, 0.42, 120),
-		Size = UDim2.fromOffset(220, 60),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, Hud.StackX, 0.42, Hud.StackY.TollBooth),
+		Size = Hud.StackButtonSize,
 		BackgroundColor3 = Config.Factions.Outlaws.Color,
-		Text = `Build toll booth ({cost.Gold} each)`,
-		MaxTextSize = 18,
+		Text = `Toll booth ({cost.Gold} each)`,
+		MaxTextSize = 15,
 		Visible = false,
 		Parent = gui,
 	})
 	local collectorsLabel = Ui.Label({
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -16, 0.42, 154),
-		Size = UDim2.fromOffset(220, 24),
+		Position = UDim2.new(1, Hud.StackX, 0.42, Hud.StackY.TollBooth + 48),
+		Size = UDim2.fromOffset(130, 20),
 		TextStrokeTransparency = 0.4,
 		MaxTextSize = 15,
 		Visible = false,
@@ -273,7 +288,7 @@ local function buildTollBoothButton(gui: ScreenGui)
 		button.Visible = faction == "Outlaws"
 		local count = player:GetAttribute("Collectors") or 0
 		collectorsLabel.Visible = faction ~= nil and count > 0
-		collectorsLabel.Position = if faction == "Outlaws" then UDim2.new(1, -16, 0.42, 154) else UDim2.new(1, -16, 0.42, 60)
+		collectorsLabel.Position = UDim2.new(1, Hud.StackX, 0.42, if faction == "Outlaws" then Hud.StackY.TollBooth + 48 else Hud.StackY.TollBooth)
 		collectorsLabel.Text = `Collectors: {count}/{Config.Collectors.MaxPerPlayer}`
 	end
 	refresh()
@@ -287,26 +302,41 @@ end
 -- Nitro Express countdown, and the Craft dynamite button.
 local function buildTrainWidgets(gui: ScreenGui)
 	local Workspace = game:GetService("Workspace")
-	-- Small timer pills in one row at the very top centre
+	-- Small timer pills in Roblox's top bar, just right of the menu and chat buttons.
+	-- GuiService.TopbarInset is the free space in the top bar, so this follows
+	-- the chat button on PC, phone and tablet.
+	local GuiService = game:GetService("GuiService")
+	local topGui = Ui.new("ScreenGui", {
+		Name = "HudTopbar",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 1,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
 	local timers = Ui.new("Frame", {
 		Name = "Timers",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 6),
-		Size = UDim2.fromOffset(420, 24),
 		BackgroundTransparency = 1,
-		Parent = gui,
+		Parent = topGui,
 	}, {
 		Ui.new("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
 			Padding = UDim.new(0, 6),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
+	local function placeTimers()
+		local inset = GuiService.TopbarInset
+		local height = if inset.Height > 0 then inset.Height else 36
+		timers.Position = UDim2.fromOffset(inset.Min.X + 6, inset.Min.Y)
+		timers.Size = UDim2.fromOffset(math.max(200, inset.Width - 12), height)
+	end
+	placeTimers()
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTimers)
 	local function pill(name: string, order: number, color: Color3): TextLabel
 		local label = Ui.Label({
 			Name = name,
-			Size = UDim2.fromOffset(0, 24),
+			Size = UDim2.fromOffset(0, 28),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = Ui.Colors.Panel,
 			BackgroundTransparency = 0.35,
@@ -318,7 +348,7 @@ local function buildTrainWidgets(gui: ScreenGui)
 			Visible = false,
 			Parent = timers,
 		})
-		Ui.Corner(12).Parent = label
+		Ui.Corner(14).Parent = label
 		Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = label })
 		return label
 	end
@@ -392,7 +422,7 @@ local function buildWantedBanner(gui: ScreenGui)
 	local banner = Ui.Label({
 		Name = "Wanted",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 96),
+		Position = UDim2.new(0.5, 0, 0, 154),
 		Size = UDim2.fromOffset(340, 26),
 		BackgroundColor3 = Color3.fromRGB(150, 25, 20),
 		BackgroundTransparency = 0.15,
@@ -510,8 +540,8 @@ function Hud.Start()
 	toastList = Ui.new("Frame", {
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 128),
-		Size = UDim2.fromOffset(360, 100),
+		Position = UDim2.new(0.5, 0, 0, 4),
+		Size = UDim2.fromOffset(360, 90),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
