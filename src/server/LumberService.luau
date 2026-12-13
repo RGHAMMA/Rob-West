@@ -18,7 +18,10 @@
 	                   Config.Lumber.FallenTreeCount lie around at once, so
 	                   they get you started but you can't live off them.
 
-	Trees are tagged with Config.Lumber.TreeTag by MapBuilder. The "Chop tree"
+	Trees are tagged with Config.Lumber.TreeTag by MapBuilder. Trees you place
+	by hand in Studio become choppable when they're in Workspace > ChoppableTrees
+	(Config.Lumber.CustomTreeFolder): each one is tagged and its trunk measured
+	when the game starts. The "Chop tree"
 	prompt is made on each player's own computer (LumberControls.luau) for the
 	nearest tree, so the map doesn't need thousands of prompts; the server
 	checks everything when it's pressed.
@@ -36,6 +39,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
+local TreeShape = require(ReplicatedStorage.Shared.TreeShape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -221,9 +225,9 @@ local function trunkOf(tree: Model): BasePart?
 	return if trunk and trunk:IsA("BasePart") then trunk else nil
 end
 
--- The bottom middle of the trunk (Parts.Post stands a cylinder up: its length is Size.X).
-local function trunkBase(trunk: BasePart): Vector3
-	return trunk.Position - Vector3.new(0, trunk.Size.X / 2, 0)
+-- The bottom middle of the trunk, its radius and height (see TreeShape).
+local function trunkShape(tree: Model, trunk: BasePart): (Vector3, number, number)
+	return TreeShape.Trunk(tree, trunk)
 end
 
 local function chips(trunk: BasePart, at: Vector3)
@@ -244,9 +248,9 @@ local function chips(trunk: BasePart, at: Vector3)
 	return emitter
 end
 
-local function makeStump(trunk: BasePart): BasePart
-	local base = trunkBase(trunk)
-	local radius = trunk.Size.Y / 2 * 1.15
+local function makeStump(tree: Model, trunk: BasePart): BasePart
+	local base, trunkRadius = trunkShape(tree, trunk)
+	local radius = trunkRadius * 1.15
 	local stump = Parts.Post(base - Vector3.new(0, 0.3, 0), radius, 1.6, {
 		Name = "Stump",
 		Color = STUMP_COLOR,
@@ -319,8 +323,8 @@ local function fell(tree: Model, trunk: BasePart, awayFrom: Vector3)
 			part.CanCollide = false
 		end
 	end
-	local base = trunkBase(trunk)
-	state.Stump = makeStump(trunk)
+	local base = trunkShape(tree, trunk)
+	state.Stump = makeStump(tree, trunk)
 
 	local dir = (base - awayFrom) * Vector3.new(1, 0, 1)
 	dir = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(1, 0, 0)
@@ -369,9 +373,9 @@ local function chop(player: Player, tree: Model)
 	if not root or not humanoid then
 		return
 	end
-	local base = trunkBase(trunk)
+	local base, radius, height = trunkShape(tree, trunk)
 	local flat = (root.Position - base) * Vector3.new(1, 0, 1)
-	if flat.Magnitude > L.ChopReach + trunk.Size.Y / 2 + 2 then
+	if flat.Magnitude > L.ChopReach + radius + 2 then
 		return
 	end
 	if not WeaponService.Owns(player, L.ToolWeapon) then
@@ -387,7 +391,7 @@ local function chop(player: Player, tree: Model)
 	local character = player.Character
 	local seconds = actionSeconds(L.ChopSeconds)
 	local toPlayer = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(1, 0, 0)
-	local hitPoint = Vector3.new(base.X, math.min(root.Position.Y, base.Y + trunk.Size.X - 0.5), base.Z) + toPlayer * (trunk.Size.Y / 2)
+	local hitPoint = Vector3.new(base.X, math.min(root.Position.Y, base.Y + height - 0.5), base.Z) + toPlayer * radius
 	local emitter = chips(trunk, hitPoint)
 	startAction(player, "Chop", L.SwingSeconds, base, "Chopping tree", seconds)
 	Notify.Send(player, "Chopping... walk away or put the axe away to stop.", "info")
@@ -575,6 +579,109 @@ end
 
 ---------------------------------------------------------------------------
 
+---------------------------------------------------------------------------
+-- Trees placed by hand in Studio
+---------------------------------------------------------------------------
+
+-- World-space box around a part, as (min, max).
+local function partExtents(part: BasePart): (Vector3, Vector3)
+	local cf, half = part.CFrame, part.Size / 2
+	local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+	local extent = Vector3.new(
+		math.abs(r.X) * half.X + math.abs(u.X) * half.Y + math.abs(l.X) * half.Z,
+		math.abs(r.Y) * half.X + math.abs(u.Y) * half.Y + math.abs(l.Y) * half.Z,
+		math.abs(r.Z) * half.X + math.abs(u.Z) * half.Y + math.abs(l.Z) * half.Z
+	)
+	return cf.Position - extent, cf.Position + extent
+end
+
+local function boxOf(parts: { BasePart }): (Vector3, Vector3)
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, part in parts do
+		local a, b = partExtents(part)
+		lo, hi = lo:Min(a), hi:Max(b)
+	end
+	return lo, hi
+end
+
+-- Make one hand-placed tree choppable: tag it and measure its trunk (stored as
+-- attributes, see TreeShape). Uses a part with "trunk" in its name if there is
+-- one, otherwise the bottom middle of the whole tree.
+local function setUpCustomTree(tree: Model): boolean
+	local parts: { BasePart } = {}
+	local named: BasePart? = nil
+	for _, d in tree:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+			d.Anchored = true
+			if not named and string.find(string.lower(d.Name), "trunk") then
+				named = d
+			end
+		end
+	end
+	if #parts == 0 then
+		return false
+	end
+	local treeLo, treeHi = boxOf(parts)
+	local lo, hi = treeLo, treeHi
+	local radius
+	if named then
+		lo, hi = partExtents(named)
+		radius = math.clamp(math.min(hi.X - lo.X, hi.Z - lo.Z) / 2, 0.4, 4)
+	else
+		radius = math.clamp(math.min(hi.X - lo.X, hi.Z - lo.Z) * 0.08, 0.6, 2.5)
+	end
+	local x, z = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
+	-- Trees are often sunk a little into the ground: cut where the ground is.
+	local bottom = lo.Y
+	local ground = groundY(x, z)
+	if ground > bottom and ground < treeHi.Y - 2 then
+		bottom = ground
+	end
+	if not tree.PrimaryPart then
+		tree.PrimaryPart = named or parts[1]
+	end
+	tree:SetAttribute("TreeKind", tree:GetAttribute("TreeKind") or "Custom")
+	tree:SetAttribute("TrunkBase", Vector3.new(x, bottom, z))
+	tree:SetAttribute("TrunkRadius", radius)
+	tree:SetAttribute("TrunkHeight", math.max(treeHi.Y - bottom, 4))
+	CollectionService:AddTag(tree, L.TreeTag)
+	return true
+end
+
+-- Every tree in Workspace > ChoppableTrees (Config.Lumber.CustomTreeFolder).
+-- Each child is one tree: a Model, or a single part/mesh (wrapped in a Model
+-- here). Folders inside it are searched too, so trees can be grouped.
+local function setUpCustomTrees(): number
+	local folder = Workspace:FindFirstChild(L.CustomTreeFolder)
+	if not folder then
+		return 0
+	end
+	local count = 0
+	local function visit(container: Instance)
+		for _, child in container:GetChildren() do
+			if child:IsA("Folder") then
+				visit(child)
+			elseif child:IsA("Model") then
+				if setUpCustomTree(child) then
+					count += 1
+				end
+			elseif child:IsA("BasePart") then
+				local model = Instance.new("Model")
+				model.Name = child.Name
+				model.Parent = container
+				child.Parent = model
+				if setUpCustomTree(model) then
+					count += 1
+				end
+			end
+		end
+	end
+	visit(folder)
+	print(`[Lumber] {count} hand-placed trees in Workspace > {L.CustomTreeFolder} can be chopped.`)
+	return count
+end
+
 function LumberService.Init()
 	logsFolder = Instance.new("Folder")
 	logsFolder.Name = "LumberNodes"
@@ -584,6 +691,7 @@ function LumberService.Init()
 	choppedFolder.Parent = ServerStorage
 
 	LumberService.RefillLogs()
+	setUpCustomTrees()
 
 	local remote = Remotes:WaitForChild("LumberAction") :: RemoteEvent
 	remote.OnServerEvent:Connect(function(player: Player, action: any, tree: any)

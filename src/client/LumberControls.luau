@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local TreeShape = require(ReplicatedStorage.Shared.TreeShape)
 
 local L = Config.Lumber
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -32,23 +33,33 @@ end
 local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Exclude
 
+local function isTree(model: Model): boolean
+	return CollectionService:HasTag(model, L.TreeTag)
+end
+
+-- The part the tree's trunk is (MapBuilder trees: "Trunk"; hand-placed trees: their PrimaryPart).
+local function trunkOf(tree: Model): BasePart?
+	local trunk = tree:FindFirstChild("Trunk") or tree.PrimaryPart
+	return if trunk and trunk:IsA("BasePart") then trunk else nil
+end
+
 -- The nearest choppable tree's trunk within reach, if any.
 local function nearestTree(root: BasePart): (Model?, BasePart?)
 	overlap.FilterDescendantsInstances = { player.Character :: Instance }
 	local best, bestTrunk, bestDistance = nil, nil, math.huge
+	local seen: { [Model]: boolean } = {}
 	for _, part in Workspace:GetPartBoundsInRadius(root.Position, L.ChopReach + 2, overlap) do
-		local model = part.Parent
-		if
-			part.Name == "Trunk"
-			and model
-			and model:IsA("Model")
-			and CollectionService:HasTag(model, L.TreeTag)
-			and not model:GetAttribute("Felled") -- falling or lying on the ground
-		then
-			local flat = (part.Position - root.Position) * Vector3.new(1, 0, 1)
-			local d = flat.Magnitude - part.Size.Y / 2
-			if d < bestDistance then
-				best, bestTrunk, bestDistance = model, part, d
+		local model = TreeShape.TreeOf(part, isTree)
+		if model and not seen[model] and not model:GetAttribute("Felled") then -- not falling or lying on the ground
+			seen[model] = true
+			local trunk = trunkOf(model)
+			if trunk then
+				local base, radius = TreeShape.Trunk(model, trunk)
+				local flat = (base - root.Position) * Vector3.new(1, 0, 1)
+				local d = flat.Magnitude - radius
+				if d < bestDistance then
+					best, bestTrunk, bestDistance = model, trunk, d
+				end
 			end
 		end
 	end
@@ -121,10 +132,10 @@ function LumberControls.Start()
 					attachment.Parent = trunk
 				end
 				-- about waist height on the side facing you
-				local flat = (root.Position - trunk.Position) * Vector3.new(1, 0, 1)
+				local base, radius = TreeShape.Trunk(tree, trunk)
+				local flat = (root.Position - base) * Vector3.new(1, 0, 1)
 				local side = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zero
-				local baseY = trunk.Position.Y - trunk.Size.X / 2
-				attachment.WorldPosition = Vector3.new(trunk.Position.X, baseY + 3, trunk.Position.Z) + side * (trunk.Size.Y / 2)
+				attachment.WorldPosition = base + Vector3.new(0, 3, 0) + side * radius
 				prompt.Enabled = true
 			else
 				hidePrompt()
