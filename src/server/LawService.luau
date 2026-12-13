@@ -72,12 +72,17 @@ local function isAtHome(player: Player): boolean
 	return (root.Position * Vector3.new(1, 0, 1) - home * Vector3.new(1, 0, 1)).Magnitude <= radius
 end
 
+-- How long wanted lasts once you're home: shorter with a tier 5+ base.
+local function baseTimerSeconds(player: Player): number
+	return BaseService.Perk(player, "WantedClearSeconds") or L.BaseTimerSeconds
+end
+
 local function publish(case: Case)
 	local player = case.Player
 	player:SetAttribute("Wanted", true)
 	if case.BaseTimerStartedAt then
 		player:SetAttribute("WantedState", "AtBase")
-		player:SetAttribute("WantedEndsAt", case.BaseTimerStartedAt + L.BaseTimerSeconds)
+		player:SetAttribute("WantedEndsAt", case.BaseTimerStartedAt + baseTimerSeconds(player))
 	else
 		player:SetAttribute("WantedState", "Hunted")
 		player:SetAttribute("WantedEndsAt", case.StartedAt + L.MaxWantedSeconds)
@@ -349,9 +354,14 @@ function LawService.Init()
 			for player, case in cases do
 				-- timers
 				if not case.BaseTimerStartedAt and isAtHome(player) then
+					-- Outlaws' tier 8 capstone: the law gives up the moment you reach your hideout
+					if BaseService.HasCapstone(player, "Hideout") and BaseService.GetBasePosition(player) then
+						LawService.ClearWanted(player, "You made it to your hideout. The law can't touch you here: you're no longer wanted.")
+						continue
+					end
 					case.BaseTimerStartedAt = now()
 					publish(case)
-					Notify.Send(player, "You made it home. Lie low: your wanted status ends in 10 minutes.", "gain")
+					Notify.Send(player, `You made it home. Lie low: your wanted status ends in {math.floor(baseTimerSeconds(player) / 60 + 0.5)} minutes.`, "gain")
 				end
 				local endsAt = player:GetAttribute("WantedEndsAt") or 0
 				if now() >= endsAt then

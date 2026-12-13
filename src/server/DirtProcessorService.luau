@@ -6,6 +6,9 @@
 	  - At the processor, hold E to run your pay dirt (from mines) through it:
 	    each sack takes SecondsPerBag and gives GoldPerBag gold. Walk away to stop.
 	  - Owning one is saved (HasDirtProcessor) and it comes back with your base.
+	  - A tier 6+ base runs it faster (ProcessorSpeed in Config.Bases.Tiers).
+	  - Settlers' tier 8 capstone: a second processor beside it, so two sacks
+	    go through at a time.
 ]]
 
 local Players = game:GetService("Players")
@@ -55,13 +58,18 @@ local function rebuild(player: Player)
 	if player:GetAttribute("HasDirtProcessor") then
 		local model, main = PropertyModels.DirtProcessor(cf)
 		local prompt = ownerPrompt(main, player, "ProcessPayDirt", "Process pay dirt", 0.5)
-		prompt.ObjectText = `{D.GoldPerBag} gold a sack, {D.SecondsPerBag}s each`
+		prompt.ObjectText = `{D.GoldPerBag} gold a sack, {D.SecondsPerBag / (BaseService.Perk(player, "ProcessorSpeed") or 1)}s each`
 		prompt.Triggered:Connect(function(who)
 			if who == player then
 				process(player, cf)
 			end
 		end)
 		Parts.Label(main, `{player.DisplayName}'s dirt processor`, Color3.fromRGB(255, 225, 140), 60, 4)
+		if BaseService.HasCapstone(player, "SecondProcessor") then
+			local second = PropertyModels.DirtProcessor(cf * CFrame.new(0, 0, 7))
+			second.Name = "SecondDirtProcessor"
+			second.Parent = model
+		end
 		model.Parent = baseModel
 		built[player] = { Model = model, At = cf }
 	else
@@ -103,25 +111,32 @@ process = function(player: Player, cf: CFrame)
 	if not LongAction.CanStart(player) then
 		return
 	end
-	local done = LongAction.Run(player, {
+	local seconds = D.SecondsPerBag / (BaseService.Perk(player, "ProcessorSpeed") or 1)
+	local perRound = if BaseService.HasCapstone(player, "SecondProcessor") then 2 else 1
+	local rounds = math.ceil(bags / perRound)
+	local processed = 0
+	LongAction.Run(player, {
 		Action = "Haul",
 		Period = 2.6,
-		Seconds = D.SecondsPerBag,
-		Rounds = bags,
+		Seconds = seconds,
+		Rounds = rounds,
 		Text = function(i)
-			return `Processing pay dirt ({i} of {bags})`
+			return `Processing pay dirt ({i} of {rounds})`
 		end,
 		FaceTowards = cf.Position,
 		KeepGoing = function()
 			return Inventory.Get(player, "PayDirt") > 0 and built[player] ~= nil
 		end,
 		OnRound = function()
-			if Inventory.Get(player, "PayDirt") > 0 then
-				Inventory.Add(player, "PayDirt", -1)
-				Inventory.Add(player, "Gold", D.GoldPerBag)
+			local n = math.min(perRound, Inventory.Get(player, "PayDirt"))
+			if n > 0 then
+				Inventory.Add(player, "PayDirt", -n)
+				Inventory.Add(player, "Gold", n * D.GoldPerBag)
+				processed += n
 			end
 		end,
 	})
+	local done = processed
 	if done > 0 then
 		Notify.Send(player, `Processed {done} sack{if done == 1 then "" else "s"} of pay dirt: +{done * D.GoldPerBag} Gold`, "gain")
 	end

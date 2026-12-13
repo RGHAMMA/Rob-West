@@ -13,6 +13,7 @@
         "Attack": { "$className": "RemoteEvent" },
         "Effect": { "$className": "RemoteEvent" },
         "BaseAction": { "$className": "RemoteEvent" },
+        "StashAction": { "$className": "RemoteEvent" },
         "TradeAction": { "$className": "RemoteEvent" },
         "TradeEvent": { "$className": "RemoteEvent" },
         "Notify": { "$className": "RemoteEvent" },

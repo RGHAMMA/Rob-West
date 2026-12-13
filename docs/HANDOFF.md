@@ -110,7 +110,18 @@ guards; Warriors who raid or shoot a wagon they traded with become wanted
 (`WagonService.Betrayed`). Raids take 2-4 gunpowder and 1-2 metal; paid gold and
 hide sit in the wagon's load and drop when it's looted.
 
-Not built yet: NPC traders and base tiers 3 to 8.
+Base tiers 1 to 8 (`Config.Bases.Tiers`, `BaseService`, looks in `BaseModels`):
+costs double each tier (about 75 hours to max), perks per tier, property gates
+(`RequiresBaseTier` in `Config.Properties`), stash with per-tier caps and weapon
+slots (client `StashUi`, remote `StashAction`), meat and lumber upkeep from tier 4,
+bigger land claims for sale at the claim sign, tier 8 capstones (Warriors corral in
+`HorseService`, Settlers second dirt processor, Outlaws hideout in `LawService`), and
+base raiding (dynamite busts, looting, repairs, offline caps; offline bases stay on
+the server where the owner left and loot is written into their save). Design doc:
+"Rob West base tiers: pricing and progression".
+
+Not built yet: NPC traders, building inside land claims, offline bases showing up
+on servers other than the one the owner left.
 
 ## Open ideas (not approved yet)
 

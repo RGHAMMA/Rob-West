@@ -90,9 +90,21 @@ end, function(player, data)
 end)
 TradeService.Init()
 
+-- Horses waiting in a Warriors' corral (tier 8 base) are saved too
+SaveService.AddField(function(player, data)
+	data.Corral = HorseService.GetCorral(player)
+end, function(player, data)
+	-- (the corral itself appears once the base is back)
+	HorseService.SetCorral(player, data.Corral)
+end)
+
 -- Crimes that make you wanted
 PropertyService.Destroyed:Connect(function(attacker: Player)
 	LawService.MakeWanted(attacker, "blowing up a toll booth or trap")
+end)
+BaseService.Attacked:Connect(function(attacker: Player)
+	-- dynamiting a base makes you wanted; sneaking in to loot it doesn't
+	LawService.MakeWanted(attacker, "dynamiting a base")
 end)
 TrainService.Robbed:Connect(function(robber: Player)
 	LawService.MakeWanted(robber, "robbing the Nitro Express")

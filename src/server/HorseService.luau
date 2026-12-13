@@ -63,6 +63,11 @@ local rng = Random.new()
 local lastWhistle: { [Player]: number } = {}
 local lastHit: { [Model]: number } = {} -- when each owned horse was last hurt (for healing)
 local savedHumanoid: { [Player]: { HipHeight: number, WalkSpeed: number } } = {}
+local B = Config.Bases
+-- Warriors' tier 8 corral: breeds of the horses waiting in it
+local corrals: { [Player]: { string } } = {}
+local corralModels: { [Player]: Model } = {}
+local refreshCorral: (Player) -> ()
 
 local BODY_HEIGHT = 4.2 -- body centre above the ground
 -- The rider's HumanoidRootPart sits this far above the horse's body centre:
@@ -328,11 +333,13 @@ local function killHorse(h: Horse, attacker: Player)
 	h.Model.Parent = nil
 	refreshPrompts(h)
 	local owner = h.Owner
+	-- tier 3+ bases bring it back sooner
+	local respawn = BaseService.Perk(owner, "HorseRespawnSeconds") or H.RespawnSeconds
 	Notify.Send(attacker, `You took down {owner.DisplayName}'s horse.`)
 	if owner.Parent then
-		Notify.Send(owner, `Your horse went down! It'll be back at your base in {H.RespawnSeconds} seconds.`, "error")
+		Notify.Send(owner, `Your horse went down! It'll be back at your base in {respawn} seconds.`, "error")
 	end
-	task.delay(H.RespawnSeconds, function()
+	task.delay(respawn, function()
 		if horses[owner] ~= h or not owner.Parent then
 			return
 		end
@@ -555,17 +562,29 @@ spawnWildHorse = function(at: Vector3?, forceBreed: string?)
 		if busy or not model.Parent or not player:GetAttribute("Faction") then
 			return
 		end
+		local toCorral = false
 		if horses[player] then
-			Notify.Send(player, "You already have a horse.", "error")
-			return
+			-- Warriors with a tier 8 base can tame more: extras go to the corral
+			if not (BaseService.HasCapstone(player, "Corral") and #(corrals[player] or {}) < B.CorralSize) then
+				Notify.Send(player, if BaseService.HasCapstone(player, "Corral") then "You already have a horse and your corral is full." else "You already have a horse.", "error")
+				return
+			end
+			toCorral = true
 		end
 		busy = true
 		local chance = if player:GetAttribute("Faction") == "Warriors" then H.WarriorTameChance else H.TameChance
 		if rng:NextNumber() <= chance then
 			local spotCf = CFrame.new(model:GetPivot().Position * Vector3.new(1, 0, 1)) * model:GetPivot().Rotation
 			model:Destroy()
-			giveHorse(player, breed, spotCf)
-			Notify.Send(player, `You tamed a {H.Breeds[breed].DisplayName}! Hold E on it to ride.`, "gain")
+			if toCorral then
+				corrals[player] = corrals[player] or {}
+				table.insert(corrals[player], breed)
+				refreshCorral(player)
+				Notify.Send(player, `You tamed a {H.Breeds[breed].DisplayName}! It's waiting in your corral.`, "gain")
+			else
+				giveHorse(player, breed, spotCf)
+				Notify.Send(player, `You tamed a {H.Breeds[breed].DisplayName}! Hold E on it to ride.`, "gain")
+			end
 			if not at then
 				task.delay(H.WildRespawnSeconds, spawnWildHorse)
 			end
@@ -623,6 +642,114 @@ end
 -- Admin console: a random spot in a breed's wild range.
 function HorseService.RangePoint(breed: string): Vector3
 	return rangePoint(breed)
+end
+
+---------------------------------------------------------------------------
+-- The Warriors' corral (tier 8 base capstone)
+---------------------------------------------------------------------------
+
+local function corralCf(player: Player): CFrame?
+	local _, origin = BaseService.GetInfo(player)
+	if not origin then
+		return nil
+	end
+	local p = (origin * CFrame.new(0, 0, -15)).Position
+	return CFrame.new(p.X, Landscape.GroundY(p.X, p.Z, p.Y + 10), p.Z) * origin.Rotation
+end
+
+local function swapHorse(player: Player)
+	local list = corrals[player]
+	local cf = corralCf(player)
+	if not list or #list == 0 or not cf or not BaseService.HasCapstone(player, "Corral") then
+		Notify.Send(player, "Your corral is empty. Tame a wild horse to fill it.", "error")
+		return
+	end
+	local h = horses[player]
+	if h and (h.Rider or h.Dead) then
+		Notify.Send(player, "Your horse has to be standing here (not ridden or down) to swap it.", "error")
+		return
+	end
+	local breed = table.remove(list, 1) :: string
+	if h then
+		table.insert(list, h.Breed)
+		removeHorse(player)
+	end
+	giveHorse(player, breed, cf * CFrame.new(0, 0, -7))
+	refreshCorral(player)
+	Notify.Send(player, `You saddled your {H.Breeds[breed].DisplayName}.`, "gain")
+end
+
+refreshCorral = function(player: Player)
+	local old = corralModels[player]
+	if old then
+		old:Destroy()
+		corralModels[player] = nil
+	end
+	local baseModel = BaseService.GetInfo(player)
+	local cf = corralCf(player)
+	if not baseModel or not cf or not BaseService.HasCapstone(player, "Corral") then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = "Corral"
+	local wood = Color3.fromRGB(100, 70, 45)
+	local w, d = 12, 8
+	for _, x in { -w / 2, 0, w / 2 } do
+		for _, z in { -d / 2, d / 2 } do
+			Parts.Post((cf * CFrame.new(x, 0, z)).Position, 0.25, 4, { Name = "Post", Color = wood, Material = Enum.Material.Wood, Parent = model })
+		end
+	end
+	for _, rail in { { 0, -d / 2, w, 0 }, { 0, d / 2, w, 0 }, { -w / 2, 0, 0, d }, { w / 2, 0, 0, d } } do
+		local x, z, sx, sz = rail[1], rail[2], rail[3], rail[4]
+		for _, y in { 1.5, 3 } do
+			Parts.Block({
+				Name = "Rail",
+				Size = Vector3.new(math.max(sx, 0.25), 0.3, math.max(sz, 0.25)),
+				CFrame = cf * CFrame.new(x, y, z),
+				Color = wood,
+				Material = Enum.Material.Wood,
+				Parent = model,
+			})
+		end
+	end
+	local sign = Parts.Post((cf * CFrame.new(w / 2 + 1.5, 0, -d / 2)).Position, 0.25, 4, { Name = "CorralSign", Color = wood, Material = Enum.Material.Wood, Parent = model })
+	local list = corrals[player] or {}
+	local names = {}
+	for _, breed in list do
+		table.insert(names, H.Breeds[breed].DisplayName)
+	end
+	Parts.Label(sign, `Corral ({#list}/{B.CorralSize})` .. (if #names > 0 then "\n" .. table.concat(names, ", ") else ""), Color3.fromRGB(255, 235, 200), 60, 3)
+	local prompt = FilteredPrompt.Make(sign, "SwapHorse", "Swap horse", "Owner", 1)
+	prompt:SetAttribute("OwnerUserId", player.UserId)
+	prompt.ObjectText = if #list > 0 then `Saddle the {H.Breeds[list[1]].DisplayName}` else "Corral is empty"
+	prompt.Triggered:Connect(function(who)
+		if who == player then
+			swapHorse(player)
+		end
+	end)
+	model.Parent = baseModel
+	corralModels[player] = model
+end
+
+-- For saving: breeds waiting in the corral.
+function HorseService.GetCorral(player: Player): { string }?
+	local list = corrals[player]
+	return if list and #list > 0 then table.clone(list) else nil
+end
+
+-- For loading: put saved horses back in the corral.
+function HorseService.SetCorral(player: Player, list: unknown)
+	if typeof(list) ~= "table" then
+		return
+	end
+	local clean = {}
+	for _, breed in list :: { any } do
+		if typeof(breed) == "string" and H.Breeds[breed] and #clean < B.CorralSize then
+			table.insert(clean, breed)
+		end
+	end
+	corrals[player] = clean
+	refreshCorral(player)
 end
 
 -- For saving: the breed of the player's horse (nil if none).
@@ -704,6 +831,18 @@ function HorseService.Init()
 		spawnWildHorse()
 	end
 	buildHorseTrader()
+
+	BaseService.Changed:Connect(function(player)
+		if player.Parent then
+			refreshCorral(player)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		task.defer(function()
+			corrals[player] = nil
+			corralModels[player] = nil
+		end)
+	end)
 
 	-- Owned horses heal slowly once they haven't been hit for a while
 	task.spawn(function()

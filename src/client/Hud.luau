@@ -222,7 +222,7 @@ local function buildBaseButton(gui: ScreenGui)
 			button.BackgroundColor3 = Ui.Colors.Button
 		elseif tier < Config.Bases.MaxTier then
 			button.Visible = true
-			button.Text = "Upgrade base"
+			button.Text = `Upgrade to tier {tier + 1}`
 			button.BackgroundColor3 = Ui.Colors.Good
 		else
 			button.Visible = false
@@ -281,7 +281,8 @@ local function buildPropertiesLabel(gui: ScreenGui)
 		for _, kind in { "TollBooth", "GameTrail", "Mine" } do
 			local n = player:GetAttribute(`Owned{kind}`) or 0
 			if n > 0 then
-				table.insert(lines, `{NAMES[kind]}: {n}/{Config.Properties[kind].MaxPerPlayer}`)
+				local max = player:GetAttribute("Max" .. kind) or Config.Properties[kind].MaxPerPlayer
+				table.insert(lines, `{NAMES[kind]}: {n}/{max}`)
 			end
 		end
 		label.Text = table.concat(lines, "\n")
@@ -290,6 +291,7 @@ local function buildPropertiesLabel(gui: ScreenGui)
 	refresh()
 	for _, kind in { "TollBooth", "GameTrail", "Mine" } do
 		player:GetAttributeChangedSignal(`Owned{kind}`):Connect(refresh)
+		player:GetAttributeChangedSignal(`Max{kind}`):Connect(refresh)
 	end
 end
 

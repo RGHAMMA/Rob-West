@@ -402,7 +402,7 @@ Config.Combat = {
 }
 
 ---------------------------------------------------------------------------
--- Bases (tier 1 is free; tier 2 shows the "needs all three resources" loop)
+-- Mine plots and the pickaxe
 ---------------------------------------------------------------------------
 
 -- Mine plots: two patches of hill country near Settler Valley (one just
@@ -434,35 +434,188 @@ Config.Pickaxe = {
 	ShopDistance = 30,
 }
 
+---------------------------------------------------------------------------
+-- Bases
+---------------------------------------------------------------------------
+
+-- Base tiers 1 to 8. Each upgrade costs about twice the last (tier 8 is about
+-- 37 hours of play, the whole ladder about 75). Perks listed on a tier carry on
+-- to every tier above it.
+--   Names            per faction
+--   Cost             what upgrading TO this tier costs (tier 1 is free)
+--   StashCap         most of EACH resource the base stash holds (enough for the next upgrade)
+--   WeaponSlots      how many weapons the stash holds
+--   HealPerSecond    the cooking fire heals you this fast near your base (0 = no fire perk)
+--   HorseRespawnSeconds  a downed horse is back at your base after this long (nil = Config.Horses)
+--   WantedClearSeconds   wanted ends this long after reaching your base (nil = Config.Law)
+--   ProcessorSpeed   dirt processor works this many times faster
+--   ExtraPropertySlots  more toll booths / traps / mines of each kind you may own
+--   DynamiteToBust   sticks of dynamite it takes to bust the base open
+--   Upkeep           eaten per day from the base's supply box (nil = no upkeep)
+local BASE_TIERS = {
+	{
+		Names = { Warriors = "Brush shelter", Settlers = "Tent", Outlaws = "Bedroll camp" },
+		Cost = nil,
+		StashCap = 10,
+		WeaponSlots = 1,
+		HealPerSecond = 0,
+		DynamiteToBust = 1,
+	},
+	{
+		Names = { Warriors = "Lean-to and fire pit", Settlers = "Lean-to and campfire", Outlaws = "Canvas lean-to" },
+		Cost = { Gold = 10, Gunpowder = 10, Meat = 5, Hide = 5 },
+		StashCap = 40,
+		WeaponSlots = 1,
+		HealPerSecond = 4,
+		DynamiteToBust = 1,
+	},
+	{
+		Names = { Warriors = "Hide tipi", Settlers = "Sod house", Outlaws = "Dugout" },
+		Cost = { Gold = 40, Gunpowder = 40, Meat = 20, Hide = 20, Lumber = 10 },
+		StashCap = 120,
+		WeaponSlots = 2,
+		HealPerSecond = 4,
+		HorseRespawnSeconds = 30,
+		DynamiteToBust = 2,
+	},
+	{
+		Names = { Warriors = "Painted lodge", Settlers = "Log cabin", Outlaws = "Shack hideout" },
+		Cost = { Gold = 120, Gunpowder = 120, Meat = 50, Hide = 50, Lumber = 25, Metal = 10 },
+		StashCap = 300,
+		WeaponSlots = 2,
+		HealPerSecond = 6,
+		HorseRespawnSeconds = 30,
+		DynamiteToBust = 2,
+		Upkeep = { Meat = 5, Lumber = 5 },
+	},
+	{
+		Names = { Warriors = "Earth lodge", Settlers = "Homestead farmhouse", Outlaws = "Rustler's cabin" },
+		Cost = { Gold = 300, Gunpowder = 300, Meat = 120, Hide = 120, Lumber = 60, Metal = 25 },
+		StashCap = 600,
+		WeaponSlots = 3,
+		HealPerSecond = 6,
+		HorseRespawnSeconds = 30,
+		WantedClearSeconds = 5 * 60,
+		DynamiteToBust = 3,
+		Upkeep = { Meat = 10, Lumber = 5 },
+	},
+	{
+		Names = { Warriors = "Lodge circle", Settlers = "Frame house and barn", Outlaws = "Fortified hideout" },
+		Cost = { Gold = 600, Gunpowder = 600, Meat = 250, Hide = 250, Lumber = 120, Metal = 50 },
+		StashCap = 1200,
+		WeaponSlots = 3,
+		HealPerSecond = 6,
+		HorseRespawnSeconds = 30,
+		WantedClearSeconds = 5 * 60,
+		ProcessorSpeed = 2,
+		DynamiteToBust = 4,
+		Upkeep = { Meat = 15, Lumber = 10 },
+	},
+	{
+		Names = { Warriors = "Council lodge", Settlers = "Ranch house", Outlaws = "Robbers' roost" },
+		Cost = { Gold = 1200, Gunpowder = 1200, Meat = 500, Hide = 500, Lumber = 200, Metal = 100 },
+		StashCap = 2500,
+		WeaponSlots = 4,
+		HealPerSecond = 8,
+		HorseRespawnSeconds = 30,
+		WantedClearSeconds = 5 * 60,
+		ProcessorSpeed = 2,
+		ExtraPropertySlots = 1,
+		DynamiteToBust = 5,
+		Upkeep = { Meat = 25, Lumber = 15 },
+	},
+	{
+		Names = { Warriors = "Great camp", Settlers = "Cattle baron's estate", Outlaws = "Outlaw stronghold" },
+		Cost = { Gold = 2500, Gunpowder = 2500, Meat = 1000, Hide = 1000, Lumber = 350, Metal = 200 },
+		StashCap = 5000,
+		WeaponSlots = 5,
+		HealPerSecond = 8,
+		HorseRespawnSeconds = 30,
+		WantedClearSeconds = 5 * 60,
+		ProcessorSpeed = 2,
+		ExtraPropertySlots = 1,
+		DynamiteToBust = 6,
+		Upkeep = { Meat = 40, Lumber = 20 },
+		Capstone = true, -- see Config.Bases.Capstones
+	},
+}
+
 Config.Bases = {
-	TierNames = {
-		Warriors = { "Brush shelter", "Lean-to and fire pit" },
-		Settlers = { "Tent", "Lean-to and campfire" },
-		Outlaws = { "Bedroll camp", "Canvas lean-to" },
-	},
-	MaxTier = 2,
-	UpgradeCost = {
-		[2] = { Gold = 10, Meat = 5, Hide = 5, Gunpowder = 10 },
-	},
+	Tiers = BASE_TIERS,
+	MaxTier = #BASE_TIERS,
+	-- Filled in below from Tiers, for older code: TierNames[faction][tier], UpgradeCost[tier]
+	TierNames = {},
+	UpgradeCost = {},
 	-- Land claims: placing a base claims a circle around it. Nobody else can
 	-- place a base whose claim would overlap yours. You can only build inside
 	-- BuildRadius (building comes later); ClaimRadius is bigger so there's room
-	-- to grow. Later tiers are for sale in a future update (Cost = nil means
-	-- not for sale yet; the admin console can set any tier for testing).
+	-- to grow. Bigger claims are bought at the claim sign once your base is
+	-- RequiresBaseTier (the admin console can set any claim for testing).
 	LandClaim = {
 		StartTier = 1,
 		Tiers = {
-			{ Name = "Homestead", BuildRadius = 18, ClaimRadius = 45, Cost = nil },
-			{ Name = "Quarter section", BuildRadius = 28, ClaimRadius = 60, Cost = nil },
-			{ Name = "Half section", BuildRadius = 40, ClaimRadius = 80, Cost = nil },
-			{ Name = "Ranch", BuildRadius = 55, ClaimRadius = 105, Cost = nil },
+			{ Name = "Homestead", BuildRadius = 18, ClaimRadius = 45, Cost = nil, RequiresBaseTier = 1 },
+			{ Name = "Quarter section", BuildRadius = 28, ClaimRadius = 60, Cost = { Gold = 250, Lumber = 40 }, RequiresBaseTier = 4 },
+			{ Name = "Half section", BuildRadius = 40, ClaimRadius = 80, Cost = { Gold = 800, Lumber = 120, Metal = 20 }, RequiresBaseTier = 6 },
+			{ Name = "Ranch", BuildRadius = 55, ClaimRadius = 105, Cost = { Gold = 2000, Lumber = 250, Metal = 50 }, RequiresBaseTier = 8 },
 		},
 		StakeSpacing = 10, -- studs between the stakes around the claim
 	},
-	-- Tier 2 cooking fire heals you faster when you're close to your base
+	-- The cooking fire heals you when you're this close to your base
 	HealRadius = 16,
-	HealPerSecond = 4,
+	-- How close you must be to your base to use the stash or stock up supplies
+	UseRadius = 14,
+
+	-- Upkeep (tier 4 up): the supply box holds this many days of upkeep and comes
+	-- full with every upgrade. When it runs dry the perks from tier 3 up pause
+	-- (the base works like a tier 2 and the stash is locked) until you stock up.
+	-- The base never loses a tier. Upkeep keeps running while you're offline.
+	SupplyDays = 7,
+
+	-- Raiding. Another faction plants dynamite on a base (DynamiteToBust sticks
+	-- on its tier). Each blast makes the bomber wanted. Damage that isn't
+	-- finished within DamageFadeSeconds wears off. A busted base is never
+	-- destroyed: other factions can loot it (no wanted level for looting) until
+	-- its loot cap is taken, and it can't be dynamited again until the owner repairs it.
+	Raid = {
+		DamageFadeSeconds = 5 * 60,
+		LootHoldSeconds = 3,
+		-- Owner online: one busting gives up this share of each stashed resource, plus 1 random stashed weapon
+		OnlineLootFraction = 0.10,
+		OnlineWeapons = 1,
+		-- Owner offline: each looting visit takes this share of the stash as it
+		-- was at logout. At most MaxVisits visits, MaxFraction in all, and
+		-- MaxWeapons weapons while they're away. All reset when they log back in.
+		OfflineVisitFraction = 0.03,
+		OfflineMaxVisits = 5,
+		OfflineMaxFraction = 0.15,
+		OfflineMaxWeapons = 1,
+		-- Repair: 5 lumber per tier (at most 20), plus 5 metal from tier 5 up,
+		-- paid when you start. The owner can repair any time (even mid-raid,
+		-- which shuts the raiders out). It takes RepairSeconds of work; step
+		-- away and it picks up where you left off.
+		RepairSeconds = 30,
+		RepairLumberPerTier = 5,
+		RepairLumberMax = 20,
+		RepairMetal = 5,
+		RepairMetalFromTier = 5,
+	},
+
+	-- Tier 8 capstones, one per faction
+	Capstones = {
+		Warriors = "Corral", -- tame wild horses even when you have one; extras wait in the corral
+		Settlers = "SecondProcessor", -- a second dirt processor: two sacks at a time
+		Outlaws = "Hideout", -- wanted ends the moment you reach your hideout
+	},
+	CorralSize = 3, -- horses the Warriors' corral holds besides the one you ride
 }
+for tier, t in BASE_TIERS do
+	for faction, name in t.Names do
+		Config.Bases.TierNames[faction] = Config.Bases.TierNames[faction] or {}
+		Config.Bases.TierNames[faction][tier] = name
+	end
+	Config.Bases.UpgradeCost[tier] = t.Cost
+end
 
 ---------------------------------------------------------------------------
 -- Properties: toll booths, game trails and mines (PropertyService)
@@ -495,6 +648,7 @@ Config.Properties = {
 		DisplayName = "Toll Booth",
 		Faction = "Outlaws",
 		MaxPerPlayer = 2,
+		RequiresBaseTier = 3, -- base tier needed to buy one
 		SitesPerRoute = 4, -- for-sale sites along each wagon trail
 		Routes = { East = true }, -- only the East trail (the Outlaw side) has sites
 		SiteOffset = 13, -- studs from the middle of the trail
@@ -518,6 +672,7 @@ Config.Properties = {
 			},
 			{
 				Name = "Toll house",
+				RequiresBaseTier = 5, -- base tier needed for this upgrade
 				Cost = { Gold = 500, Meat = 100, Gunpowder = 200, Lumber = 50 }, -- upgrade price
 				Produce = {
 					{ Item = "Gunpowder", Amount = 5, Every = HOUR },
@@ -570,6 +725,7 @@ Config.Properties = {
 		DisplayName = "Mine",
 		Faction = nil,
 		MaxPerPlayer = 2,
+		RequiresBaseTier = 4, -- base tier needed to buy one
 		CanDynamite = false,
 		JumpHoldSeconds = 8, -- another faction holds the prompt this long to take the mine over
 		JumpLootFraction = 1, -- and gets whatever pay dirt is stored in it
@@ -585,6 +741,7 @@ Config.Properties = {
 			},
 			{
 				Name = "Mine shaft",
+				RequiresBaseTier = 6, -- base tier needed for this upgrade
 				Cost = { Gold = 1500, Lumber = 50, Meat = 100, Gunpowder = 400 }, -- upgrade price
 				Produce = { { Item = "PayDirt", Amount = 2, Every = 30 * 60 } },
 				Storage = { PayDirt = 30 },

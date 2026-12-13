@@ -45,6 +45,7 @@ local ResourceService = require(script.Parent.ResourceService)
 local NitroService = require(script.Parent.NitroService)
 local LongAction = require(script.Parent.LongAction)
 local PropertyModels = require(script.Parent.PropertyModels)
+local BaseService = require(script.Parent.BaseService)
 
 local P = Config.Properties
 local KINDS = { "TollBooth", "GameTrail", "Mine" }
@@ -146,6 +147,7 @@ end
 local function updateOwnerAttributes(player: Player)
 	for _, kind in KINDS do
 		player:SetAttribute(`Owned{kind}`, countOwned(player, kind))
+		player:SetAttribute(`Max{kind}`, P[kind].MaxPerPlayer + (BaseService.Perk(player, "ExtraPropertySlots") or 0))
 	end
 end
 
@@ -178,6 +180,20 @@ end
 
 local function maxHits(faction: string): number
 	return if faction == "Settlers" then P.SettlerDynamiteHits else 1
+end
+
+-- How many of this kind the player may own (tier 7+ bases add a slot).
+local function maxOwned(player: Player, kind: string): number
+	return P[kind].MaxPerPlayer + (BaseService.Perk(player, "ExtraPropertySlots") or 0)
+end
+
+-- True if the player's base is at least `tier`; tells them if not.
+local function hasBaseTier(player: Player, tier: number?, what: string): boolean
+	if tier and BaseService.GetTier(player) < tier then
+		Notify.Send(player, `{what} needs a tier {tier} base. Upgrade your base first.`, "error")
+		return false
+	end
+	return true
 end
 
 local function canAct(player: Player): boolean
@@ -347,6 +363,7 @@ local function refreshSite(site: Site)
 	if nextTier then
 		prompts.Upgrade.ActionText = `Upgrade to {nextTier.Name}`
 		prompts.Upgrade.ObjectText = Inventory.CostText(nextTier.Cost)
+			.. (if nextTier.RequiresBaseTier then ` (needs a tier {nextTier.RequiresBaseTier} base)` else "")
 	end
 	if prompts.Dynamite then
 		prompts.Dynamite:SetAttribute("Active", not p.Wrecked and not p.Fused)
@@ -514,8 +531,11 @@ local function buy(site: Site, player: Player)
 		Notify.Send(player, `Only {Config.Factions[info.Faction].DisplayName} can run a {string.lower(info.DisplayName)}.`, "error")
 		return
 	end
-	if countOwned(player, kind) >= info.MaxPerPlayer then
-		Notify.Send(player, `You can own {info.MaxPerPlayer} {string.lower(info.DisplayName)}s at most.`, "error")
+	if not hasBaseTier(player, info.RequiresBaseTier, `A {string.lower(info.DisplayName)}`) then
+		return
+	end
+	if countOwned(player, kind) >= maxOwned(player, kind) then
+		Notify.Send(player, `You can own {maxOwned(player, kind)} {string.lower(info.DisplayName)}s at most.`, "error")
 		return
 	end
 	local cost = info.Tiers[1].Cost
@@ -726,6 +746,9 @@ local function upgrade(site: Site, player: Player)
 		Notify.Send(player, "Repair it before you upgrade it.", "error")
 		return
 	end
+	if not hasBaseTier(player, nextTier.RequiresBaseTier, `A {string.lower(nextTier.Name)}`) then
+		return
+	end
 	if not Inventory.Spend(player, nextTier.Cost) then
 		Notify.Send(player, `Upgrading costs {Inventory.CostText(nextTier.Cost)}.`, "error")
 		return
@@ -860,8 +883,8 @@ local function jump(site: Site, player: Player)
 		Notify.Send(player, "That mine belongs to your own faction.", "error")
 		return
 	end
-	if countOwned(player, "Mine") >= P.Mine.MaxPerPlayer then
-		Notify.Send(player, `You can own {P.Mine.MaxPerPlayer} mines at most.`, "error")
+	if countOwned(player, "Mine") >= maxOwned(player, "Mine") then
+		Notify.Send(player, `You can own {maxOwned(player, "Mine")} mines at most.`, "error")
 		return
 	end
 	local loot = takeLoot(p, player, P.Mine.JumpLootFraction)
@@ -886,6 +909,7 @@ local function makePrompts(site: Site)
 	local buyPrompt = FilteredPrompt.Make(sign, "BuyProperty", `Buy {string.lower(info.Tiers[1].Name)}`, if info.Faction then "Faction" else "Anyone", 1)
 	buyPrompt:SetAttribute("ForFaction", info.Faction)
 	buyPrompt.ObjectText = Inventory.CostText(info.Tiers[1].Cost)
+		.. (if info.RequiresBaseTier then ` (needs a tier {info.RequiresBaseTier} base)` else "")
 	site.Prompts.Buy = buyPrompt
 	site.Prompts.Collect = FilteredPrompt.Make(sign, "CollectProperty", if site.Kind == "GameTrail" then "Process rabbits" else "Collect", "Owner", 0.3)
 	site.Prompts.Fix = FilteredPrompt.Make(sign, "FixProperty", "Repair", "Owner", 1, Enum.KeyCode.F)
@@ -1277,6 +1301,13 @@ function PropertyService.Init()
 	folder.Name = "Properties"
 	folder.Parent = Workspace
 	buildSites()
+
+	-- a tier 7 base adds a property slot of each kind
+	BaseService.Changed:Connect(function(player)
+		if player.Parent then
+			updateOwnerAttributes(player)
+		end
+	end)
 
 	Players.PlayerRemoving:Connect(function(player)
 		-- deferred so the save system can read the properties first
