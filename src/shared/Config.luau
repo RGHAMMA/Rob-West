@@ -159,7 +159,8 @@ Config.Gathering = {
 	DeerDrops = { Meat = 1, Hide = 1 },
 	BuffaloHerds = { at(60, -640), at(-330, -420) },
 	BuffaloPerHerd = 4,
-	BuffaloHealth = 70,
+	BuffaloHealth = 120, -- big and tough
+	BuffaloScale = 1.15, -- size multiplier for the buffalo model
 	BuffaloDrops = { Meat = 2, Hide = 2 },
 	AnimalRespawnSeconds = 30,
 	AnimalWanderRadius = 30,
@@ -608,6 +609,14 @@ Config.Bandits = {
 	Range = 45,
 	SightRange = 50,
 	FireSeconds = 1.8,
+	-- Moving around: they mill about camp, then chase and circle for a better
+	-- angle once someone comes close, and give up when the target gets this
+	-- far from the camp.
+	WanderRadius = 16, -- how far from the campfire they stroll
+	WanderSpeed = 8,
+	ChaseSpeed = 22, -- slower than a player on foot (32), so you can get away
+	PreferredRange = 26, -- they close to about this distance, then circle
+	LeashRadius = 90, -- give up once the target is this far from the camp
 	RespawnSeconds = 120, -- a cleared camp fills up again after this long
 	LootAmount = { 3, 6 }, -- each bandit drops this much of a random resource
 }
@@ -644,6 +653,7 @@ Config.Events = {
 
 	GoldRushRocks = 8, -- extra rich gold rocks in no-man's-land during a Gold Rush
 	StampedeBuffalo = 8,
+	StampedeBuffaloHealth = 60,
 	StampedeSpeed = 32,
 	-- Herds charge along one of these lanes across the buffalo prairie (north of the river)
 	StampedeLanes = { { at(-230, -290), at(90, -590) }, { at(-560, -130), at(-300, -330) } },

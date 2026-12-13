@@ -24,6 +24,7 @@ local Zones = require(ReplicatedStorage.Shared.Zones)
 local Parts = require(script.Parent.Parts)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
+local AnimalModels = require(script.Parent.AnimalModels)
 
 local E = Config.Events
 
@@ -80,21 +81,25 @@ end
 ---------------------------------------------------------------------------
 
 local function buildBuffalo(cf: CFrame): Model
-	local model = Instance.new("Model")
+	local model = AnimalModels.Buffalo(cf, rng, Config.Gathering.BuffaloScale)
 	model.Name = "StampedeBuffalo"
-	local color = Color3.fromRGB(70, 50, 35)
-	local body = Parts.Block({ Name = "Body", Size = Vector3.new(3.4, 3.4, 7.6), CFrame = cf * CFrame.new(0, 5.4, 0), Color = color, Material = Enum.Material.Fabric, Parent = model })
-	Parts.Block({ Name = "Head", Size = Vector3.new(2.2, 2.7, 2.7), CFrame = cf * CFrame.new(0, 7.5, -4.8), Color = color, Material = Enum.Material.Fabric, CanCollide = false, Parent = model })
-	for _, z in { -2.9, 2.9 } do
-		Parts.Block({ Name = "Legs", Size = Vector3.new(3, 3.7, 1), CFrame = cf * CFrame.new(0, 1.9, z), Color = color:Lerp(Color3.new(), 0.3), CanCollide = false, Parent = model })
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide = false -- they run through things
+		end
 	end
-	body.CanCollide = false
-	model.PrimaryPart = body
 	model:SetAttribute("Animal", "Buffalo")
-	model:SetAttribute("AnimalHealth", 40)
-	model:SetAttribute("AnimalMaxHealth", 40)
+	model:SetAttribute("AnimalHealth", E.StampedeBuffaloHealth)
+	model:SetAttribute("AnimalMaxHealth", E.StampedeBuffaloHealth)
 	model:SetAttribute("NoRespawn", true)
 	return model
+end
+
+-- Keeps a running buffalo on the ground as it charges.
+local function groundedAt(model: Model, p: Vector3, look: Vector3): CFrame
+	local y = Zones.GroundY(p.X, p.Z) + (model:GetAttribute("BodyHeight") or 4)
+	local at = Vector3.new(p.X, y, p.Z)
+	return CFrame.lookAt(at, at + Vector3.new(look.X, 0, look.Z))
 end
 
 local function runOneStampede()
@@ -114,7 +119,8 @@ local function runOneStampede()
 		local start = from + offset
 		local model = buildBuffalo(CFrame.lookAt(start, start + tangent))
 		model.Parent = folder
-		table.insert(herd, { Model = model, Start = model:GetPivot() })
+		model:PivotTo(groundedAt(model, start, tangent))
+		table.insert(herd, { Model = model, Start = start })
 	end
 	notifyAll("STAMPEDE! Buffalo are charging across no-man's-land!")
 
@@ -125,7 +131,7 @@ local function runOneStampede()
 		travelled += E.StampedeSpeed * dt
 		for _, b in herd do
 			if b.Model.Parent then
-				b.Model:PivotTo(b.Start + tangent * travelled)
+				b.Model:PivotTo(groundedAt(b.Model, b.Start + tangent * travelled, tangent))
 				-- trample anyone in the way
 				local pos = b.Model:GetPivot().Position
 				for _, player in Players:GetPlayers() do

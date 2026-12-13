@@ -32,6 +32,7 @@ local Rules = require(ReplicatedStorage.Shared.Rules)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
+local AnimalModels = require(script.Parent.AnimalModels)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local GearService = require(script.Parent.GearService)
@@ -425,44 +426,24 @@ end
 local spawnAnimal: (string, Vector3, number) -> Model
 
 local function buildAnimal(isBuffalo: boolean, cf: CFrame): Model
-	local model = Instance.new("Model")
-	model.Name = if isBuffalo then "Buffalo" else "Deer"
-	local scale = if isBuffalo then 1.7 else 1
-	local color = if isBuffalo then Color3.fromRGB(70, 50, 35) else Color3.fromRGB(165, 110, 65)
-
-	local body = Parts.Block({
-		Name = "Body",
-		Size = Vector3.new(2, 2, 4.5) * scale,
-		CFrame = cf * CFrame.new(0, 3.2 * scale, 0),
-		Color = color,
-		Material = Enum.Material.Fabric,
-		Parent = model,
-	})
-	Parts.Block({
-		Name = "Head",
-		Size = Vector3.new(1.3, 1.6, 1.6) * scale,
-		CFrame = cf * CFrame.new(0, 4.4 * scale, -2.8 * scale),
-		Color = color,
-		Material = Enum.Material.Fabric,
-		Parent = model,
-	})
-	for _, z in { -1.7, 1.7 } do
-		Parts.Block({
-			Name = "Legs",
-			Size = Vector3.new(1.8, 2.2, 0.6) * scale,
-			CFrame = cf * CFrame.new(0, 1.1 * scale, z * scale),
-			Color = color:Lerp(Color3.new(0, 0, 0), 0.3),
-			Material = Enum.Material.Fabric,
-			Parent = model,
-		})
+	if isBuffalo then
+		return AnimalModels.Buffalo(cf, rng, G.BuffaloScale)
 	end
-	model.PrimaryPart = body
-	return model
+	return AnimalModels.Deer(cf, rng)
+end
+
+-- Where the animal's body goes to stand on the ground at (x, z), facing `look`.
+local function groundedCf(model: Model, x: number, z: number, look: Vector3): CFrame
+	local p = Vector3.new(x, Zones.GroundY(x, z) + (model:GetAttribute("BodyHeight") or 3), z)
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	return CFrame.lookAt(p, p + flat)
 end
 
 -- Walks the animal around its home spot; runs away for a moment after being hit.
 local function wander(model: Model, home: Vector3)
-	local groundOffset = model:GetPivot().Position.Y
 	while model.Parent do
 		local current = model:GetPivot().Position
 		local target: Vector3
@@ -483,19 +464,17 @@ local function wander(model: Model, home: Vector3)
 		if offset.Magnitude > G.AnimalWanderRadius * 1.5 then
 			target = Vector3.new(home.X, 0, home.Z) + offset.Unit * G.AnimalWanderRadius * 1.5
 		end
-		target = Vector3.new(target.X, groundOffset, target.Z)
-
+		-- follow the ground (hills, banks) so it never sinks in or floats
 		local flat = Vector3.new(target.X - current.X, 0, target.Z - current.Z)
 		local distance = flat.Magnitude
 		if distance > 0.5 then
-			local startCf = CFrame.lookAt(current, current + flat)
-			local endCf = CFrame.lookAt(target, target + flat)
 			local steps = math.max(1, math.floor(distance / speed / 0.1))
 			for i = 1, steps do
 				if not model.Parent then
 					return
 				end
-				model:PivotTo(startCf:Lerp(endCf, i / steps))
+				local t = i / steps
+				model:PivotTo(groundedCf(model, current.X + flat.X * t, current.Z + flat.Z * t, flat))
 				task.wait(0.1)
 			end
 		end
@@ -509,6 +488,7 @@ spawnAnimal = function(kind: string, home: Vector3, homeRadius: number)
 	local r = rng:NextNumber(0, homeRadius)
 	local spot = home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 	local model = buildAnimal(isBuffalo, CFrame.new(spot) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+	model:PivotTo(groundedCf(model, spot.X, spot.Z, model:GetPivot().LookVector))
 
 	local health = if isBuffalo then G.BuffaloHealth else G.DeerHealth
 	model:SetAttribute("Animal", kind)
