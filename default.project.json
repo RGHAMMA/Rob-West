@@ -22,6 +22,7 @@
         "WeaponAction": { "$className": "RemoteEvent" },
         "InventoryAction": { "$className": "RemoteEvent" },
         "BountyAction": { "$className": "RemoteEvent" },
+        "LumberAction": { "$className": "RemoteEvent" },
         "AdminCommand": { "$className": "RemoteFunction" }
       }
     },
