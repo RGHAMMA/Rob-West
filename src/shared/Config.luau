@@ -522,14 +522,17 @@ Config.DynamiteRecipe = { Nitro = 1, Gunpowder = 5, Makes = 2 }
 ---------------------------------------------------------------------------
 
 Config.Law = {
-	-- Blowing up a collector or toll booth, or stealing a horse, makes you wanted.
+	-- Blowing up a collector or toll booth, robbing the Nitro Express (cracking
+	-- its safe), or stealing a horse makes you wanted.
+	SpawnDelaySeconds = 30, -- quiet head start before the lawmen show up (no timer on screen)
 	BaseTimerSeconds = 10 * 60, -- once you reach your base, wanted ends 10 minutes later
 	MaxWantedSeconds = 25 * 60, -- if you never go home, it ends after 25 minutes
 	BaseRadius = 20, -- how close counts as "at your base"
 	LawmenPerChase = 2,
-	SpawnDistance = 170, -- lawmen appear out of sight this far away
+	SpawnDistance = 300, -- lawmen appear out of sight this far away
+	LawmanHorse = "Common", -- they ride common horses, so a better horse can outrun them
 	LawmanHealth = 80,
-	LawmanSpeed = 38, -- a bit faster than running (32); a horse can outrun them
+	LawmanSpeed = 38, -- on foot (only if their horse is shot out from under them); mounted they use the horse's speed
 	LawmanDamage = 8,
 	LawmanRange = 55,
 	LawmanFireSeconds = 1.5,
@@ -692,6 +695,10 @@ Config.Trading = {
 	PromptDistance = 10, -- how close you must be to start a trade
 	MaxDistance = 40, -- trade cancels if you walk further apart than this
 	RequestTimeoutSeconds = 15,
+	-- Safeguard: once both players press Ready, the trade waits this long before
+	-- it goes through. Either player can cancel (or un-ready) during it, and any
+	-- change to an offer stops it.
+	CountdownSeconds = 7,
 }
 
 return Config

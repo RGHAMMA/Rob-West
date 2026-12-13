@@ -6,6 +6,7 @@
 ]]
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -27,6 +28,8 @@ local titleLabel: TextLabel
 local statusLabel: TextLabel
 local readyButton: TextButton
 local amReady = false
+local countdownEndsAt: number? = nil
+local countdownToken = 0
 
 ---------------------------------------------------------------------------
 -- Trade prompts over other players
@@ -294,7 +297,19 @@ local function applyState(state)
 	amReady = state.MyReady
 	readyButton.Text = if amReady then "Not ready" else "Ready"
 	readyButton.BackgroundColor3 = if amReady then Ui.Colors.Disabled else Ui.Colors.Good
-	if state.MyReady and not state.TheirReady then
+	countdownToken += 1
+	countdownEndsAt = state.CountdownEndsAt
+	if countdownEndsAt then
+		-- both ready: count down to the trade; Cancel or Not ready stops it
+		local token = countdownToken
+		task.spawn(function()
+			while countdownToken == token and window.Visible and countdownEndsAt do
+				local left = math.max(0, math.ceil(countdownEndsAt - Workspace:GetServerTimeNow()))
+				statusLabel.Text = `Trading in {left}... Press Cancel or Not ready to stop it.`
+				task.wait(0.2)
+			end
+		end)
+	elseif state.MyReady and not state.TheirReady then
 		statusLabel.Text = `Waiting for {state.PartnerName} to press Ready...`
 	elseif state.TheirReady and not state.MyReady then
 		statusLabel.Text = `{state.PartnerName} is ready. Press Ready to trade.`
@@ -320,6 +335,8 @@ function TradeUi.Start()
 		elseif kind == "Closed" then
 			window.Visible = false
 			amReady = false
+			countdownToken += 1
+			countdownEndsAt = nil
 			Hud.Toast(data, if data == "Trade complete!" then "gain" else "info")
 		end
 	end)

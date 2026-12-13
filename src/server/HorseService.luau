@@ -498,6 +498,14 @@ local function randomBreed(): string
 	return "Common"
 end
 
+-- Wild horses follow the ground (hills, banks) as they wander, so they
+-- never sink into it or float above it.
+local function groundedCf(x: number, z: number, look: Vector3): CFrame
+	local y = Zones.GroundY(x, z) + BODY_HEIGHT
+	local p = Vector3.new(x, y, z)
+	return CFrame.lookAt(p, p + Vector3.new(look.X, 0, look.Z))
+end
+
 local function wildWander(model: Model, home: Vector3)
 	while model.Parent do
 		task.wait(rng:NextNumber(2, 5))
@@ -507,17 +515,15 @@ local function wildWander(model: Model, home: Vector3)
 		local current = model:GetPivot().Position
 		local a = rng:NextNumber(0, math.pi * 2)
 		local target = home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, H.WanderRadius)
-		target = Vector3.new(target.X, BODY_HEIGHT, target.Z)
 		local flat = Vector3.new(target.X - current.X, 0, target.Z - current.Z)
 		if flat.Magnitude > 1 then
-			local startCf = CFrame.lookAt(current, current + flat)
-			local endCf = CFrame.lookAt(target, target + flat)
 			local steps = math.max(1, math.floor(flat.Magnitude / 8 / 0.1))
 			for i = 1, steps do
 				if not model.Parent then
 					return
 				end
-				model:PivotTo(startCf:Lerp(endCf, i / steps))
+				local t = i / steps
+				model:PivotTo(groundedCf(current.X + flat.X * t, current.Z + flat.Z * t, flat))
 				task.wait(0.1)
 			end
 		end
@@ -528,7 +534,7 @@ end
 spawnWildHorse = function(at: Vector3?, forceBreed: string?)
 	local breed = forceBreed or randomBreed()
 	local home = if at then at * Vector3.new(1, 0, 1) else rangePoint(breed)
-	local spot = home
+	local spot = Vector3.new(home.X, Zones.GroundY(home.X, home.Z), home.Z)
 	local model, body = buildHorseModel(breed, CFrame.new(spot) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
 	setAnchored(model, true) -- only the body is anchored, so the legs can move
 	model:SetAttribute("WildHorse", true)
@@ -649,6 +655,30 @@ function HorseService.AdminHurt(player: Player, amount: number): (boolean, strin
 	end
 	refreshLabel(h)
 	return true, `Horse health {math.ceil(health)}/{h.Model:GetAttribute("MaxHealth")}. It heals after {H.RegenDelaySeconds}s without being hit.`
+end
+
+-- An NPC (lawman) on horseback: builds a horse of this breed under the NPC and
+-- welds it on, like a player riding. The NPC's WalkSpeed is left to the caller.
+-- Returns the horse model (destroy it when the NPC goes).
+function HorseService.MountNpc(npc: Model, breed: string): Model?
+	local humanoid = npc:FindFirstChildOfClass("Humanoid")
+	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not root or not H.Breeds[breed] or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+		return nil
+	end
+	local model, body = buildHorseModel(breed, root.CFrame * CFrame.new(0, -RIDER_HEIGHT - BODY_HEIGHT, 0))
+	model:SetAttribute("NpcHorse", true)
+	humanoid.HipHeight += H.MountedHipHeightBoost
+	root.CFrame += Vector3.new(0, H.MountedHipHeightBoost, 0)
+	setAnchored(model, false)
+	model:PivotTo(root.CFrame * CFrame.new(0, -RIDER_HEIGHT, 0))
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = body
+	weld.Parent = body
+	model.Parent = folder -- in the Horses folder so every screen animates its legs
+	npc:SetAttribute("Mounted", true)
+	return model
 end
 
 -- Admin console: a tameable wild horse at a spot.

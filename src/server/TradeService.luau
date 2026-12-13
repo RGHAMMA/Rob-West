@@ -4,14 +4,16 @@
 	1. Walk up to another player and press the Trade prompt (T key, or tap it on a phone).
 	2. They accept or decline.
 	3. Both put resources in the trade window.
-	4. The trade only goes through when BOTH press Ready.
-	   Changing either offer un-readies both players, so nobody can swap
-	   the offer at the last second.
+	4. When BOTH press Ready, a 7-second countdown starts. Either player can
+	   press Cancel or Not ready to stop it; when it runs out the trade happens.
+	   Changing either offer un-readies both players and stops the countdown,
+	   so nobody can swap the offer at the last second.
 
 	Only resources can be traded for now. Weapons and horses come later.
 ]]
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -25,7 +27,14 @@ local T = Config.Trading
 local TradeService = {}
 
 type Offer = { [string]: number }
-type Trade = { A: Player, B: Player, Offers: { [Player]: Offer }, Ready: { [Player]: boolean } }
+type Trade = {
+	A: Player,
+	B: Player,
+	Offers: { [Player]: Offer },
+	Ready: { [Player]: boolean },
+	CountdownEndsAt: number?, -- server time when the trade goes through (both ready)
+	CountdownId: number,
+}
 
 local activeTrade: { [Player]: Trade } = {}
 local pendingRequests: { [Player]: { [Player]: number } } = {} -- target -> requester -> time
@@ -65,6 +74,7 @@ local function sendState(trade: Trade)
 			Theirs = trade.Offers[partner],
 			MyReady = trade.Ready[player] == true,
 			TheirReady = trade.Ready[partner] == true,
+			CountdownEndsAt = trade.CountdownEndsAt,
 		})
 	end
 end
@@ -154,6 +164,8 @@ local function onRespond(player: Player, requester: unknown, accepted: unknown)
 		B = player,
 		Offers = { [fromPlayer] = emptyOffer(), [player] = emptyOffer() },
 		Ready = {},
+		CountdownEndsAt = nil,
+		CountdownId = 0,
 	}
 	activeTrade[fromPlayer] = trade
 	activeTrade[player] = trade
@@ -173,8 +185,10 @@ local function onOffer(player: Player, offer: unknown)
 		end
 	end
 	trade.Offers[player] = clean
-	-- any change un-readies both sides
+	-- any change un-readies both sides and stops a countdown
 	trade.Ready = {}
+	trade.CountdownEndsAt = nil
+	trade.CountdownId += 1
 	sendState(trade)
 end
 
@@ -185,10 +199,22 @@ local function onReady(player: Player, ready: unknown)
 	end
 	trade.Ready[player] = ready == true
 	if trade.Ready[trade.A] and trade.Ready[trade.B] then
-		complete(trade)
+		if not trade.CountdownEndsAt then
+			trade.CountdownId += 1
+			local id = trade.CountdownId
+			trade.CountdownEndsAt = Workspace:GetServerTimeNow() + T.CountdownSeconds
+			task.delay(T.CountdownSeconds, function()
+				-- still the same trade, still both ready, nothing changed?
+				if activeTrade[trade.A] == trade and trade.CountdownId == id and trade.Ready[trade.A] and trade.Ready[trade.B] then
+					complete(trade)
+				end
+			end)
+		end
 	else
-		sendState(trade)
+		trade.CountdownEndsAt = nil
+		trade.CountdownId += 1
 	end
+	sendState(trade)
 end
 
 function TradeService.Init()
