@@ -229,8 +229,10 @@ Landscape.WaterLevel = -4 -- top of the water (the banks are at 0)
 -- Starts at a spring by the mountains and runs south-west off the west edge.
 Landscape.River = {
 	Name = "Sweetwater River",
-	Width = 34, -- bank to bank
-	Depth = 9,
+	Width = 34, -- bank to bank at the spring end...
+	EndWidth = 34 * 5, -- ...widening smoothly to 5x by the time it leaves the map past Settler Valley
+	Depth = 9, -- at the spring end
+	EndDepth = 14,
 	Points = smoothPath({
 		at(470, -880),
 		at(390, -770),
@@ -259,8 +261,49 @@ Landscape.Lake = {
 	},
 }
 
+-- Cumulative length along the river, for working out how wide it is where
+Landscape.River.Lengths = {}
+do
+	local points, lengths = Landscape.River.Points, Landscape.River.Lengths
+	lengths[1] = 0
+	for i = 2, #points do
+		lengths[i] = lengths[i - 1] + (points[i] - points[i - 1]).Magnitude
+	end
+	Landscape.River.Length = lengths[#points]
+end
+
 function Landscape.RiverDistance(x: number, z: number): number
 	return (polylineDistance(Landscape.River.Points, x, z))
+end
+
+-- How far along the river (x, z) is, from 0 at the spring to 1 at the far end.
+local function riverFraction(points: { Vector3 }, i: number, x: number, z: number): number
+	local a, b = points[i], points[i + 1]
+	local abx, abz = b.X - a.X, b.Z - a.Z
+	local lenSq = abx * abx + abz * abz
+	local t = if lenSq > 0 then math.clamp(((x - a.X) * abx + (z - a.Z) * abz) / lenSq, 0, 1) else 0
+	local river = Landscape.River
+	return (river.Lengths[i] + t * math.sqrt(lenSq)) / river.Length
+end
+
+local function widthAtFraction(f: number): number
+	local river = Landscape.River
+	return river.Width + (river.EndWidth - river.Width) * f
+end
+
+-- Distance from the river's centre line, and the river's width there.
+function Landscape.RiverInfo(x: number, z: number): (number, number, number)
+	local points = Landscape.River.Points
+	local d, i = polylineDistance(points, x, z)
+	local f = riverFraction(points, i, x, z)
+	local river = Landscape.River
+	return d, widthAtFraction(f), river.Depth + (river.EndDepth - river.Depth) * f
+end
+
+-- The river's width (bank to bank) next to (x, z).
+function Landscape.RiverWidthAt(x: number, z: number): number
+	local _, width = Landscape.RiverInfo(x, z)
+	return width
 end
 
 -- How far outside the pool (x, z) is (negative = inside).
@@ -274,7 +317,8 @@ end
 
 -- Negative when (x, z) is in the water; otherwise how far it is from the water's edge.
 function Landscape.WaterDistance(x: number, z: number): number
-	return math.min(Landscape.RiverDistance(x, z) - Landscape.River.Width / 2, Landscape.LakeDistance(x, z))
+	local d, width = Landscape.RiverInfo(x, z)
+	return math.min(d - width / 2, Landscape.LakeDistance(x, z))
 end
 
 --[[
@@ -410,14 +454,16 @@ end
 -- Gameplay spots that must stay flat and clear
 ---------------------------------------------------------------------------
 
-type Spot = { X: number, Z: number, Radius: number }
+type Spot = { X: number, Z: number, Radius: number, Scale: number }
 type Lane = { A: Vector3, B: Vector3, HalfWidth: number }
 
 local spots: { Spot }? = nil
 local lanes: { Lane }? = nil
 
-local function addSpot(list: { Spot }, p: Vector3, radius: number)
-	table.insert(list, { X = p.X, Z = p.Z, Radius = radius })
+-- blend: how far the land takes to rise back up around it (default FlatBlend)
+local function addSpot(list: { Spot }, p: Vector3, radius: number, blend: number?)
+	local scale = if blend then (Landscape.FlatBlend * S) / blend else 1
+	table.insert(list, { X = p.X, Z = p.Z, Radius = radius, Scale = scale })
 end
 
 -- Built on first use so it always matches Config.
@@ -447,6 +493,10 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 	for _, herd in G.BuffaloHerds do
 		addSpot(s, herd, G.AnimalWanderRadius * 1.5 + 30)
 	end
+	-- a flat pad for each mine, cut into the diggings' hills
+	for _, plot in Landscape.MinePlots do
+		addSpot(s, plot.Position, Config.Mines.PlotRadius, 10) -- steep sides, like a cutting
+	end
 	for _, lane in Config.Events.StampedeLanes do
 		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22 })
 	end
@@ -460,7 +510,7 @@ function Landscape.GameplayClearance(x: number, z: number): number
 	local s, l = gameplaySpots()
 	local best = Landscape.RailwayDistance(x, z) - (Config.Train.TrackClearance + 6)
 	for _, spot in s do
-		best = math.min(best, flatDistance(x, z, spot.X, spot.Z) - spot.Radius)
+		best = math.min(best, (flatDistance(x, z, spot.X, spot.Z) - spot.Radius) * spot.Scale)
 	end
 	for _, lane in l do
 		best = math.min(best, segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) - lane.HalfWidth)
@@ -528,6 +578,37 @@ Landscape.Hills = {
 	hill(760, 260, 50, 12),
 	hill(1100, -500, 60, 15),
 }
+
+---------------------------------------------------------------------------
+-- Gold diggings: two clusters of rocky hills next to Settler Valley, with mine
+-- plots cut into their slopes (each plot is a flat pad; see MineService).
+---------------------------------------------------------------------------
+
+Landscape.MinePlots = {} -- { Area, Index, Position, Facing (towards the hill) }
+for areaIndex, area in Config.Mines.Areas do
+	local c, r = area.Center, area.Radius
+	local rng = Random.new(500 + areaIndex)
+	-- a big hill in the middle and a few smaller ones around it
+	table.insert(Landscape.Hills, { X = c.X, Z = c.Z, Radius = r * 0.75, Height = 30, Name = area.Name })
+	for k = 1, 3 do
+		local a = (k / 3) * math.pi * 2 + rng:NextNumber(-0.4, 0.4)
+		local d = r * rng:NextNumber(0.55, 0.75)
+		table.insert(Landscape.Hills, { X = c.X + math.cos(a) * d, Z = c.Z + math.sin(a) * d, Radius = r * 0.45, Height = rng:NextNumber(16, 22) })
+	end
+	-- mine plots around the foot of the hills, each facing in towards them
+	local n = Config.Mines.PlotsPerArea
+	for k = 1, n do
+		local a = (k - 0.5) / n * math.pi * 2 + 0.3
+		local p = Vector3.new(c.X + math.cos(a) * r * 0.62, 0, c.Z + math.sin(a) * r * 0.62)
+		table.insert(Landscape.MinePlots, {
+			Area = area.Key,
+			AreaName = area.Name,
+			Index = k,
+			Position = p,
+			Facing = (Vector3.new(c.X, 0, c.Z) - p).Unit,
+		})
+	end
+end
 
 -- The Granite Mountains: a high range along the north edge and a spur down the
 -- north-east between the river and the desert. The railway goes through a pass.
@@ -656,12 +737,11 @@ function Landscape.HeightAt(x: number, z: number): number
 	if h > 0 then
 		h *= Landscape.FlatMask(Landscape.GameplayClearance(x, z))
 	end
-	local river = Landscape.River
-	local rd = Landscape.RiverDistance(x, z)
-	local halfWidth = river.Width / 2
+	local rd, width, depth = Landscape.RiverInfo(x, z)
+	local halfWidth = width / 2
 	if rd < halfWidth then
 		local t = rd / halfWidth
-		h = math.min(h, -river.Depth * (1 - t * t))
+		h = math.min(h, -depth * (1 - t * t))
 	end
 	local ld = Landscape.LakeDistance(x, z)
 	if ld < 0 then
@@ -760,7 +840,8 @@ end
 -- Where the river crosses the railway and the roads (for bridges)
 ---------------------------------------------------------------------------
 
-local function crossings(path: { Vector3 }): { { Position: Vector3, Along: Vector3 } }
+type Crossing = { Position: Vector3, Along: Vector3, Width: number, Span: number }
+local function crossings(path: { Vector3 }): { Crossing }
 	local result = {}
 	local river = Landscape.River.Points
 	for i = 1, #path - 1 do
@@ -774,7 +855,11 @@ local function crossings(path: { Vector3 }): { { Position: Vector3, Along: Vecto
 				local t = ((c.X - a.X) * s.Z - (c.Z - a.Z) * s.X) / denom
 				local u = ((c.X - a.X) * r.Z - (c.Z - a.Z) * r.X) / denom
 				if t >= 0 and t <= 1 and u >= 0 and u <= 1 then
-					table.insert(result, { Position = a + r * t, Along = r.Unit })
+					local p = a + r * t
+					-- how long a bridge has to be: the river's width here, more if it crosses at a slant
+					local sine = math.abs(r.Unit.X * s.Unit.Z - r.Unit.Z * s.Unit.X)
+					local width = Landscape.RiverWidthAt(p.X, p.Z)
+					table.insert(result, { Position = p, Along = r.Unit, Width = width, Span = width / math.max(sine, 0.35) })
 				end
 			end
 		end
@@ -782,11 +867,11 @@ local function crossings(path: { Vector3 }): { { Position: Vector3, Along: Vecto
 	return result
 end
 
-function Landscape.RiverTrackCrossings(): { { Position: Vector3, Along: Vector3 } }
+function Landscape.RiverTrackCrossings(): { Crossing }
 	return crossings(Landscape.Railway)
 end
 
-function Landscape.RiverRoadCrossings(): { { Position: Vector3, Along: Vector3 } }
+function Landscape.RiverRoadCrossings(): { Crossing }
 	local result = {}
 	for _, road in Landscape.Roads do
 		for _, c in crossings({ road.A, road.B }) do
@@ -836,6 +921,10 @@ do
 	add("Badlands", at(380, 760))
 	add("Painted Desert", at(980, 40))
 	add("Mountains", at(200, -1080), true)
+	-- the mine plots at the gold diggings (named hills above put you on top)
+	for _, plot in Landscape.MinePlots do
+		add(`{plot.AreaName} Mine {plot.Index}`, plot.Position - plot.Facing * 8)
+	end
 end
 
 return Landscape

@@ -1,11 +1,14 @@
 --[[
 	ResourceService: resource nodes and how players gather from them.
 
-	  Gold        - hold the prompt on a gold rock to mine it (needs a pickaxe,
-	                see GearService). Most gold rocks are along the south bank of
-	                the river; a few are in Settler Valley. Small gold pieces lie
-	                along and in the river: anyone can pick those up by hand for
-	                1 gold, and each spot gets a new one 5 minutes later.
+	  Gold        - press E on a gold rock with a pickaxe (GearService) and you
+	                keep striking it: 1 gold per strike every 1.2 s, 100 gold per
+	                rock (2 minutes), refills an hour after it's mined out. Most
+	                gold rocks are along the south bank of the river; a few are
+	                in Settler Valley. Small gold pieces lie along and in the
+	                river: press E to kneel and pick one up (3 s, 1 gold); each
+	                spot gets a new one 5 minutes later. Passive gold comes from
+	                mines (MineService).
 	  Gunpowder   - hold the prompt on a pile of powder kegs. One take empties
 	                it; it vanishes and a new pile turns up somewhere else
 	                3 minutes later. Most are in the badlands (a few in the desert
@@ -32,6 +35,7 @@ local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local GearService = require(script.Parent.GearService)
+local MineService = require(script.Parent.MineService)
 
 local G = Config.Gathering
 
@@ -49,14 +53,17 @@ local function withUnderdogBonus(player: Player, amount: number): number
 	return amount
 end
 
-local function give(player: Player, resource: string, amount: number)
+local function give(player: Player, resource: string, amount: number, quiet: boolean?)
 	-- Gold Rush event: gold counts double
 	if resource == "Gold" and Workspace:GetAttribute("Event") == "GoldRush" and Workspace:GetAttribute("EventActive") then
 		amount *= 2
 	end
 	local total = withUnderdogBonus(player, amount)
 	Inventory.Add(player, resource, total)
-	Notify.Send(player, `+{total} {Config.ResourceInfo[resource].DisplayName}`, "gain")
+	if not quiet then
+		Notify.Send(player, `+{total} {Config.ResourceInfo[resource].DisplayName}`, "gain")
+	end
+	return total
 end
 
 local function setModelVisible(model: Model, visible: boolean)
@@ -150,36 +157,182 @@ local function buildPowderDepot(model: Model, pos: Vector3): BasePart
 	return crate
 end
 
--- kind: "GoldRock", "EventGoldRock" (Gold Rush only), "PowderKegs" or "PowderDepot"
+---------------------------------------------------------------------------
+-- Gathering actions: what the character is doing, for the animations.
+-- The character gets GatherAction ("Mine" or "PickUp"), GatherStart (server
+-- time) and GatherPeriod attributes; GatherAnimation.luau on every client
+-- poses the character from those. Only one action at a time.
+---------------------------------------------------------------------------
+
+local busy: { [Player]: boolean } = {}
+
+local function rootOf(player: Player): (BasePart?, Humanoid?)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or humanoid.Health <= 0 then
+		return nil, nil
+	end
+	return root, humanoid
+end
+
+local function startAction(player: Player, action: string, period: number, faceTowards: Vector3)
+	busy[player] = true
+	local character = player.Character :: Model
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
+	local look = (faceTowards - root.Position) * Vector3.new(1, 0, 1)
+	if look.Magnitude > 0.1 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
+	end
+	character:SetAttribute("GatherAction", action)
+	character:SetAttribute("GatherStart", Workspace:GetServerTimeNow())
+	character:SetAttribute("GatherPeriod", period)
+end
+
+local function stopAction(player: Player)
+	busy[player] = nil
+	local character = player.Character
+	if character then
+		character:SetAttribute("GatherAction", nil)
+		character:SetAttribute("GatherStart", nil)
+		character:SetAttribute("GatherPeriod", nil)
+	end
+end
+
+local function equipPickaxe(player: Player, humanoid: Humanoid)
+	local character = player.Character
+	local held = character and character:FindFirstChildOfClass("Tool")
+	if held and held:GetAttribute("Item") == "Pickaxe" then
+		return
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	for _, tool in if backpack then backpack:GetChildren() else {} do
+		if tool:IsA("Tool") and tool:GetAttribute("Item") == "Pickaxe" then
+			humanoid:EquipTool(tool)
+			return
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Gold rocks: press E with a pickaxe and you keep striking the rock. Every
+-- strike (StrikeSeconds) gives GoldPerStrike (x2 on rich rocks) until the rock
+-- runs out of its GoldPerRock, you walk away, or you put the pickaxe away.
+-- 100 gold / 1 per strike = 100 strikes x 1.2 s = 2 minutes for a full rock.
+-- An empty rock fills up again RockRefillSeconds later (an hour).
+---------------------------------------------------------------------------
+
+type GoldRock = { Model: Model, Prompt: ProximityPrompt, Left: number, Rich: boolean, Refills: boolean }
+local goldRocks: { GoldRock } = {}
+
+local function rockLabel(rock: GoldRock)
+	rock.Prompt.ObjectText = `{rock.Left}/{G.GoldPerRock} gold{if rock.Rich then " (rich: x2)" else ""} - needs a pickaxe`
+	rock.Model:SetAttribute("GoldLeft", rock.Left)
+end
+
+local function refillRock(rock: GoldRock)
+	rock.Left = G.GoldPerRock
+	setModelVisible(rock.Model, true)
+	rock.Model:SetAttribute("Depleted", false)
+	rock.Prompt.Enabled = true
+	rockLabel(rock)
+end
+
+local function mine(rock: GoldRock, player: Player)
+	local root, humanoid = rootOf(player)
+	if not root or not humanoid or not player:GetAttribute("Faction") or rock.Left <= 0 then
+		return
+	end
+	if busy[player] then
+		return
+	end
+	if not GearService.Has(player) then
+		Notify.Send(player, "You need a pickaxe to mine gold rocks. Buy one at the General Store in town, or pick up gold pieces along the river.", "error")
+		return
+	end
+	equipPickaxe(player, humanoid)
+	local rockPos = rock.Model:GetPivot().Position
+	local startPos = root.Position
+	startAction(player, "Mine", G.StrikeSeconds, rockPos)
+	Notify.Send(player, "Mining... walk away or put the pickaxe away to stop.", "info")
+	local perStrike = G.GoldPerStrike * (if rock.Rich then G.RichMultiplier else 1)
+	local character = player.Character
+	local total = 0
+	task.spawn(function()
+		while true do
+			task.wait(G.StrikeSeconds)
+			local r, h = rootOf(player)
+			local held = character and character:FindFirstChildOfClass("Tool")
+			if not r or not h or player.Character ~= character or not rock.Model.Parent then
+				break
+			end
+			if (r.Position - startPos).Magnitude > 3 or (r.Position - rockPos).Magnitude > G.MineReach then
+				break -- walked off
+			end
+			if not held or held:GetAttribute("Item") ~= "Pickaxe" then
+				break -- put the pickaxe away
+			end
+			if rock.Left <= 0 then
+				break -- someone else finished it
+			end
+			local take = math.min(perStrike, rock.Left)
+			rock.Left -= take
+			total += give(player, "Gold", take, true)
+			rockLabel(rock)
+			if rock.Left <= 0 then
+				rock.Prompt.Enabled = false
+				rock.Model:SetAttribute("Depleted", true)
+				setModelVisible(rock.Model, false)
+				if rock.Refills then
+					task.delay(G.RockRefillSeconds, refillRock, rock)
+				end
+				break
+			end
+		end
+		stopAction(player)
+		if total > 0 then
+			Notify.Send(player, `+{total} Gold from mining{if rock.Left <= 0 then " (the rock is mined out)" else ""}`, "gain")
+		end
+	end)
+end
+
+-- A gold rock. Event rocks (Gold Rush) don't refill: the event removes them.
+local function createGoldRock(pos: Vector3, rich: boolean, refills: boolean): Model
+	local model = Instance.new("Model")
+	model.Name = if refills then "GoldRock" else "EventGoldRock"
+	model.PrimaryPart = buildGoldRock(model, pos, rich)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Mine gold"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 8
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = model.PrimaryPart
+	model:SetAttribute("Rich", rich)
+	model.Parent = nodesFolder
+	local rock: GoldRock = { Model = model, Prompt = prompt, Left = G.GoldPerRock, Rich = rich, Refills = refills }
+	rockLabel(rock)
+	if refills then
+		table.insert(goldRocks, rock)
+	end
+	prompt.Triggered:Connect(function(player)
+		mine(rock, player)
+	end)
+	return model
+end
+
+-- kind: "PowderKegs" or "PowderDepot"
 local function createPromptNode(kind: string, pos: Vector3, rich: boolean, onEmptied: (() -> ())?): Model
-	local isGold = kind == "GoldRock" or kind == "EventGoldRock"
-	local resource = if isGold then "Gold" else "Gunpowder"
 	local model = Instance.new("Model")
 	model.Name = kind
-
-	local mainPart
-	if isGold then
-		mainPart = buildGoldRock(model, pos, rich)
-	elseif kind == "PowderKegs" then
-		mainPart = buildPowderKegs(model, pos)
-	else
-		mainPart = buildPowderDepot(model, pos)
-	end
-	model.PrimaryPart = mainPart
+	model.PrimaryPart = if kind == "PowderKegs" then buildPowderKegs(model, pos) else buildPowderDepot(model, pos)
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = if isGold then "Mine gold" else "Take powder"
-	prompt.ObjectText = if rich then "Rich node (x2) - needs a pickaxe" elseif isGold then "Needs a pickaxe" else ""
+	prompt.ActionText = "Take powder"
 	prompt.HoldDuration = G.PromptHoldSeconds
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = mainPart
-
+	prompt.Parent = model.PrimaryPart
 	model:SetAttribute("Rich", rich)
-	if kind == "GoldRock" then
-		model:SetAttribute("CollectorResource", "Gold")
-		table.insert(collectorNodes, model)
-	end
 	model.Parent = nodesFolder
 
 	local usesLeft = G.UsesBeforeDepleted
@@ -187,17 +340,8 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean, onEmp
 		if not player:GetAttribute("Faction") or usesLeft <= 0 then
 			return
 		end
-		if model:GetAttribute("Occupied") then
-			Notify.Send(player, "Someone's collector is working this rock.", "error")
-			return
-		end
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.Health <= 0 then
-			return
-		end
-		if isGold and not GearService.Has(player) then
-			Notify.Send(player, "You need a pickaxe to mine gold rocks. Buy one at the General Store in town, or pick up gold pieces along the river.", "error")
+		local root = rootOf(player)
+		if not root then
 			return
 		end
 
@@ -205,7 +349,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean, onEmp
 			-- one take empties the pile: it vanishes (a new one turns up elsewhere later)
 			usesLeft = 0
 			prompt.Enabled = false
-			give(player, resource, G.PowderKegYield)
+			give(player, "Gunpowder", G.PowderKegYield)
 			model:Destroy()
 			if onEmptied then
 				onEmptied()
@@ -213,9 +357,7 @@ local function createPromptNode(kind: string, pos: Vector3, rich: boolean, onEmp
 			return
 		end
 
-		local amount = if kind == "PowderDepot" then G.PowderDepotYield else G.YieldPerGather * (if rich then G.RichMultiplier else 1)
-		give(player, resource, amount)
-
+		give(player, "Gunpowder", G.PowderDepotYield)
 		usesLeft -= 1
 		if usesLeft <= 0 then
 			prompt.Enabled = false
@@ -269,7 +411,7 @@ end
 
 -- For events (Gold Rush): adds a temporary rich gold rock. Destroy the model to remove it.
 function ResourceService.AddEventGoldRock(position: Vector3): Model
-	return createPromptNode("EventGoldRock", position, true)
+	return createGoldRock(position, true, false)
 end
 
 function ResourceService.GetCollectorNodes(): { Model }
@@ -489,7 +631,6 @@ local function goldPieceSpots(): { Vector3 }
 	for _, c in Landscape.RiverRoadCrossings() do
 		table.insert(crossings, c.Position)
 	end
-	local half = Landscape.River.Width / 2
 	local spotRng = Random.new(1849)
 	local spots = {}
 	for i = 1, G.GoldPieces do
@@ -506,6 +647,7 @@ local function goldPieceSpots(): { Vector3 }
 			local centre = a:Lerp(b, t)
 			local dir = (b - a) * Vector3.new(1, 0, 1)
 			local side = Vector3.new(-dir.Z, 0, dir.X).Unit
+			local half = Landscape.RiverWidthAt(centre.X, centre.Z) / 2
 			local offset = if inWater
 				then spotRng:NextNumber(-(half - 3), half - 3)
 				else (half + spotRng:NextNumber(2, G.GoldPieceBankDistance)) * (if spotRng:NextNumber() < 0.5 then -1 else 1)
@@ -566,11 +708,29 @@ local function createGoldPiece(spot: Vector3, respawns: boolean): BasePart
 		if not prompt.Enabled or not player:GetAttribute("Faction") then
 			return
 		end
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.Health <= 0 then
+		local root, humanoid = rootOf(player)
+		if not root or not humanoid or busy[player] or player.Character:GetAttribute("Mounted") then
 			return
 		end
+		-- Press once: kneel down and pick it up (GatherAnimation shows it). The
+		-- piece is kept for you meanwhile; you can't walk off mid-pickup.
 		prompt.Enabled = false
+		local character = player.Character
+		local walkSpeed, jumpPower, jumpHeight = humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight
+		humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight = 0, 0, 0
+		startAction(player, "PickUp", G.GoldPiecePickupSeconds, nugget.Position)
+		task.wait(G.GoldPiecePickupSeconds)
+		local stillThere = player.Parent ~= nil and player.Character == character and humanoid.Health > 0
+		if humanoid.Parent and humanoid.WalkSpeed == 0 then
+			humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight = walkSpeed, jumpPower, jumpHeight
+		end
+		stopAction(player)
+		if not stillThere or not nugget.Parent then
+			if nugget.Parent then
+				prompt.Enabled = true -- knocked out mid-pickup: it's still there for someone else
+			end
+			return
+		end
 		give(player, "Gold", G.GoldPieceYield)
 		if not respawns then
 			nugget:Destroy()
@@ -591,21 +751,22 @@ function ResourceService.Init()
 	goldPiecesFolder.Name = "GoldPieces"
 	goldPiecesFolder.Parent = nodesFolder
 	GearService.Init() -- the pickaxe and its shop
+	MineService.Init() -- gold mines at the diggings
 
 	-- Gold: mostly along the south bank of the river, a few in Settler Valley
 	for _ = 1, G.GoldRiverNodes do
 		local p = flatSpot(isGoldBank, 6)
 		if p then
-			createPromptNode("GoldRock", p, false)
+			createGoldRock(p, false, true)
 		end
 	end
 	for _ = 1, G.GoldSettlerNodes do
-		createPromptNode("GoldRock", Zones.RandomPointInFaction("Settlers", rng), false)
+		createGoldRock(Zones.RandomPointInFaction("Settlers", rng), false, true)
 	end
 	-- the rich vein (double)
 	for i = 1, G.RichGoldNodes do
 		local a = (i / G.RichGoldNodes) * math.pi * 2
-		createPromptNode("GoldRock", G.GoldVein + Vector3.new(math.cos(a), 0, math.sin(a)) * 14, true)
+		createGoldRock(G.GoldVein + Vector3.new(math.cos(a), 0, math.sin(a)) * 14, true, true)
 	end
 
 	-- Powder kegs: mostly in the badlands, the rest in the desert and sagebrush
@@ -663,6 +824,18 @@ function ResourceService.AdminSpawnGoldPiece(position: Vector3): BasePart
 	local piece = createGoldPiece(position, false)
 	piece:SetAttribute("AdminSpawned", true)
 	return piece
+end
+
+-- Admin console: fill every mined-out (or half-mined) gold rock right now.
+function ResourceService.RefillGoldRocks(): number
+	local n = 0
+	for _, rock in goldRocks do
+		if rock.Left < G.GoldPerRock then
+			n += 1
+			refillRock(rock)
+		end
+	end
+	return n
 end
 
 -- Admin console: bring back every picked-up river gold piece right now.

@@ -38,6 +38,7 @@ local LootService = require(script.Parent.LootService)
 local CosmeticService = require(script.Parent.CosmeticService)
 local BaseService = require(script.Parent.BaseService)
 local GearService = require(script.Parent.GearService)
+local MineService = require(script.Parent.MineService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local A = Config.Admin
@@ -608,6 +609,27 @@ add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of 
 	end
 	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
 end, { "nugget", "nuggets" })
+
+add("refillrocks", "refillrocks", "Fill every mined-out gold rock back up to 100 gold now", function()
+	local n = ResourceService.RefillGoldRocks()
+	return true, `Refilled {n} gold rock{if n == 1 then "" else "s"}.`
+end)
+
+add("mine", "mine [fill|release]", "Get the nearest free gold mine at the diggings for free, fill your mines, or give them up", function(player, args)
+	local what = string.lower(args[1] or "")
+	if what == "fill" then
+		local n = MineService.AdminFill(player)
+		return n > 0, if n > 0 then `Filled {n} mine{if n == 1 then "" else "s"}. Hold E at the sign to collect.` else "You don't own a mine. Type 'mine' to get one."
+	elseif what == "release" then
+		local n = MineService.AdminRelease(player)
+		return true, `Put {n} mine{if n == 1 then "" else "s"} back up for sale.`
+	end
+	if not player:GetAttribute("Faction") then
+		return false, "Pick a faction first."
+	end
+	local root = rootOf(player)
+	return MineService.AdminGiveNearest(player, if root then root.Position else Vector3.zero)
+end, { "mines" })
 
 add("refillgold", "refillgold", "Bring back every picked-up gold piece along the river now", function()
 	local n = ResourceService.RefillGoldPieces()

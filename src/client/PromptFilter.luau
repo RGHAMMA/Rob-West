@@ -27,6 +27,9 @@ local function shouldShow(prompt: ProximityPrompt): boolean
 		return ownerId == player.UserId
 	elseif audience == "NotOwner" then
 		return ownerId ~= player.UserId
+	elseif audience == "OtherFaction" then
+		-- anyone from a different faction than the owner's (e.g. jumping a mine's claim)
+		return ownerId ~= nil and ownerId ~= player.UserId and prompt:GetAttribute("OwnerFaction") ~= myFaction
 	elseif audience == "Enemy" then
 		if ownerId == player.UserId or (player:GetAttribute("Dynamite") or 0) < 1 then
 			return false
