@@ -56,6 +56,7 @@ local ARROW_SPEED = 220
 -- Aiming down the sights (right mouse / L2 / Aim button) multiplies spread by this
 local ADS_SPREAD = 0.4
 local lastHitBy: { [Player]: { Attacker: Player, Time: number } } = {}
+local wagonWarned: { [Player]: number } = {} -- when we last told a Settler not to shoot a wagon guard
 
 type Target = { Kind: string, Model: Model, Humanoid: Humanoid? }
 
@@ -123,6 +124,19 @@ local function applyHit(attacker: Player, target: Target, damage: number, kind: 
 	end
 	if target.Model:GetAttribute("Lawman") then
 		LawService.OnLawmanHit(attacker)
+	end
+	-- Settlers don't attack supply wagons (they trade with them instead)
+	if target.Model:GetAttribute("WagonGuard") then
+		local faction = attacker:GetAttribute("Faction")
+		local trade = faction and Config.Wagons.Trade[faction]
+		if trade and trade.CanRaid == false then
+			local last = wagonWarned[attacker]
+			if not last or os.clock() - last > 5 then
+				wagonWarned[attacker] = os.clock()
+				Notify.Send(attacker, `{faction} don't attack supply wagons. Press T next to one to trade.`, "error")
+			end
+			return false
+		end
 	end
 	target.Model:SetAttribute("LastHitByUserId", attacker.UserId)
 	humanoid:TakeDamage(damage)
@@ -487,6 +501,7 @@ function CombatService.Init()
 		lastAttackAt[player] = nil
 		lastThrowAt[player] = nil
 		lastHitBy[player] = nil
+		wagonWarned[player] = nil
 	end)
 end
 

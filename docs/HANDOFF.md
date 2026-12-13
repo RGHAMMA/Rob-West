@@ -100,7 +100,12 @@ The README's "How the code is laid out" section has one line per file.
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
 so bandits and random loot never drop it), raids take from the load, killing the
-guard breaks the wagon down for looting.
+guard breaks the wagon down for looting. Settlers (gold) and Warriors (hide)
+can trade with wagons (`Config.Wagons.Trade`, client `WagonTradeUi`, remote
+`WagonTrade`); the wagon stops while anyone trades. Settlers can't raid or shoot
+guards; Warriors who raid or shoot a wagon they traded with become wanted
+(`WagonService.Betrayed`). Raids take 2-4 gunpowder and 1-2 metal; paid gold and
+hide sit in the wagon's load and drop when it's looted.
 
 Not built yet: NPC traders and base tiers 3 to 8.
 

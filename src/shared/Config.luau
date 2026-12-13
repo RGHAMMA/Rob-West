@@ -665,8 +665,22 @@ Config.Wagons = {
 	-- What each wagon carries, rolled fresh for every wagon (min, max).
 	Gunpowder = { 10, 20 },
 	Metal = { 5, 10 },
-	-- One raid on a moving wagon takes this much (or whatever is left) out of its stock.
-	RaidTake = { Gunpowder = 3, Metal = 2 },
+	-- One raid on a moving wagon grabs a random amount of each (min, max), or
+	-- whatever is left: 2 to 4 gunpowder and 1 to 2 metal, so 3 to 6 in all.
+	RaidTake = { Gunpowder = { 2, 4 }, Metal = { 1, 2 } },
+	-- Trading with a wagon (press T next to it, anywhere on its trip). The wagon
+	-- stops while anyone trades with it and rolls on when they're done. What you
+	-- pay goes into the wagon's load, so it can be looted if the wagon breaks down.
+	-- Prices are per 1 gunpowder / 1 metal, paid in Currency.
+	-- CanRaid = false: that faction can't raid the wagon or shoot its guard.
+	-- Warriors can, but raiding or attacking a wagon you've traded with makes you wanted.
+	-- Factions not listed here (Outlaws) can't trade, only raid.
+	Trade = {
+		Settlers = { Currency = "Gold", Prices = { Gunpowder = 1, Metal = 2 }, CanRaid = false },
+		Warriors = { Currency = "Hide", Prices = { Gunpowder = 3, Metal = 5 }, CanRaid = true },
+	},
+	TradeDistance = 18, -- walk further than this from the wagon and the trade ends
+	TradeIdleSeconds = 60, -- the trade ends if you don't buy anything for this long
 	-- Kill the guard and the wagon breaks down: the horse bolts and anyone can
 	-- loot everything left in it. The wreck disappears after this long.
 	BrokenDespawnSeconds = 180,
