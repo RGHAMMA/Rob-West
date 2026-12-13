@@ -300,6 +300,7 @@ local function regrow(tree: Model)
 	if state.Stump then
 		state.Stump:Destroy()
 	end
+	tree:SetAttribute("Felled", nil)
 	tree.Parent = if state.Parent and state.Parent.Parent then state.Parent else Workspace
 	trees[tree] = nil
 end
@@ -308,6 +309,7 @@ end
 local function fell(tree: Model, trunk: BasePart, awayFrom: Vector3)
 	local state = stateOf(tree)
 	state.Down = true
+	tree:SetAttribute("Felled", true) -- clients drop the "Chop tree" prompt straight away
 	state.Parent = tree.Parent
 	state.Pivot = tree:GetPivot()
 	state.Collide = {}
