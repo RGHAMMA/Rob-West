@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ui = require(script.Parent.Ui)
 local MapScreen = require(script.Parent.MapScreen)
 local InventoryMenu = require(script.Parent.InventoryMenu)
+local CameraLock = require(script.Parent.CameraLock)
 
 local player = Players.LocalPlayer
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -260,6 +261,12 @@ local function runLocal(name: string, args: { string }): (boolean?, string?)
 	elseif name == "clicktp" then
 		setClickTp(not clickTp)
 		return true, if clickTp then "Click-teleport on: hold Ctrl and click where you want to go." else "Click-teleport off."
+	elseif name == "mouselock" then
+		CameraLock.SetEnabled(not CameraLock.IsEnabled())
+		setToggleLook("mouselock", CameraLock.IsEnabled())
+		return true, if CameraLock.IsEnabled()
+			then "Mouse lock on: the camera follows the mouse (Alt frees the cursor)."
+			else "Mouse lock off: hold right-click to turn the camera, like before."
 	elseif name == "map" then
 		MapScreen.SetOpen(true)
 		return true, "Map open: click anywhere on it to teleport there."
@@ -515,6 +522,8 @@ local function build()
 
 	-- Me
 	addButton(mePage, "Fly", "fly", "fly")
+	addButton(mePage, "Mouse lock", "mouselock", "mouselock")
+	setToggleLook("mouselock", CameraLock.IsEnabled())
 	addButton(mePage, "Noclip", "noclip", "noclip")
 	addButton(mePage, "God mode", "god", "god")
 	setToggleLook("god", player:GetAttribute("AdminGod") == true)
