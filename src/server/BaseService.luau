@@ -22,7 +22,9 @@
 	on its tier). Each blast makes the bomber wanted (BaseService.Attacked).
 	Unfinished damage wears off after a while. Once busted, other factions can
 	loot it (E, no wanted level) until its loot cap is taken, then it closes.
-	It can't be dynamited again until the owner repairs it (F at the base).
+	It can't be dynamited again until the owner repairs it (F at the base: 30
+	seconds of work that picks up where you left off if you step away). The
+	owner can repair any time, which shuts raiders caught in the act out.
 	  Owner online:  one busting gives up 10% of each stashed resource and one
 	                 random stashed weapon.
 	  Owner offline: each looting visit takes 3% of the stash as it was at
@@ -55,6 +57,7 @@ local LootService = require(script.Parent.LootService)
 local NitroService = require(script.Parent.NitroService)
 local FilteredPrompt = require(script.Parent.FilteredPrompt)
 local BaseModels = require(script.Parent.BaseModels)
+local LongAction = require(script.Parent.LongAction)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local B = Config.Bases
@@ -85,6 +88,9 @@ type Raid = {
 	Mode: string, -- "Online" or "Offline": the rules at the moment it was busted
 	LootLeft: { [string]: number }, -- online mode
 	WeaponsLeft: number,
+	-- repairing: paid once, then the seconds done so far are kept if you step away
+	RepairPaid: boolean,
+	RepairDone: number,
 }
 
 type Offline = {
@@ -144,7 +150,7 @@ local function isOffline(b: Base): boolean
 end
 
 local function emptyRaid(): Raid
-	return { Hits = 0, HitAt = 0, Fused = false, Busted = false, LootOpen = false, Mode = "Online", LootLeft = {}, WeaponsLeft = 0 }
+	return { Hits = 0, HitAt = 0, Fused = false, Busted = false, LootOpen = false, Mode = "Online", LootLeft = {}, WeaponsLeft = 0, RepairPaid = false, RepairDone = 0 }
 end
 
 local function copy(t: { [string]: number }): { [string]: number }
@@ -406,7 +412,7 @@ local function refreshPrompts(b: Base)
 	end
 	if p.Repair then
 		p.Repair:SetAttribute("Active", b.Raid.Busted)
-		p.Repair.ObjectText = Inventory.CostText(repairCost(b.Tier))
+		p.Repair.ObjectText = if b.Raid.RepairPaid then `{math.floor(b.Raid.RepairDone)} of {R.RepairSeconds} s done` else `{Inventory.CostText(repairCost(b.Tier))}, {R.RepairSeconds} s`
 	end
 	if p.Stock then
 		local days = daysLeft(b)
@@ -1042,18 +1048,48 @@ end
 
 repair = function(player: Player)
 	local b = baseOf(player)
-	if not b or not b.Raid.Busted then
+	if not b or not b.Raid.Busted or not LongAction.CanStart(player) then
 		return
 	end
-	local cost = repairCost(b.Tier)
-	if not Inventory.Spend(player, cost) then
-		Notify.Send(player, `Repairing your base costs {Inventory.CostText(cost)}.`, "error")
+	local raid = b.Raid
+	if not raid.RepairPaid then
+		local cost = repairCost(b.Tier)
+		if not Inventory.Spend(player, cost) then
+			Notify.Send(player, `Repairing your base costs {Inventory.CostText(cost)}.`, "error")
+			return
+		end
+		raid.RepairPaid = true
+	end
+	local total = R.RepairSeconds
+	local left = math.max(1, math.ceil(total - raid.RepairDone))
+	local core = (b.Parts :: BaseModels.Built).Core
+	LongAction.Run(player, {
+		Action = "Haul",
+		Period = 2.6,
+		Seconds = 1,
+		Rounds = left,
+		Text = function()
+			return `Repairing your base ({math.floor(raid.RepairDone)} of {total} s)`
+		end,
+		FaceTowards = core.Position,
+		KeepGoing = function()
+			return bases[b.UserId] == b and b.Raid == raid and raid.Busted
+		end,
+		OnRound = function()
+			raid.RepairDone = math.min(total, raid.RepairDone + 1)
+		end,
+	})
+	if b.Raid ~= raid or not raid.Busted then
 		return
 	end
-	b.Raid = emptyRaid()
-	publish(b)
-	refreshPrompts(b)
-	Notify.Send(player, "Base repaired. It can't be looted any more.", "gain")
+	if raid.RepairDone >= total then
+		b.Raid = emptyRaid()
+		publish(b)
+		refreshPrompts(b)
+		Notify.Send(player, "Base repaired. Raiders can't loot it any more.", "gain")
+	else
+		Notify.Send(player, `Repair paused at {math.floor(raid.RepairDone)} of {total} seconds. Come back to finish it.`)
+	end
 end
 
 ---------------------------------------------------------------------------

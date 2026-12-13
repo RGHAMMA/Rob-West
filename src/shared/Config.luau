@@ -557,7 +557,11 @@ Config.Bases = {
 		OfflineMaxVisits = 5,
 		OfflineMaxFraction = 0.15,
 		OfflineMaxWeapons = 1,
-		-- Repair: 5 lumber per tier (at most 20), plus 5 metal from tier 5 up
+		-- Repair: 5 lumber per tier (at most 20), plus 5 metal from tier 5 up,
+		-- paid when you start. The owner can repair any time (even mid-raid,
+		-- which shuts the raiders out). It takes RepairSeconds of work; step
+		-- away and it picks up where you left off.
+		RepairSeconds = 30,
 		RepairLumberPerTier = 5,
 		RepairLumberMax = 20,
 		RepairMetal = 5,
