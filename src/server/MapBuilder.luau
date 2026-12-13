@@ -1002,6 +1002,8 @@ local function buildTrackBed(map: Folder)
 	local top = Config.Train.TrackBedHeight
 	local half = Config.Map.GroundSize / 2 + 20
 	local step = 12
+	local slope = 5 -- width of each sloped side (you can walk up it)
+	local gravel = Color3.fromRGB(120, 108, 96)
 	for d = 0, Landscape.RailwayLength - 1, step do
 		local a = Landscape.RailwayAt(d)
 		local b = Landscape.RailwayAt(math.min(d + step, Landscape.RailwayLength))
@@ -1015,10 +1017,23 @@ local function buildTrackBed(map: Folder)
 				Name = "Ballast",
 				Size = Vector3.new(9, top + 1, length + 0.6),
 				CFrame = cf * CFrame.new(0, (top - 1) / 2, 0),
-				Color = Color3.fromRGB(120, 108, 96),
+				Color = gravel,
 				Material = Enum.Material.Slate,
 				Parent = bed,
 			})
+			-- sloped sides down to the ground (a wedge's slope faces its front)
+			for _, side in { -1, 1 } do
+				local outward = cf.RightVector * side
+				local centre = cf.Position + outward * (4.5 + slope / 2) + Vector3.new(0, (top - 1) / 2, 0)
+				Parts.Make("WedgePart", {
+					Name = "Embankment",
+					Size = Vector3.new(length + 0.6, top + 1, slope),
+					CFrame = CFrame.lookAt(centre, centre + outward),
+					Color = gravel,
+					Material = Enum.Material.Ground,
+					Parent = bed,
+				})
+			end
 			-- Make sure no terrain pokes up through the track
 			terrain:FillBlock(cf * CFrame.new(0, top + 6, 0), Vector3.new(14, 12, length + 1), Enum.Material.Air)
 		end

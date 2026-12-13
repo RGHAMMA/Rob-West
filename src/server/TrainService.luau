@@ -108,8 +108,8 @@ local function buildTrack()
 	local sideSign = if stationCf.RightVector:Dot(toTown) > 0 then 1 else -1
 	local platform = Parts.Block({
 		Name = "StationPlatform",
-		Size = Vector3.new(8, 2, 40),
-		CFrame = stationCf * CFrame.new(sideSign * 9, 0, 0),
+		Size = Vector3.new(8, 2 + Config.Train.TrackBedHeight, 40), -- reaches down to the ground beside the embankment
+		CFrame = stationCf * CFrame.new(sideSign * 9, -Config.Train.TrackBedHeight / 2, 0),
 		Color = Color3.fromRGB(140, 100, 65),
 		Material = Enum.Material.WoodPlanks,
 		Parent = railFolder,

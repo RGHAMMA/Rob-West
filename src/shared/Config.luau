@@ -112,7 +112,7 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 4,
+	LayoutVersion = 5,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -121,7 +121,8 @@ Config.Map = {
 ---------------------------------------------------------------------------
 
 Config.Gathering = {
-	-- Gold rocks: mostly along the south bank of the river, a few in Settler Valley.
+	-- Gold rocks: only in the south-west quarter of the map: along the south bank
+	-- of the river there, a few in Settler Valley and the rich vein.
 	-- Mining: press E with a pickaxe and you keep striking the rock. Each strike
 	-- (every 1.2 s) gives 1 gold, so a full rock (100 gold) takes 100 strikes =
 	-- 2 minutes. Rich rocks give 2 per strike: 100 gold in 1 minute.
@@ -143,8 +144,8 @@ Config.Gathering = {
 	GoldPieces = 100,
 	GoldPieceYield = 1,
 	GoldPieceRespawnSeconds = 300, -- each spot gets a new piece 5 minutes after pickup
-	GoldPiecesInWater = 0.4, -- the rest lie on the banks
-	GoldPieceBankDistance = 22, -- how far up the bank they can be
+	GoldPiecesInWater = 0.6, -- the rest lie on the muddy bank right at the water's edge
+	GoldPieceBankDistance = 4, -- how far from the water's edge (the mud strip, not the grass)
 	GoldPiecePickupSeconds = 3, -- press once: you kneel and pick it up
 	PromptHoldSeconds = 1.2,
 	YieldPerGather = 2,
@@ -306,15 +307,17 @@ Config.Combat = {
 ---------------------------------------------------------------------------
 
 -- Gold mines: passive gold now comes from mines you buy (not collectors on
--- gold rocks). Mine plots sit around two hilly diggings next to Settler Valley:
+-- gold rocks). Mine plots are tucked into two patches of hill country near
+-- Settler Valley (one just across the river, one to the south-east):
 -- anyone can buy one, but the Settlers live closest. Players from another
 -- faction can jump a mine's claim by holding the prompt at it.
 Config.Mines = {
 	Areas = {
-		{ Key = "NorthDiggings", Name = "North Diggings", Center = at(-770, 290), Radius = 55 * MAP_SCALE },
-		{ Key = "SouthEastDiggings", Name = "South-East Diggings", Center = at(-600, 720), Radius = 80 * MAP_SCALE },
+		-- across the river from Settler Valley (north bank), the bigger one
+		{ Key = "NorthDiggings", Name = "North Diggings", Center = at(-1000, 160), Radius = 95 * MAP_SCALE, Plots = 6, Hills = 7 },
+		-- out in the hill country south-east of the valley
+		{ Key = "SouthEastDiggings", Name = "South-East Diggings", Center = at(-640, 930), Radius = 90 * MAP_SCALE, Plots = 4, Hills = 7 },
 	},
-	PlotsPerArea = 4,
 	PlotRadius = 9, -- flat pad for each mine
 	Cost = { Gold = 50, Meat = 10, Hide = 10, Gunpowder = 30 },
 	MaxPerPlayer = 2,
@@ -499,7 +502,7 @@ Config.Train = {
 	-- west side of the river, crosses it, swings east past town and leaves through
 	-- the desert. Its route is in Shared/Landscape (Landscape.Railway).
 	TrackClearance = 14, -- no bases or collectors this close to the rails
-	TrackBedHeight = 1.2, -- the gravel bed the rails sit on (keeps them above the grass)
+	TrackBedHeight = 3, -- the railway runs on a raised gravel embankment this high (sloped sides)
 	Speed = 42, -- studs per second: a horse can catch it, running (32) is hard
 
 	GuardsPerCar = 2,

@@ -588,15 +588,21 @@ Landscape.MinePlots = {} -- { Area, Index, Position, Facing (towards the hill) }
 for areaIndex, area in Config.Mines.Areas do
 	local c, r = area.Center, area.Radius
 	local rng = Random.new(500 + areaIndex)
-	-- a big hill in the middle and a few smaller ones around it
-	table.insert(Landscape.Hills, { X = c.X, Z = c.Z, Radius = r * 0.75, Height = 30, Name = area.Name })
-	for k = 1, 3 do
-		local a = (k / 3) * math.pi * 2 + rng:NextNumber(-0.4, 0.4)
-		local d = r * rng:NextNumber(0.55, 0.75)
-		table.insert(Landscape.Hills, { X = c.X + math.cos(a) * d, Z = c.Z + math.sin(a) * d, Radius = r * 0.45, Height = rng:NextNumber(16, 22) })
+	-- hill country: a big hill in the middle, a ring of hills around it and a
+	-- few more beyond, so the mines are tucked in among them
+	table.insert(Landscape.Hills, { X = c.X, Z = c.Z, Radius = r * 0.7, Height = 34, Name = area.Name })
+	for k = 1, area.Hills do
+		local a = (k / area.Hills) * math.pi * 2 + rng:NextNumber(-0.35, 0.35)
+		local d = r * (if k % 2 == 0 then rng:NextNumber(0.95, 1.25) else rng:NextNumber(0.6, 0.8))
+		table.insert(Landscape.Hills, {
+			X = c.X + math.cos(a) * d,
+			Z = c.Z + math.sin(a) * d,
+			Radius = r * rng:NextNumber(0.38, 0.5),
+			Height = rng:NextNumber(18, 28),
+		})
 	end
-	-- mine plots around the foot of the hills, each facing in towards them
-	local n = Config.Mines.PlotsPerArea
+	-- mine plots cut into the slopes between the hills, each facing in towards the middle
+	local n = area.Plots
 	for k = 1, n do
 		local a = (k - 0.5) / n * math.pi * 2 + 0.3
 		local p = Vector3.new(c.X + math.cos(a) * r * 0.62, 0, c.Z + math.sin(a) * r * 0.62)
@@ -757,6 +763,16 @@ end
 	hill or dropped in the river. With rocksOnly, gentle hills don't count (for
 	scenery, which can sit on hills).
 ]]
+-- True if (position) is on Devil's Tower, a butte or a mesa (within margin studs).
+function Landscape.IsOnRock(position: Vector3, margin: number?): boolean
+	for _, r in Landscape.Rocks do
+		if flatDistance(position.X, position.Z, r.X, r.Z) < Landscape.ApronOf(r) + (margin or 0) then
+			return true
+		end
+	end
+	return false
+end
+
 function Landscape.IsOnFeature(position: Vector3, margin: number?, rocksOnly: boolean?): boolean
 	local m = margin or 0
 	local x, z = position.X, position.Z
