@@ -28,6 +28,7 @@ local WeaponService = require(script.Parent.WeaponService)
 local HorseService = require(script.Parent.HorseService)
 local NitroService = require(script.Parent.NitroService)
 local BotService = require(script.Parent.BotService)
+local NpcOutfits = require(script.Parent.NpcOutfits)
 local BanditService = require(script.Parent.BanditService)
 local LawService = require(script.Parent.LawService)
 local ResourceService = require(script.Parent.ResourceService)
@@ -395,6 +396,29 @@ add("bot", "bot <warriors|settlers|outlaws> [count]", "Spawn faction bots in fro
 	end
 	return true, `Spawned {n} {faction} bot{if n == 1 then "" else "s"}.`
 end, { "bots" })
+
+add("outfits", "outfits <warriors|settlers|outlaws>", "Spawn one bot in each of a faction's outfits, in a row in front of you", function(player, args)
+	local faction = match(args[1], Config.FactionOrder)
+	if not faction then
+		return false, "Which faction? Warriors, Settlers or Outlaws."
+	end
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local seen, list = {}, {}
+	for _, variant in NpcOutfits.Variants[faction] do
+		if not seen[variant] then
+			seen[variant] = true
+			table.insert(list, variant)
+		end
+	end
+	for i, variant in list do
+		local spot = spotInFront(root, 14) + root.CFrame.RightVector * ((i - (#list + 1) / 2) * 5)
+		BotService.AdminSpawn(faction, spot + Vector3.new(0, 3, 0), variant)
+	end
+	return true, `Spawned {table.concat(list, ", ")}. (Other factions' bots will shoot you.)`
+end)
 
 add("bandit", "bandit [count]", "Spawn bandits in front of you (they shoot, don't chase)", function(player, args)
 	local root = rootOf(player)

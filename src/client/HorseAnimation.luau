@@ -2,6 +2,8 @@
 	HorseAnimation: horse gaits and the riding pose, made in code (no animation
 	uploads needed).
 
+	  - Deer and buffalo (tagged "Gaited" by AnimalModels) use the same gaits,
+	    with their legs cycling faster for their size (StrideScale attribute).
 	  - Horses: legs, neck and tail swing on Motor6D joints that HorseService
 	    builds into every horse. How fast a horse is moving picks the gait:
 	      standing  - still legs, a slow tail swish and the odd head dip
@@ -21,6 +23,7 @@
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
 
 local HorseAnimation = {}
 
@@ -49,6 +52,7 @@ type HorseState = {
 	Speed: number,
 	Phase: number,
 	Clock: number,
+	StrideScale: number,
 }
 
 local horses: { [Model]: HorseState } = {}
@@ -78,7 +82,14 @@ local function setupHorse(model: Model): HorseState?
 	if not joints.FrontLeftHip then
 		return nil -- an older horse without joints
 	end
-	return { Joints = joints, LastPos = nil, Speed = 0, Phase = 0, Clock = math.random() * 10 }
+	return {
+		Joints = joints,
+		LastPos = nil,
+		Speed = 0,
+		Phase = 0,
+		Clock = math.random() * 10,
+		StrideScale = model:GetAttribute("StrideScale") or 1,
+	}
 end
 
 local function gaitFor(speed: number): string?
@@ -111,7 +122,8 @@ local function animateHorse(model: Model, state: HorseState, dt: number)
 	state.Clock += dt
 
 	local j = state.Joints
-	local gait = gaitFor(state.Speed)
+	local speed = state.Speed * state.StrideScale -- small legs cycle faster
+	local gait = gaitFor(speed)
 	if not gait then
 		state.Phase = 0
 		for _, leg in LEGS do
@@ -121,9 +133,9 @@ local function animateHorse(model: Model, state: HorseState, dt: number)
 			end
 		end
 		if j.NeckJoint then
-			-- a slow graze every few seconds
+			-- a slow graze every few seconds (negative pitch lowers the head)
 			local graze = math.max(0, math.sin(state.Clock * 0.5)) ^ 4
-			j.NeckJoint.Transform = CFrame.Angles(rad(35 * graze), 0, 0)
+			j.NeckJoint.Transform = CFrame.Angles(rad(-40 * graze), 0, 0)
 		end
 		if j.TailJoint then
 			j.TailJoint.Transform = CFrame.Angles(0, 0, rad(12 * math.sin(state.Clock * 1.7)))
@@ -131,7 +143,7 @@ local function animateHorse(model: Model, state: HorseState, dt: number)
 		return
 	end
 
-	state.Phase = (state.Phase + dt * state.Speed / STRIDE[gait]) % 1
+	state.Phase = (state.Phase + dt * speed / STRIDE[gait]) % 1
 	local swing = SWING[gait]
 	for _, leg in LEGS do
 		local t = (state.Phase + TIMING[gait][leg]) * math.pi * 2
@@ -263,6 +275,15 @@ function HorseAnimation.Start()
 		if model:IsA("Model") then
 			horses[model] = nil
 		end
+	end)
+
+	-- deer and buffalo
+	CollectionService:GetInstanceAddedSignal("Gaited"):Connect(track)
+	for _, model in CollectionService:GetTagged("Gaited") do
+		track(model)
+	end
+	CollectionService:GetInstanceRemovedSignal("Gaited"):Connect(function(model)
+		horses[model :: Model] = nil
 	end)
 
 	RunService.PreSimulation:Connect(function(dt)

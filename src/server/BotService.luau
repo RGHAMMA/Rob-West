@@ -79,9 +79,9 @@ end
 
 local onBotDied: (Bot) -> ()
 
-local function spawnBot(faction: string, at: Vector3?, admin: boolean?)
+local function spawnBot(faction: string, at: Vector3?, admin: boolean?, variant: string?)
 	local description = Instance.new("HumanoidDescription")
-	local look = NpcOutfits.Describe(faction, rng, description)
+	local look = NpcOutfits.Describe(faction, rng, description, variant)
 	local ok, model = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
 	end)
@@ -367,8 +367,9 @@ end
 
 -- Spawns an extra bot at a spot. It doesn't count towards the 10-per-faction
 -- top-up, so the balancer won't send it away, and it doesn't come back after dying.
-function BotService.AdminSpawn(faction: string, at: Vector3)
-	spawnBot(faction, at, true)
+-- variant picks the outfit (see NpcOutfits.Variants); random if nil.
+function BotService.AdminSpawn(faction: string, at: Vector3, variant: string?)
+	spawnBot(faction, at, true, variant)
 end
 
 -- Removes every bot spawned from the admin console. Returns how many.
