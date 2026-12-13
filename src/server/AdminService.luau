@@ -230,6 +230,21 @@ local function buildPlaces()
 			return herd + Vector3.new(0, 0, 25)
 		end)
 	end
+	addPlace("BuffaloHills", function()
+		for _, h in Landscape.Hills do
+			if h.Name == Config.Gathering.BuffaloHillsName then
+				return Vector3.new(h.X, 0, h.Z + h.Radius + 20) -- at the foot, south side
+			end
+		end
+		return Config.Gathering.BuffaloHerds[1]
+	end)
+	-- the buffalo herds placed at random (round the hills, prairie, sagebrush)
+	for _, name in ResourceService.ExtraHerdNames() do
+		addPlace(name, function()
+			local spot = ResourceService.ExtraHerdSpot(name)
+			return if spot then spot + Vector3.new(0, 0, 25) else Config.Gathering.BuffaloHerds[1]
+		end)
+	end
 	-- Where the powder wagons come in from (desert edge) and where they sell.
 	addPlace("PickaxeShop", function()
 		return GearService.ShopPosition() * 0.8
@@ -485,6 +500,14 @@ add("animal", "animal <deer|buffalo> [count]", "Spawn animals to hunt (deer drop
 		table.insert(adminSpawned, ResourceService.AdminSpawnAnimal(kind, spotInFront(root, 14 + i * 5)))
 	end
 	return true, `Spawned {n} {kind}.`
+end)
+
+add("charge", "charge", "The nearest buffalo (within 300 studs) charges you. 4 hits kill from full health", function(player)
+	return ResourceService.AdminChargeNearest(player)
+end)
+
+add("animals", "animals", "Count the deer and buffalo in each area, and how many are running or charging", function()
+	return true, ResourceService.AnimalReport()
 end)
 
 -- A target dummy: stands still, can't fight back, heals itself after a few

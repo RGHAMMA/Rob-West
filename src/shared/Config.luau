@@ -153,17 +153,49 @@ Config.Gathering = {
 	NodeRespawnSeconds = 45,
 
 	-- Game animals: shoot or stab them for meat and hides.
-	-- Deer live in the forest; buffalo in herds on the prairie north of the river.
-	Deer = 14,
+	-- Spawn areas are named by biome (keys of Landscape.Biomes) or by a named
+	-- hill, so they follow the map if it's resized.
+	-- Deer: mostly in the forest, some on the prairie and sagebrush flats.
+	Deer = 22,
+	DeerSpawnShare = { Forest = 0.65, Prairie = 0.2, Scrub = 0.15 }, -- fraction of Deer in each biome
 	DeerHealth = 30,
 	DeerDrops = { Meat = 1, Hide = 1 },
+	-- Buffalo: mostly around Buffalo Hills, a few herds elsewhere on the
+	-- prairie and sagebrush flats. BuffaloHerds are the two fixed big herds by
+	-- Buffalo Hills (flat ground is kept clear for them).
 	BuffaloHerds = { at(60, -640), at(-330, -420) },
 	BuffaloPerHerd = 4,
+	BuffaloHillsName = "Buffalo Hills", -- a hill in Landscape.Hills
+	BuffaloExtraHerds = {
+		-- Near = a named hill: the herd lands within Within (x map scale) of it, off its slopes
+		{ Near = "Buffalo Hills", Within = 220, Count = 1, Size = 4 },
+		{ Biome = "Prairie", Count = 1, Size = 3 },
+		{ Biome = "Scrub", Count = 1, Size = 3 },
+	},
 	BuffaloHealth = 120, -- big and tough
 	BuffaloScale = 1.15, -- size multiplier for the buffalo model
 	BuffaloDrops = { Meat = 2, Hide = 2 },
 	AnimalRespawnSeconds = 30,
 	AnimalWanderRadius = 30,
+	-- Running away. Players walk at Config.WalkSpeed (32); the slowest horse
+	-- (Common) is 1.5x that (48).
+	AnimalWalkSpeed = 6,
+	DeerRunSpeed = 40, -- faster than a player on foot, slower than any horse
+	BuffaloRunSpeed = 28, -- slightly slower than a player on foot
+	DeerSightRange = 70, -- deer bolt when a non-Warrior player comes this close
+	BuffaloSightRange = 50,
+	FleeSeconds = 4, -- keeps running this long after the last scare
+	ShotFleeSeconds = 6, -- after being hit (by anyone, Warriors too)
+	FleeLeash = 220, -- won't run further than this from home; curves back instead
+	-- A shot buffalo may turn and charge whoever hit it
+	BuffaloChargeChance = 0.5,
+	BuffaloChargeSpeed = 30, -- still a touch slower than a player on foot, so you can get away
+	BuffaloChargeSeconds = 10, -- gives up after this and runs off
+	BuffaloHitRange = 8,
+	BuffaloHitCooldown = 1.5,
+	-- Each hit takes this share of a player's max health: 4 hits kill from
+	-- full (3 leave about a fifth, allowing for natural healing).
+	BuffaloHitShare = 0.27,
 
 	-- Contested rich gold vein on the south bank gives double
 	RichMultiplier = 2,
