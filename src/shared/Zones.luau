@@ -41,7 +41,7 @@ function Zones.RandomPointInFaction(factionName: string, rng: Random, minRadius:
 	local faction = Config.Factions[factionName]
 	local center = faction.Center
 	local lo = minRadius or (Config.Map.FactionCampRadius + 10)
-	local hi = maxRadius or (faction.AreaRadius * 1.3)
+	local hi = maxRadius or Landscape.FactionReach(factionName)
 	local fallback = center + Vector3.new(lo, 0, 0)
 	for _ = 1, 60 do
 		local r = math.sqrt(rng:NextNumber(lo * lo / (hi * hi), 1)) * hi

@@ -162,10 +162,16 @@ local function drawTerrain()
 			local x, z = toWorld((col + 0.5) / CELLS, (row + 0.5) / CELLS)
 			local biome = Landscape.Biomes[Landscape.BiomeAt(x, z)]
 			local base = if biome then biome.Color else Color3.fromRGB(150, 160, 86)
+			local color = shade(base, Landscape.HeightAt(x, z))
+			-- faction home areas are tinted in the faction's colour
+			local faction = Landscape.FactionAt(x, z)
+			if faction then
+				color = color:Lerp(Config.Factions[faction].Color, 0.4)
+			end
 			Ui.new("Frame", {
 				Position = UDim2.fromOffset(col * cell, row * cell),
 				Size = UDim2.fromOffset(math.ceil(cell), math.ceil(cell)),
-				BackgroundColor3 = shade(base, Landscape.HeightAt(x, z)),
+				BackgroundColor3 = color,
 				BorderSizePixel = 0,
 				ZIndex = 1,
 				Parent = terrain,
@@ -186,12 +192,7 @@ local function drawFeatures()
 		Parent = mapFrame,
 	})
 
-	-- Faction home areas
-	for _, name in Config.FactionOrder do
-		local f = Config.Factions[name]
-		local area = circle(features, toMap(f.Center.X, f.Center.Z), studsToPixels(f.AreaRadius), f.Color, 0.72, 2)
-		Ui.new("UIStroke", { Color = f.Color, Thickness = 2, Transparency = 0.1, Parent = area })
-	end
+	-- Faction home areas are tinted into the terrain (drawTerrain)
 
 	-- Roads and the wagon trail
 	for _, road in Landscape.Roads do

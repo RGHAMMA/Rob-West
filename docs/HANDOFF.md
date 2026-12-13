@@ -4,7 +4,7 @@ Read this first. It's the short version of everything a fresh Claude thread
 needs to pick up Rob West without rereading old threads. The full player-facing
 feature list and setup steps are in the [README](../README.md).
 
-Last updated after PR 19 (December 2026).
+Last updated after the map-resize batch (PR 28, December 2026).
 
 ## The game in one minute
 
@@ -97,7 +97,8 @@ The README's "How the code is laid out" section has one line per file.
 | 9, 13, 17 | Faster walking, 4 horse tiers with health and animations, bot outfits, mounted lawmen, train robbery wanted, real deer and buffalo, roaming bandits |
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
 | 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
-| (this batch) | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
+| 25, 26 | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
+| 28 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
@@ -117,19 +118,20 @@ Not built yet: NPC traders and base tiers 3 to 8.
   **Lumber** (Settler secondary) are now spent on toll booths, game traps, mines,
   repairs and the dirt processor. Later: fences, bridges and buildings. Confirm
   with Roy before wiring new costs.
-- **Property choices to confirm with Roy** (made where his spec was unclear;
-  all numbers in `Config.Properties`): toll booth tier 1 holds 50 meat (spec
-  said 25 but starts with 50); tier 2 toll booth holds 150 metal (spec repeated
-  "meat"); tier 2 toll booth repairs like tier 1; mines never need repairs and
-  tier 1 mines have no upkeep; tier 2 mine holds 400 gunpowder (spec said 125
-  but starts with 400); every tier 2 price is an upgrade price; dirt processor
-  cost (150 Gold, 30 Lumber, 10 Metal) and speed (5 s a sack) were made up;
-  game traps are open to every faction and toll booths are Outlaws only.
-- **Map size.** The map is 4,080 studs across (`MAP_SCALE = 4080 / 2400` in
-  `Config.luau`, layout on a ±1200 grid). It can grow to about 6,000 to 7,000
-  studs; keep the size a multiple of 136. Suggested performance tweaks to go
-  with it: `StreamOutBehavior = Opportunistic`, no shadows on small scenery,
-  and Atomic streaming for the train, horses and wagons. Not approved yet.
+- **Property numbers are confirmed by Roy** (Dec 2026). Starting supplies may be
+  above what a property holds on purpose (a grace period): toll booth tier 1
+  holds 25 meat, starts with 50; mine shaft holds 125 gunpowder, starts with 400.
+  Mines repair every 5 days (pit, 10 Gold 5 Lumber) / 7 days (shaft, 20 Gold 5 Lumber).
+- **Map size.** The map is 4,500 studs across (`MAP_SCALE = 4500 / 2400` in
+  `Config.luau`, layout on a ±1200 grid). Keep the size a multiple of 180
+  (`CHUNK` in MapBuilder). Suggested performance tweaks: `StreamOutBehavior =
+  Opportunistic`, no shadows on small scenery, and Atomic streaming for the
+  train, horses and wagons. Not approved yet.
+- **Drawing the world map.** A labelled PNG of the map can be drawn from the
+  real Config and Landscape code by running the shared modules under Lune
+  (stub `game`, `script` and `Random`), dumping positions to JSON and drawing
+  them with Python/PIL. Roy marks it up and sends it back; positions read off
+  it are converted to the ±1200 layout grid (divide studs by the map scale).
 
 ## Tips for keeping usage down
 

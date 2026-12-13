@@ -36,9 +36,9 @@ Config.StudioStartingDynamite = 3
 -- Factions
 ---------------------------------------------------------------------------
 
--- The map's layout is written on a ±1200 grid and scaled up by this (2400 -> 4080 studs across).
--- Keep the size a multiple of 136 (MapBuilder writes the ground in 136-stud chunks).
-local MAP_SCALE = 4080 / 2400
+-- The map's layout is written on a ±1200 grid and scaled up by this (2400 -> 4500 studs across).
+-- Keep the size a multiple of 180 (MapBuilder writes the ground in 180-stud chunks).
+local MAP_SCALE = 4500 / 2400
 local function at(x: number, z: number): Vector3
 	return Vector3.new(x * MAP_SCALE, 0, z * MAP_SCALE)
 end
@@ -62,6 +62,13 @@ Config.Factions = {
 		Center = at(-900, -760),
 		AreaRadius = 260 * MAP_SCALE,
 		AreaSeed = 1.3,
+		-- Extra land added to the round area (Roy's blue lines): out to the north and west map edges.
+		Extend = {
+			at(-1210, -1210), at(-701, -1210), at(-701, -1164), at(-700, -1115), at(-691, -1068), at(-682, -1018),
+			at(-661, -969), at(-640, -924), at(-643, -875), at(-645, -839), at(-900, -760),
+			at(-1096, -538), at(-1106, -543), at(-1120, -550), at(-1135, -554), at(-1148, -556),
+			at(-1164, -557), at(-1178, -554), at(-1191, -546), at(-1210, -540),
+		},
 		MeleeDamageMultiplier = 1.25, -- signature edge: strongest in melee
 		Blurb = "Hunters of the plains. Strongest in melee, silent bows.",
 	},
@@ -78,6 +85,13 @@ Config.Factions = {
 		Center = at(-830, 450),
 		AreaRadius = 290 * MAP_SCALE,
 		AreaSeed = 2.1,
+		-- Extra land added to the round area (Roy's blue lines): out to the west edge and further south.
+		Extend = {
+			at(-1210, 325), at(-1189, 322), at(-1177, 323), at(-1166, 326), at(-1153, 334), at(-1142, 344),
+			at(-1131, 352), at(-1122, 354), at(-830, 450),
+			at(-797, 747), at(-834, 778), at(-889, 808), at(-941, 837), at(-992, 865), at(-1047, 880),
+			at(-1100, 884), at(-1155, 889), at(-1192, 906), at(-1210, 906),
+		},
 		SouthOfRiverOnly = true, -- the river is its northern edge
 		MeleeDamageMultiplier = 1,
 		Blurb = "Homesteaders and gold miners. Tougher bases.",
@@ -95,6 +109,13 @@ Config.Factions = {
 		Center = at(860, 640),
 		AreaRadius = 260 * MAP_SCALE,
 		AreaSeed = 0.4,
+		-- Extra land added to the round area (Roy's blue lines): out to the east edge.
+		Extend = {
+			at(945, 382), at(968, 382), at(1001, 395), at(1031, 417), at(1065, 429), at(1096, 439),
+			at(1128, 441), at(1162, 438), at(1183, 432), at(1210, 432), at(1210, 1006),
+			at(1174, 1006), at(1121, 1009), at(1047, 1008), at(977, 977), at(906, 940), at(832, 944),
+			at(760, 940), at(686, 896), at(633, 833), at(860, 640),
+		},
 		MeleeDamageMultiplier = 1,
 		Blurb = "Raiders of the badlands. Best at stealing.",
 	},
@@ -119,7 +140,7 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 8,
+	LayoutVersion = 9,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -243,6 +264,12 @@ Config.Gathering = {
 	-- Powder depots: small piles scattered mostly around the badlands
 	PowderDepotSpots = { at(300, 500), at(600, 300), at(160, 860), at(560, 940), at(1060, 90) },
 	PowderDepotYield = 1,
+	-- Fixed gold rocks (on top of the river and Settler Valley ones), placed by
+	-- Roy on the map: five up in and by the Granite Mountains, three along the river.
+	GoldRockSpots = {
+		at(98, -1161), at(-254, -1077), at(611, -1038), at(469, -971), at(642, -714),
+		at(113, -449), at(-204, -83), at(-564, 65), -- (the last three sit on the river bank, just out of the water)
+	},
 }
 
 ---------------------------------------------------------------------------
@@ -387,8 +414,14 @@ Config.Mines = {
 		{ Key = "NorthDiggings", Name = "North Diggings", Center = at(-1000, 160), Radius = 95 * MAP_SCALE, Plots = 6, Hills = 7 },
 		-- out in the hill country south-east of the valley
 		{ Key = "SouthEastDiggings", Name = "South-East Diggings", Center = at(-640, 930), Radius = 90 * MAP_SCALE, Plots = 4, Hills = 7 },
+		-- two lone mines tucked into the Granite Mountains, out of sight of each other.
+		-- Lone = one plot cut into the mountainside at the head of a narrow ravine, no hill cluster;
+		-- Facing points into the slope (the ravine runs the other way, out to the foothills).
+		{ Key = "EastMountainMine", Name = "Eagle Rock Mine", Center = at(470, -1070), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 18 * MAP_SCALE },
+		{ Key = "WestMountainMine", Name = "Lost Cabin Mine", Center = at(-380, -1070), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 18 * MAP_SCALE },
 	},
 	PlotRadius = 9, -- flat pad for each mine
+	LoneTrailLength = 70 * MAP_SCALE, -- a lone mountain mine is reached up a narrow ravine this long
 }
 
 -- Pickaxe: needed to mine gold rocks (gold pieces by the river don't need one).
@@ -463,6 +496,7 @@ Config.Properties = {
 		Faction = "Outlaws",
 		MaxPerPlayer = 2,
 		SitesPerRoute = 4, -- for-sale sites along each wagon trail
+		Routes = { East = true }, -- only the East trail (the Outlaw side) has sites
 		SiteOffset = 13, -- studs from the middle of the trail
 		CanDynamite = true,
 		Tiers = {
@@ -476,8 +510,8 @@ Config.Properties = {
 				},
 				Storage = { Gunpowder = 100, Metal = 50, Gold = 25 },
 				Upkeep = { Meat = 25, Gunpowder = 25 },
-				-- Roy's note said it holds 25 meat but starts with 50, so it holds 50
-				Supplies = { Gunpowder = 100, Meat = 50 },
+				-- holds 25 meat but starts with 50: a grace period after buying
+				Supplies = { Gunpowder = 100, Meat = 25 },
 				StartSupplies = { Gunpowder = 100, Meat = 50 },
 				RepairEvery = 5 * DAY,
 				RepairCost = { Gold = 5, Lumber = 2 },
@@ -545,7 +579,9 @@ Config.Properties = {
 				Cost = { Gold = 500, Lumber = 20, Meat = 50, Gunpowder = 200 },
 				Produce = { { Item = "PayDirt", Amount = 1, Every = 30 * 60 } },
 				Storage = { PayDirt = 12 },
-				-- no upkeep or repairs given for tier 1
+				-- no upkeep for tier 1
+				RepairEvery = 5 * DAY,
+				RepairCost = { Gold = 10, Lumber = 5 },
 			},
 			{
 				Name = "Mine shaft",
@@ -553,9 +589,11 @@ Config.Properties = {
 				Produce = { { Item = "PayDirt", Amount = 2, Every = 30 * 60 } },
 				Storage = { PayDirt = 30 },
 				Upkeep = { Meat = 25, Gunpowder = 25 },
-				-- Roy's note said it holds 125 gunpowder but starts with 400, so it holds 400
-				Supplies = { Meat = 125, Gunpowder = 400 },
+				-- holds 125 gunpowder but starts with 400: a grace period after upgrading
+				Supplies = { Meat = 125, Gunpowder = 125 },
 				StartSupplies = { Meat = 100, Gunpowder = 400 },
+				RepairEvery = 7 * DAY,
+				RepairCost = { Gold = 20, Lumber = 5 },
 			},
 		},
 	},
@@ -814,7 +852,7 @@ Config.Wagons = {
 
 Config.Bandits = {
 	-- Camps in no-man's-land
-	CampSpots = { at(250, -300), at(880, 180), at(-420, 680) },
+	CampSpots = { at(-50, -988), at(431, -355), at(875, 177), at(359, 940) },
 	BanditsPerCamp = 3,
 	Health = 50,
 	Damage = 6,
