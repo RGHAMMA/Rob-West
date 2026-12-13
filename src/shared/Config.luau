@@ -9,7 +9,7 @@ local Config = {}
 -- Resources
 ---------------------------------------------------------------------------
 
-Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder", "Metal" }
+Config.Resources = { "Gold", "Meat", "Hide", "Gunpowder", "Metal", "Lumber" }
 
 Config.ResourceInfo = {
 	Gold = { DisplayName = "Gold", Color = Color3.fromRGB(255, 196, 46) },
@@ -19,22 +19,24 @@ Config.ResourceInfo = {
 	-- Secondary resources come from one place only (Metal: supply wagons), so
 	-- bandits and random loot bags never drop them.
 	Metal = { DisplayName = "Metal", Color = Color3.fromRGB(150, 165, 180), Secondary = true },
+	Lumber = { DisplayName = "Lumber", Color = Color3.fromRGB(160, 112, 64) },
 }
 
 -- Everyone starts with nothing in a live game.
-Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0, Metal = 0 }
+Config.StartingResources = { Gold = 0, Meat = 0, Hide = 0, Gunpowder = 0, Metal = 0, Lumber = 0 }
 
 -- When you press Play in Roblox Studio you get this many of each resource,
 -- so you can test the tent upgrade and trading without grinding first.
-Config.StudioStartingResources = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60, Metal = 10 }
+Config.StudioStartingResources = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60, Metal = 10, Lumber = 5 }
 Config.StudioStartingDynamite = 3
 
 ---------------------------------------------------------------------------
 -- Factions
 ---------------------------------------------------------------------------
 
--- The map's layout is written on a ±1200 grid and scaled up by this (2400 -> 3400 studs across).
-local MAP_SCALE = 3400 / 2400
+-- The map's layout is written on a ±1200 grid and scaled up by this (2400 -> 4080 studs across).
+-- Keep the size a multiple of 136 (MapBuilder writes the ground in 136-stud chunks).
+local MAP_SCALE = 4080 / 2400
 local function at(x: number, z: number): Vector3
 	return Vector3.new(x * MAP_SCALE, 0, z * MAP_SCALE)
 end
@@ -115,9 +117,41 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 7,
+	LayoutVersion = 8,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
+
+---------------------------------------------------------------------------
+-- Lumber (LumberService)
+---------------------------------------------------------------------------
+
+Config.Lumber = {
+	-- Standing trees: walk up to one with an axe and press E. You swing at it
+	-- for ChopSeconds (walk away or put the axe away to stop), it falls, and a
+	-- stump is left. The tree grows back TreeRegrowSeconds later.
+	TreeTag = "ChoppableTree", -- MapBuilder tags every living tree Model with this
+	ToolWeapon = "Axe", -- the weapon you need to own to chop
+	ChopSeconds = 35,
+	ChopYield = 1,
+	SwingSeconds = 1.1, -- one swing of the chop animation (wood chips fly each swing)
+	ChopReach = 10, -- how close to the trunk you have to stand
+	FallSeconds = 1.8, -- the tree tipping over
+	FallenStaySeconds = 4, -- the fallen tree lies there this long, then goes
+	TreeRegrowSeconds = 300, -- 5 minutes
+
+	-- Fallen dead trees: semi-rare logs in the desert and the sagebrush flats.
+	-- No axe needed: press E, gather for FallenTreeSeconds, get 1 lumber. The
+	-- log is used up and a new one turns up somewhere else later. There are only
+	-- a few on the map at once: enough to get started, not to live off.
+	FallenTreeCount = 10,
+	FallenTreeBiomes = { "Desert", "Scrub" }, -- Scrub is the sagebrush flats
+	FallenTreeSeconds = 60,
+	FallenTreeYield = 1,
+	FallenTreeRespawnSeconds = 360, -- a new log turns up somewhere else 6 minutes later
+}
+
+-- The progress bar shows for any action that takes longer than this.
+Config.ProgressBarMinSeconds = 2
 
 ---------------------------------------------------------------------------
 -- Gathering
