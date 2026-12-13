@@ -38,6 +38,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local WeaponSounds = require(ReplicatedStorage.Shared.WeaponSounds)
 
 local player = Players.LocalPlayer
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -58,6 +59,9 @@ local DURATIONS = {
 CombatAnimation.THROW_RELEASE = 0.42
 
 local HEAVY_GUNS = { Rifle = true, Shotgun = true }
+-- Rifle and shotgun: recoil, then you work the bolt / pump before the next shot
+local HEAVY_KICK_SECONDS = 0.45
+local CYCLE_SECONDS = { Rifle = 0.6, Shotgun = 0.5 }
 local CAMERA_KICK = { SixShooter = 2, Rifle = 3.5, Shotgun = 7, Bow = 0.8 } -- degrees
 -- How hard each gun kicks the arms (shotgun is the heaviest)
 local BODY_KICK = { SixShooter = 0.7, Rifle = 0.7, Shotgun = 1.3 }
@@ -143,8 +147,8 @@ local function joint(character: Model, name: string): Instance?
 	if found == false then
 		return nil -- this rig doesn't have it
 	end
-	if found and found.Parent then
-		return found
+	if found and found:IsDescendantOf(character) then
+		return found -- (tools come and go, so check it's still on this character)
 	end
 	for _, d in character:GetDescendants() do
 		if d.Name == name and isJoint(d) then
@@ -340,7 +344,80 @@ local function poseThrow(pose: Pose, p: number, weaponName: string)
 	end
 end
 
-local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, aiming: boolean)
+-- 0 -> 1 -> 0 over a move, with quick ramps in and out (for reloads)
+local function envelope(p: number, ramp: number): number
+	if p < ramp then
+		return smooth(p / ramp)
+	elseif p > 1 - ramp then
+		return smooth((1 - p) / ramp)
+	end
+	return 1
+end
+
+-- Rifle bolt: lift the handle, pull it back, push it forward, turn it down.
+-- open: 0 = closed, 1 = fully back
+local function boltTransform(lift: number, back: number): CFrame
+	return CFrame.new(0, 0, 0.35 * back) * CFrame.Angles(0, 0, math.rad(70 * lift))
+end
+
+-- c: 0 -> 1 through working the action between shots
+local function poseCycle(pose: Pose, weaponName: string, c: number, a: number)
+	if weaponName == "Rifle" then
+		local lift = if c < 0.2 then ease(c / 0.2) elseif c < 0.8 then 1 else 1 - ease((c - 0.8) / 0.2)
+		local back = if c < 0.2 then 0 elseif c < 0.5 then ease((c - 0.2) / 0.3) elseif c < 0.8 then 1 - ease((c - 0.5) / 0.3) else 0
+		pose.BoltJoint = boltTransform(lift, back)
+		-- left hand comes off the stock to the bolt and works it
+		local reach = math.sin(math.pi * math.clamp(c, 0, 1))
+		pose.LeftShoulder = limb(78 + a - 8 * reach, -48 - 30 * reach)
+		pose.LeftElbow = bend(18 + 85 * reach + 15 * back)
+	elseif weaponName == "Shotgun" then
+		-- rack the pump back and forward
+		local slide = if c < 0.5 then ease(c / 0.5) else 1 - ease((c - 0.5) / 0.5)
+		pose.PumpJoint = CFrame.new(0, 0, 0.4 * slide)
+		pose.LeftShoulder = limb(86 + a - 12 * slide, -48)
+		pose.LeftElbow = bend(18 + 30 * slide)
+	end
+end
+
+local function poseReload(pose: Pose, weaponName: string, p: number, a: number)
+	local w = envelope(p, 0.12)
+	-- loading rounds one at a time
+	local rounds = if weaponName == "SixShooter" then 6 else 5
+	local q = math.clamp((p - 0.15) / 0.65, 0, 1)
+	local push = if q > 0 and q < 1 then 0.5 - 0.5 * math.cos(q * rounds * math.pi * 2) else 0
+	pose.Neck = torso(0, -18 * w) -- look down at the gun
+	if weaponName == "SixShooter" then
+		-- gun up by the chest, muzzle up, other hand feeding the cylinder
+		pose.RightShoulder = limb(lerp(90, 50, w), lerp(-8, 15, w))
+		pose.RightElbow = bend(lerp(0, 80, w))
+		pose.LeftShoulder = limb(lerp(0, 50, w), lerp(0, -50, w))
+		pose.LeftElbow = bend(lerp(0, 95, w) + 12 * push * w)
+		pose.Waist = torso(10 * w, -6 * w)
+		return
+	end
+	-- long guns: lowered and tilted in, other hand pushing rounds/shells in
+	pose.RightShoulder = limb(lerp(78, 48, w), -18)
+	pose.RightElbow = bend(lerp(28, 60, w))
+	pose.Waist = torso(lerp(18, 25, w), -6 * w)
+	if weaponName == "Rifle" then
+		pose.LeftShoulder = limb(lerp(86, 62, w), lerp(-48, -72, w))
+		pose.LeftElbow = bend(lerp(18, 100, w) + 14 * push * w)
+		-- bolt open while loading
+		local open = if p < 0.12 then ease(p / 0.12) elseif p > 0.86 then 1 - ease((p - 0.86) / 0.1) else 1
+		pose.BoltJoint = boltTransform(math.min(open * 2, 1), math.max(open * 2 - 1, 0))
+	else
+		pose.LeftShoulder = limb(lerp(86, 52, w), lerp(-48, -58, w))
+		pose.LeftElbow = bend(lerp(18, 82, w) + 14 * push * w)
+		-- finish with a pump
+		if p > 0.82 then
+			local c = (p - 0.82) / 0.18
+			local slide = if c < 0.5 then ease(c / 0.5) else 1 - ease((c - 0.5) / 0.5)
+			pose.PumpJoint = CFrame.new(0, 0, 0.4 * slide)
+		end
+	end
+end
+
+local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, aiming: boolean, elapsed: number)
 	if weaponName == "Bow" then
 		-- draw the string back, loose, then settle
 		local release = CombatAnimation.BOW_RELEASE
@@ -359,8 +436,10 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 		end
 		return
 	end
-	local k = kickCurve(p) * (BODY_KICK[weaponName] or 0.8)
 	if HEAVY_GUNS[weaponName] then
+		local k = if elapsed < HEAVY_KICK_SECONDS
+			then kickCurve(elapsed / HEAVY_KICK_SECONDS) * (BODY_KICK[weaponName] or 0.8)
+			else 0
 		if aiming then
 			aimPose(pose, weaponName, a + 14 * k) -- the view follows the sights, so keep it modest
 			pose.Waist = torso(16, 8 * k)
@@ -368,8 +447,12 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 		else
 			longGunHold(pose, k, a)
 		end
+		if elapsed >= HEAVY_KICK_SECONDS then
+			poseCycle(pose, weaponName, (elapsed - HEAVY_KICK_SECONDS) / (CYCLE_SECONDS[weaponName] or 0.5), a)
+		end
 		return
 	end
+	local k = kickCurve(p) * (BODY_KICK[weaponName] or 0.8)
 	-- pistol (and NPC guns): arm straight out, kicks up and settles
 	if aiming then
 		-- the view follows the sights, so the kick is smaller and the wrist stays straight
@@ -387,7 +470,8 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 end
 
 local function poseMove(pose: Pose, move: Move, now: number, a: number, aiming: boolean): boolean
-	local p = (now - move.Start) / move.Duration
+	local elapsed = now - move.Start
+	local p = elapsed / move.Duration
 	if p >= 1 then
 		return false
 	end
@@ -400,7 +484,9 @@ local function poseMove(pose: Pose, move: Move, now: number, a: number, aiming: 
 	elseif move.Style == "Throw" then
 		poseThrow(pose, p, move.Weapon)
 	elseif move.Style == "Shoot" then
-		poseShoot(pose, p, move.Weapon, a, aiming)
+		poseShoot(pose, p, move.Weapon, a, aiming, elapsed)
+	elseif move.Style == "Reload" then
+		poseReload(pose, move.Weapon, p, a)
 	end
 	return true
 end
@@ -470,6 +556,21 @@ local function animate(character: Model, now: number)
 	if move and not poseMove(pose, move, now, a, aiming) then
 		moves[character] = nil
 	end
+	if aiming and isMe then
+		if character:GetAttribute("Mounted") then
+			-- on a horse, twist at the waist to aim where you look, whichever
+			-- way the horse is facing
+			local look = aimLook or camera.CFrame.LookVector
+			local l = root.CFrame:VectorToObjectSpace(Vector3.new(look.X, 0, look.Z))
+			if l.Magnitude > 0.1 then
+				local yaw = math.clamp(math.atan2(-l.X, -l.Z), math.rad(-160), math.rad(160))
+				pose.Waist = CFrame.Angles(0, yaw, 0) * (pose.Waist or CFrame.new())
+			end
+		elseif not pose.Root then
+			-- hold the upper body steady (no running bob) so the sights don't shake
+			pose.Root = CFrame.new()
+		end
+	end
 	applyPose(character, pose)
 end
 
@@ -501,21 +602,102 @@ end
 
 -- Plays a weapon move on a character right now. Used straight away for your
 -- own attacks so they feel instant; everyone else's arrive from the server.
+-- Plays a sound at a character (everyone hears it from where they stand).
+-- Skipped if a newer move has replaced this one by the time it's due.
+local function playSound(character: Model, spec: WeaponSounds.SoundSpec?, delaySeconds: number, move: Move?)
+	if not spec then
+		return
+	end
+	task.delay(delaySeconds, function()
+		if move and moves[character] ~= move then
+			return
+		end
+		local root = character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart
+		if not root then
+			return
+		end
+		local sound = Instance.new("Sound")
+		sound.SoundId = spec.Id
+		sound.Volume = spec.Volume
+		sound.PlaybackSpeed = spec.Speed or 1
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 12
+		sound.RollOffMaxDistance = spec.Range or 200
+		sound.Parent = root
+		sound.Ended:Connect(function()
+			sound:Destroy()
+		end)
+		sound:Play()
+		task.delay(6, function()
+			if sound.Parent then
+				sound:Destroy()
+			end
+		end)
+	end)
+end
+
+local function moveDuration(weaponName: string, style: string): number
+	if style == "Shoot" and weaponName == "Bow" then
+		return BOW_SHOT_SECONDS
+	elseif style == "Shoot" and HEAVY_GUNS[weaponName] then
+		return HEAVY_KICK_SECONDS + (CYCLE_SECONDS[weaponName] or 0.5)
+	elseif style == "Reload" then
+		local weapon = Config.Weapons[weaponName]
+		return weapon and weapon.ReloadSeconds or 2
+	end
+	return DURATIONS[style] or 0.35
+end
+
+-- Plays a weapon move on a character right now. Used straight away for your
+-- own attacks so they feel instant; everyone else's arrive from the server.
 function CombatAnimation.Play(character: Model, weaponName: string, style: string)
-	moves[character] = {
+	local move: Move = {
 		Style = style,
 		Weapon = weaponName,
 		Start = os.clock(),
-		Duration = if style == "Shoot" and weaponName == "Bow"
-			then BOW_SHOT_SECONDS
-			else (DURATIONS[style] or 0.35) * (if style == "Shoot" and HEAVY_GUNS[weaponName] then 1.4 else 1),
+		Duration = moveDuration(weaponName, style),
 	}
+	moves[character] = move
 	if style == "Shoot" and character == player.Character then
 		cameraKickStart = os.clock()
 		cameraKickSize = CAMERA_KICK[weaponName] or 2
 	end
 	if style == "Shoot" and weaponName ~= "Bow" then
 		CombatAnimation.MuzzleFlash(character)
+	end
+
+	-- sounds
+	if style == "Shoot" then
+		local release = if weaponName == "Bow" then BOW_SHOT_SECONDS * CombatAnimation.BOW_RELEASE else 0
+		playSound(character, WeaponSounds.Fire[weaponName], release, nil)
+		if weaponName == "Rifle" then
+			playSound(character, WeaponSounds.Bolt, HEAVY_KICK_SECONDS + 0.05, move)
+		elseif weaponName == "Shotgun" then
+			playSound(character, WeaponSounds.Pump, HEAVY_KICK_SECONDS, move)
+		end
+	elseif style == "Throw" then
+		playSound(character, WeaponSounds.Throw[weaponName], move.Duration * CombatAnimation.THROW_RELEASE, nil)
+	elseif style == "Reload" then
+		local d = move.Duration
+		if weaponName == "SixShooter" then
+			playSound(character, WeaponSounds.Reload.SixShooter, d * 0.15, move)
+		else
+			if weaponName == "Rifle" then
+				playSound(character, WeaponSounds.Bolt, d * 0.03, move)
+			end
+			for i = 1, 5 do
+				-- one click per round, in time with the hand pushing it in
+				playSound(character, WeaponSounds.Reload[weaponName], d * (0.15 + 0.65 * (i - 0.5) / 5), move)
+			end
+			if weaponName == "Rifle" then
+				playSound(character, WeaponSounds.Bolt, d * 0.86, move)
+			else
+				playSound(character, WeaponSounds.Pump, d * 0.82, move)
+			end
+		end
+	else
+		-- melee: the whoosh as the strike comes through
+		playSound(character, WeaponSounds.Swing[weaponName], move.Duration * 0.3, nil)
 	end
 end
 
