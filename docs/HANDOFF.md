@@ -4,7 +4,7 @@ Read this first. It's the short version of everything a fresh Claude thread
 needs to pick up Rob West without rereading old threads. The full player-facing
 feature list and setup steps are in the [README](../README.md).
 
-Last updated after the map-resize batch (PR 27, December 2026).
+Last updated after the map-resize batch (PR 28, December 2026).
 
 ## The game in one minute
 
@@ -98,7 +98,7 @@ The README's "How the code is laid out" section has one line per file.
 | 19 | Powder-keg barrels, 7-car train with ladders, Sweetwater Lake with jetty, horse-drawn wagons |
 | 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
 | 25, 26 | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
-| 27 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
+| 28 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
