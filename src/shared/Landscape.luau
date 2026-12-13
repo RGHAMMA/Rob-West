@@ -429,6 +429,53 @@ for _, route in Config.Wagons.Routes do
 	table.insert(Landscape.Roads, { Name = "WagonTrail", A = route.Start, B = route.End, Width = 12 })
 end
 
+-- Toll booth sites: spots for sale beside each wagon trail (see PropertyService).
+-- Spread along the trail, alternating sides, skipping town, water, the railway,
+-- faction camps and the diggings. Each faces the trail so its gate arm reaches over it.
+Landscape.TollBoothSites = {} -- { Key, Route, Index, Position, Facing (towards the trail) }
+do
+	local T = Config.Properties.TollBooth
+	for _, route in Config.Wagons.Routes do
+		local a, b = route.Start, route.End
+		local along = (b - a) * Vector3.new(1, 0, 1)
+		local dir = along.Unit
+		local side = Vector3.new(-dir.Z, 0, dir.X)
+		local count, tries = 0, 0
+		local t = 0.12
+		while count < T.SitesPerRoute and t < 0.9 and tries < 60 do
+			tries += 1
+			local sign = if count % 2 == 0 then 1 else -1
+			local p = a + along * t + side * sign * T.SiteOffset
+			local ok = p.Magnitude > Config.Map.TownRadius + 120
+				and Landscape.WaterDistance(p.X, p.Z) > 30
+				and Landscape.RailwayDistance(p.X, p.Z) > Config.Train.TrackClearance + 30
+			for _, name in Config.FactionOrder do
+				if ((Config.Factions[name].Center - p) * Vector3.new(1, 0, 1)).Magnitude < Config.Map.FactionCampRadius + 60 then
+					ok = false
+				end
+			end
+			for _, area in Config.Mines.Areas do
+				if ((area.Center - p) * Vector3.new(1, 0, 1)).Magnitude < area.Radius + 30 then
+					ok = false
+				end
+			end
+			if ok then
+				count += 1
+				table.insert(Landscape.TollBoothSites, {
+					Key = `Toll_{route.Name}_{count}`,
+					Route = route.Name,
+					Index = count,
+					Position = Vector3.new(p.X, 0, p.Z),
+					Facing = -side * sign,
+				})
+				t += 0.78 / T.SitesPerRoute
+			else
+				t += 0.02
+			end
+		end
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Faction home areas: organic shapes inside their biomes, marked by posts.
 ---------------------------------------------------------------------------
@@ -587,7 +634,7 @@ Landscape.Hills = {
 
 ---------------------------------------------------------------------------
 -- Gold diggings: two clusters of rocky hills next to Settler Valley, with mine
--- plots cut into their slopes (each plot is a flat pad; see MineService).
+-- plots cut into their slopes (each plot is a flat pad; see PropertyService).
 ---------------------------------------------------------------------------
 
 Landscape.MinePlots = {} -- { Area, Index, Position, Facing (towards the hill) }

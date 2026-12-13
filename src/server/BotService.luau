@@ -27,7 +27,7 @@ local Rules = require(ReplicatedStorage.Shared.Rules)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local NitroService = require(script.Parent.NitroService)
 local LootService = require(script.Parent.LootService)
-local CollectorService = require(script.Parent.CollectorService)
+local PropertyService = require(script.Parent.PropertyService)
 local TrainService = require(script.Parent.TrainService)
 local NpcOutfits = require(script.Parent.NpcOutfits)
 
@@ -412,7 +412,7 @@ function BotService.Init()
 				end
 			end
 			wasRunning = heist
-			local collectorSpots = CollectorService.GetActiveSpots()
+			local collectorSpots = PropertyService.GetActiveSpots()
 			local enemyCache: { [string]: { Enemy } } = {}
 			for i = #bots, 1, -1 do
 				local bot = bots[i]

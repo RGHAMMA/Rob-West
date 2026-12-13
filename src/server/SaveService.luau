@@ -3,9 +3,10 @@
 
 	Saved: faction, Gold / Meat / Hide / Gunpowder, dynamite, pickaxe, base (spot,
 	tier and land claim tier),
-	horse (breed), and collectors (as free "collector credits" to place again,
-	because nodes are different on every server). Unlocked weapons are added
-	by WeaponService when that part exists.
+	horse (breed), toll booths, game traps and mines (tier, what's stored,
+	supplies and wear; they catch up on what they made while you were away,
+	see PropertyService) and the dirt processor add-on. Weapons and cosmetics
+	are added from Main.server.
 	Not saved: nitroglycerin (too fragile to keep!) and wanted status.
 
 	When: on joining (load), every few minutes, when you leave, and when the
@@ -25,9 +26,8 @@ local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local BaseService = require(script.Parent.BaseService)
 local HorseService = require(script.Parent.HorseService)
-local CollectorService = require(script.Parent.CollectorService)
 local GearService = require(script.Parent.GearService)
-local MineService = require(script.Parent.MineService)
+local PropertyService = require(script.Parent.PropertyService)
 
 local SaveService = {}
 
@@ -59,13 +59,13 @@ local function snapshot(player: Player): { [string]: any }
 		Faction = player:GetAttribute("Faction"),
 		Resources = resources,
 		Dynamite = Inventory.GetDynamite(player),
-		CollectorCredits = (player:GetAttribute("CollectorCredits") or 0) + CollectorService.CountWorking(player),
 		Base = BaseService.GetSaveData(player),
 		PendingBaseTier = player:GetAttribute("PendingBaseTier"),
 		PendingClaimTier = player:GetAttribute("PendingClaimTier"),
 		Pickaxe = if GearService.Has(player) then true else nil,
-		-- mines go back up for sale when you leave; you keep a free one per mine
-		MineCredits = (player:GetAttribute("MineCredits") or 0) + MineService.CountOwned(player),
+		-- toll booths, traps and mines, with their stock, supplies and wear
+		Properties = PropertyService.GetSaveData(player),
+		DirtProcessor = if player:GetAttribute("HasDirtProcessor") then true else nil,
 		Horse = HorseService.GetSaveData(player),
 	}
 	for _, saver in extraSavers do
@@ -136,10 +136,6 @@ function SaveService.ApplyBasics(player: Player, data: { [string]: any })
 	if dynamite then
 		player:SetAttribute("Dynamite", math.max(0, math.floor(dynamite)))
 	end
-	local credits = tonumber(data.CollectorCredits)
-	if credits and credits > 0 then
-		player:SetAttribute("CollectorCredits", math.floor(credits))
-	end
 	local pendingTier = tonumber(data.PendingBaseTier)
 	if pendingTier then
 		player:SetAttribute("PendingBaseTier", pendingTier)
@@ -151,9 +147,11 @@ function SaveService.ApplyBasics(player: Player, data: { [string]: any })
 	if data.Pickaxe == true then
 		GearService.Give(player)
 	end
-	local mineCredits = tonumber(data.MineCredits)
-	if mineCredits and mineCredits > 0 then
-		player:SetAttribute("MineCredits", math.floor(mineCredits))
+	-- (old saves' CollectorCredits and MineCredits are from the old cheap
+	-- collectors and mines, and are no longer used)
+	PropertyService.SetPending(player, data.Properties)
+	if data.DirtProcessor == true then
+		player:SetAttribute("HasDirtProcessor", true)
 	end
 	for _, loader in extraLoaders do
 		loader(player, data)
@@ -167,14 +165,7 @@ function SaveService.ApplyFactionStuff(player: Player, data: { [string]: any })
 	if data.Horse then
 		HorseService.Restore(player, data.Horse)
 	end
-	local credits = player:GetAttribute("CollectorCredits") or 0
-	if credits > 0 then
-		Notify.Send(player, `Welcome back! You have {credits} free collector{if credits == 1 then "" else "s"} to place again.`, "gain")
-	end
-	local mineCredits = player:GetAttribute("MineCredits") or 0
-	if mineCredits > 0 then
-		Notify.Send(player, `You can claim {mineCredits} mine{if mineCredits == 1 then "" else "s"} for free at the diggings.`, "gain")
-	end
+	PropertyService.RestorePending(player)
 end
 
 function SaveService.Init()

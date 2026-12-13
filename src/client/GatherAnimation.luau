@@ -3,7 +3,7 @@
 	gold rock, chopping a tree with an axe and lifting lumber off a fallen
 	tree. Made in code like CombatAnimation (no animation uploads).
 
-	The server puts GatherAction ("PickUp", "Mine", "Chop" or "Haul"), GatherStart (server time)
+	The server puts GatherAction ("PickUp", "Mine", "Chop", "Haul" or "Process"), GatherStart (server time)
 	and GatherPeriod on the character (see ResourceService and LumberService). Every player's
 	computer poses the characters near it from those, so everyone sees it.
 
@@ -13,6 +13,8 @@
 	          trunk, once every GatherPeriod seconds (1.1).
 	  Haul:   bend at the knees, get both hands under the wood, stand up
 	          hugging it to the chest, and again (every 2.6 s).
+	  Process: kneel and stay down, hold the catch with the left hand and work
+	          a knife in short strokes with the right (traps, every 1.2 s).
 	  Mine:   both hands on the pickaxe, raise it over the shoulder and bring it
 	          down on the rock, once every GatherPeriod seconds (1.2). The
 	          server pays out a strike at the same rate.
@@ -152,6 +154,30 @@ local function poseHaul(pose: Pose, q: number)
 	pose.LeftElbow = bend(lerp(10 * down, 95, lift))
 end
 
+-- q: 0 to 1 within one knife stroke (PropertyService, processing rabbits at a
+-- trap). Kneels on the left knee and stays down, leans over the catch, the left
+-- hand holds it steady on the ground while the right hand works a knife in
+-- short strokes. Nothing graphic: it just looks like careful work.
+local function poseProcess(pose: Pose, q: number, elapsed: number)
+	local down = smooth(elapsed / 0.5) -- kneel down at the start, then stay there
+	local stroke = math.sin(q * math.pi * 2) -- back and forth
+	pose.Root = CFrame.new(0, -1.45 * down, 0)
+	pose.RightHip = bend(85 * down)
+	pose.RightKnee = bend(-88 * down)
+	pose.LeftHip = bend(-12 * down)
+	pose.LeftKnee = bend(-95 * down)
+	pose.LeftAnkle = bend(30 * down)
+	pose.Waist = torso(-6 * down, -32 * down)
+	pose.Neck = torso(4, -28 * down)
+	-- left hand down on the ground in front, holding the catch
+	pose.LeftShoulder = limb(52 * down, 8)
+	pose.LeftElbow = bend(22 * down)
+	-- right hand with the knife, short strokes towards the body and back
+	pose.RightShoulder = limb((48 + 8 * stroke) * down, -14 + 6 * stroke)
+	pose.RightElbow = bend((34 - 14 * stroke) * down)
+	pose.RightWrist = CFrame.Angles(rad(-10 * stroke), 0, 0)
+end
+
 ---------------------------------------------------------------------------
 -- Joints
 ---------------------------------------------------------------------------
@@ -216,6 +242,8 @@ local function animate(character: Model, now: number)
 		poseChop(pose, (elapsed / period) % 1)
 	elseif action == "Haul" then
 		poseHaul(pose, (elapsed / period) % 1)
+	elseif action == "Process" then
+		poseProcess(pose, (elapsed / period) % 1, elapsed)
 	else
 		rest(character)
 		return

@@ -35,6 +35,11 @@ local B = Config.Bases
 
 local BaseService = {}
 
+-- Fired as (player) whenever a player's base is placed, upgraded or removed
+-- (the dirt processor add-on listens to this).
+local changedEvent = Instance.new("BindableEvent")
+BaseService.Changed = changedEvent.Event
+
 type BaseInfo = { Model: Model, Origin: CFrame, Tier: number, ClaimTier: number, Claim: Folder? }
 local bases: { [Player]: BaseInfo } = {}
 local basesFolder: Folder
@@ -288,6 +293,7 @@ local function buildBase(player: Player, faction: string, origin: CFrame, tier: 
 	bases[player] = { Model = model, Origin = origin, Tier = tier, ClaimTier = claimN, Claim = claim }
 	player:SetAttribute("BaseTier", tier)
 	setClaimAttributes(player, claimN)
+	changedEvent:Fire(player)
 end
 
 local function canPlaceAt(player: Player, faction: string, position: Vector3, claimTier: number?): (boolean, string?)
@@ -304,6 +310,11 @@ local function canPlaceAt(player: Player, faction: string, position: Vector3, cl
 	for _, area in Config.Mines.Areas do
 		if ((area.Center - position) * Vector3.new(1, 0, 1)).Magnitude < area.Radius + radius then
 			return false, `Your land claim would cover the {area.Name}. Move further away.`
+		end
+	end
+	for _, site in Landscape.TollBoothSites do
+		if ((site.Position - position) * Vector3.new(1, 0, 1)).Magnitude < radius + 12 then
+			return false, "Your land claim would cover a toll booth site by the wagon trail. Move further away."
 		end
 	end
 	local owner = overlappingClaim(player, position, radius)
@@ -373,7 +384,8 @@ local function upgrade(player: Player)
 	info.Tier = nextTier
 	player:SetAttribute("BaseTier", nextTier)
 	WeaponService.OnBaseTier(player, nextTier)
-	Notify.Send(player, `Upgraded to {B.TierNames[faction][nextTier]}! Your cooking fire heals you faster here.`, "gain")
+	changedEvent:Fire(player)
+	Notify.Send(player, `Upgraded to {B.TierNames[faction][nextTier]}! Your cooking fire heals you faster here. You can add a dirt processor now.`, "gain")
 end
 
 -- For saving: where the base is and what tier it is.
@@ -473,6 +485,33 @@ function BaseService.GetBasePosition(player: Player): Vector3?
 	return if info then info.Origin.Position else nil
 end
 
+-- The player's base: its model, origin (on the ground, facing out) and tier, or nil.
+function BaseService.GetInfo(player: Player): (Model?, CFrame?, number)
+	local info = bases[player]
+	if not info then
+		return nil, nil, 0
+	end
+	return info.Model, info.Origin, info.Tier
+end
+
+-- Admin console: set your base's tier (builds the tier 2 parts if needed).
+function BaseService.AdminSetTier(player: Player, tier: number): (boolean, string)
+	local info = bases[player]
+	local faction = player:GetAttribute("Faction")
+	if not info or not faction then
+		return false, "Place a base first (Base button)."
+	end
+	tier = math.clamp(math.floor(tier), 1, B.MaxTier)
+	if tier >= 2 and info.Tier < 2 then
+		buildTier2(info.Model, info.Origin, faction)
+		info.Tier = 2
+		player:SetAttribute("BaseTier", 2)
+		WeaponService.OnBaseTier(player, 2)
+		changedEvent:Fire(player)
+	end
+	return true, `Your base is tier {info.Tier}.`
+end
+
 -- Where the player should respawn (nil = their faction's spawn camp).
 function BaseService.GetSpawnCFrame(player: Player): CFrame?
 	local info = bases[player]
@@ -504,6 +543,7 @@ function BaseService.Init()
 				bases[player] = nil
 			end
 			setClaimAttributes(player, nil)
+			changedEvent:Fire(player)
 		end)
 	end)
 

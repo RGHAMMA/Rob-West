@@ -577,4 +577,136 @@ function NpcOutfits.Dress(model: Model, look: Look, rng: Random)
 	end
 end
 
+---------------------------------------------------------------------------
+-- Hired miner (PropertyService): stands at your mine.
+--   Tier 1 (mining pit): battered slouch hat, grey beard, red flannel,
+--     suspenders, dusty neck rag, patched canvas trousers.
+--   Tier 2 (mine shaft): a leather miner's cap with a lit lamp on the front,
+--     a canvas work coat, leather gloves, knee pads and a tool belt.
+---------------------------------------------------------------------------
+
+local function minerHelmet(head: BasePart)
+	local h = head.Size
+	local top = h.Y / 2
+	local leather = rgb(92, 64, 40)
+	attach(head, "HelmetDome", Vector3.new(h.Y * 0.62, h.X * 1.05, h.X * 1.05), CFrame.new(0, top + h.Y * 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)), leather, Enum.Material.Leather, Enum.PartType.Cylinder)
+	attach(head, "HelmetTop", Vector3.one * h.X * 1.02, CFrame.new(0, top + h.Y * 0.3, 0), leather, Enum.Material.Leather, Enum.PartType.Ball)
+	disc(head, "HelmetBrim", h.X * 1.35, 0.1, CFrame.new(0, top - 0.12, -0.12), leather:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Leather)
+	attach(head, "LampMount", Vector3.new(0.3, 0.4, 0.12), CFrame.new(0, top + h.Y * 0.2, -h.Z * 0.55), BRASS, Enum.Material.Metal)
+	local lamp = attach(head, "Lamp", Vector3.new(0.35, 0.3, 0.3), CFrame.new(0, top + h.Y * 0.22, -h.Z * 0.66) * CFrame.Angles(0, math.rad(90), 0), BRASS, Enum.Material.Metal, Enum.PartType.Cylinder)
+	local lens = attach(head, "LampLens", Vector3.new(0.05, 0.26, 0.26), CFrame.new(0, top + h.Y * 0.22, -h.Z * 0.66 - 0.18) * CFrame.Angles(0, math.rad(90), 0), rgb(255, 230, 150), Enum.Material.Neon, Enum.PartType.Cylinder)
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Left
+	light.Color = rgb(255, 220, 150)
+	light.Range = 18
+	light.Brightness = 2
+	light.Parent = lens
+	return lamp
+end
+
+local function workCoat(model: Model, torso: BasePart, lower: BasePart, color: Color3)
+	local t = torso.Size
+	for _, side in { -1, 1 } do
+		attach(torso, "CoatFront", Vector3.new(t.X * 0.42, t.Y * 1.02, 0.12), CFrame.new(side * t.X * 0.29, 0, -t.Z / 2 - 0.05), color, Enum.Material.Fabric)
+		attach(torso, "CoatPocket", Vector3.new(t.X * 0.22, t.Y * 0.2, 0.08), CFrame.new(side * t.X * 0.27, -t.Y * 0.25, -t.Z / 2 - 0.13), color:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.Fabric)
+	end
+	attach(torso, "CoatBack", Vector3.new(t.X * 1.04, t.Y * 1.02, 0.12), CFrame.new(0, 0, t.Z / 2 + 0.05), color, Enum.Material.Fabric)
+	local l = lower.Size
+	attach(lower, "CoatSkirt", Vector3.new(l.X * 1.1, l.Y * 0.9, l.Z * 1.12), CFrame.new(0, -l.Y * 0.1, 0), color, Enum.Material.Fabric)
+	for _, name in { "LeftUpperArm", "RightUpperArm" } do
+		local arm = model:FindFirstChild(name) :: BasePart?
+		if arm then
+			arm.Color = color
+			arm.Material = Enum.Material.Fabric
+		end
+	end
+end
+
+local function gloves(model: Model, color: Color3)
+	for _, name in { "LeftHand", "RightHand" } do
+		local hand = model:FindFirstChild(name) :: BasePart?
+		if hand then
+			attach(hand, "Glove", hand.Size * 1.12, CFrame.new(), color, Enum.Material.Leather)
+		end
+	end
+end
+
+local function kneePads(model: Model, color: Color3)
+	for _, name in { "LeftLowerLeg", "RightLowerLeg" } do
+		local leg = model:FindFirstChild(name) :: BasePart?
+		if leg then
+			local s = leg.Size
+			attach(leg, "KneePad", Vector3.new(s.X * 0.9, s.Y * 0.35, 0.15), CFrame.new(0, s.Y * 0.3, -s.Z / 2 - 0.06), color, Enum.Material.Leather)
+		end
+	end
+end
+
+local function toolBelt(lower: BasePart)
+	local l = lower.Size
+	attach(lower, "ToolBelt", Vector3.new(l.X * 1.12, 0.3, l.Z * 1.14), CFrame.new(0, l.Y * 0.28, 0), rgb(70, 48, 30), Enum.Material.Leather)
+	attach(lower, "Pouch", Vector3.new(0.45, 0.5, 0.3), CFrame.new(-l.X * 0.45, l.Y * 0.05, -l.Z * 0.45), rgb(90, 62, 38), Enum.Material.Leather)
+	attach(lower, "HammerHandle", Vector3.new(0.12, 0.8, 0.12), CFrame.new(l.X * 0.5, 0, -l.Z * 0.2), rgb(120, 86, 52), Enum.Material.Wood)
+	attach(lower, "HammerHead", Vector3.new(0.4, 0.16, 0.16), CFrame.new(l.X * 0.5, 0.38, -l.Z * 0.2), rgb(90, 90, 95), Enum.Material.Metal)
+end
+
+-- Body colours for a miner. Call before the model is built.
+function NpcOutfits.DescribeMiner(rng: Random, description: HumanoidDescription, tier: number): Look
+	local skin = pick(rng, SKIN.Default)
+	local look: Look = {
+		Faction = "Settlers",
+		Variant = if tier >= 2 then "Miner2" else "Miner",
+		Skin = skin,
+		Shirt = pick(rng, { rgb(170, 52, 44), rgb(150, 60, 50), rgb(120, 70, 50) }), -- flannel
+		Arms = rgb(170, 52, 44),
+		Legs = pick(rng, { rgb(120, 104, 80), rgb(96, 84, 66) }), -- dusty canvas
+	}
+	look.Arms = look.Shirt
+	description.HeadColor = look.Skin
+	description.TorsoColor = look.Shirt
+	description.LeftArmColor = look.Arms
+	description.RightArmColor = look.Arms
+	description.LeftLegColor = look.Legs
+	description.RightLegColor = look.Legs
+	return look
+end
+
+-- Puts the miner's outfit on (tier 2 is the upgraded kit), with a pickaxe on the shoulder.
+function NpcOutfits.DressMiner(model: Model, tier: number, rng: Random)
+	local head = model:FindFirstChild("Head") :: BasePart?
+	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
+	local lower = model:FindFirstChild("LowerTorso") :: BasePart?
+	if not head or not torso or not lower then
+		return
+	end
+	local dust = rgb(150, 132, 104)
+	beard(head, pick(rng, { rgb(120, 110, 100), rgb(80, 56, 40), rgb(170, 160, 150) }))
+	if tier >= 2 then
+		minerHelmet(head)
+		workCoat(model, torso, lower, pick(rng, { rgb(150, 128, 88), rgb(128, 112, 80) }))
+		gloves(model, rgb(84, 58, 36))
+		kneePads(model, rgb(60, 42, 28))
+		toolBelt(lower)
+		neckerchief(torso, rgb(60, 80, 130))
+	else
+		slouchHat(head, pick(rng, { rgb(110, 92, 70), rgb(80, 70, 60) }))
+		suspenders(torso, rgb(70, 52, 40))
+		neckerchief(torso, dust)
+		belt(lower, rgb(90, 60, 40))
+		-- a patch on one knee
+		local leg = model:FindFirstChild("RightUpperLeg") :: BasePart?
+		if leg then
+			attach(leg, "Patch", Vector3.new(leg.Size.X * 0.6, leg.Size.Y * 0.35, 0.08), CFrame.new(0, -leg.Size.Y * 0.25, -leg.Size.Z / 2 - 0.03), rgb(140, 110, 70), Enum.Material.Fabric)
+		end
+	end
+	-- pickaxe resting on the right shoulder
+	local t = torso.Size
+	local handle = attach(torso, "PickaxeHandle", Vector3.new(0.18, 3.2, 0.18), CFrame.new(t.X * 0.42, t.Y * 0.55, t.Z * 0.3) * CFrame.Angles(math.rad(-60), 0, math.rad(-12)), rgb(120, 86, 52), Enum.Material.Wood)
+	attach(handle, "PickaxeHead", Vector3.new(0.22, 0.22, 2.2), CFrame.new(0, 1.55, 0), rgb(96, 96, 104), Enum.Material.Metal)
+end
+
+-- A toll booth keeper: an Outlaw outfit (the booth is an Outlaw racket).
+function NpcOutfits.DescribeKeeper(rng: Random, description: HumanoidDescription): Look
+	return NpcOutfits.Describe("Outlaws", rng, description, "Outlaw")
+end
+
 return NpcOutfits
