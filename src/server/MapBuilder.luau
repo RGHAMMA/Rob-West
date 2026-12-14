@@ -19,6 +19,11 @@
 
 	The game logic only cares about the positions in Config and Landscape, not
 	about these parts.
+
+	The coastal map (Workspace attribute MapLayout = Coastal) is built by the
+	same code from its own shapes (Shared/CoastalShapes): the sea and beaches,
+	islands, creeks, swamp pools, the wheat sea, spruce stands, wharves, the
+	lighthouse, the wreck and the volcano's crater.
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -58,7 +63,7 @@ local RES = 4 -- terrain voxel size
 -- starts on the voxel grid (WriteVoxels refuses unaligned regions).
 local CHUNK = 188
 local RAIL_DIRT = 8 -- studs either side of the railway with bare dirt instead of grass
-local BOTTOM = -16 -- the ground is this thick
+local BOTTOM = -16 -- the ground is this thick (deeper under the sea)
 
 -- Top of the terrain at (x, z), ignoring parts (scenery sits on this)
 local terrainParams = RaycastParams.new()
@@ -97,38 +102,29 @@ type Bump = { X: number, Z: number, R: number, H: number, Material: Enum.Materia
 
 -- Flat ground, hills, rubble slopes and the water channels, written as voxels.
 local function buildGroundTerrain(terrain: Terrain)
-	-- Round the half-size up to a whole number of chunks so every chunk sits on the
-	-- 4-stud voxel grid. 4,500 / 2 = 2,250 isn't a multiple of 4, which made
-	-- WriteVoxels fail and stopped the whole server from starting.
-	local half = math.ceil(Config.Map.GroundSize / 2 / CHUNK) * CHUNK
+	-- Chunks start on a whole number of chunks from 0, so every chunk sits on the
+	-- 4-stud voxel grid (4,500 / 2 = 2,250 isn't a multiple of 4, which once made
+	-- WriteVoxels fail and stopped the whole server from starting).
+	local bounds = Config.Map.Bounds
+	local startX = math.floor(bounds.MinX / CHUNK) * CHUNK
+	local startZ = math.floor(bounds.MinZ / CHUNK) * CHUNK
 	local bumps: { Bump } = Landscape.AllBumps()
 	local keepCircles, keepSegments = Landscape.Keepouts()
 	local blend = Landscape.FlatBlend * Config.Map.Scale
 
-	-- Box around all the water, so most chunks can skip the water maths
-	local wMinX, wMaxX, wMinZ, wMaxZ = math.huge, -math.huge, math.huge, -math.huge
-	local pad = Landscape.River.EndWidth / 2 + 10
-	for _, p in Landscape.River.Points do
-		wMinX, wMaxX = math.min(wMinX, p.X - pad), math.max(wMaxX, p.X + pad)
-		wMinZ, wMaxZ = math.min(wMinZ, p.Z - pad), math.max(wMaxZ, p.Z + pad)
-	end
-	for _, c in Landscape.Lake.Circles do
-		wMinX, wMaxX = math.min(wMinX, c.X - c.Radius - 10), math.max(wMaxX, c.X + c.Radius + 10)
-		wMinZ, wMaxZ = math.min(wMinZ, c.Z - c.Radius - 10), math.max(wMaxZ, c.Z + c.Radius + 10)
-	end
-
 	local n = CHUNK // RES
 	local waterLevel = Landscape.WaterLevel
 	local chunksWritten = 0
-	for x0 = -half, half - CHUNK, CHUNK do
-		for z0 = -half, half - CHUNK, CHUNK do
+	for x0 = startX, bounds.MaxX - 1, CHUNK do
+		for z0 = startZ, bounds.MaxZ - 1, CHUNK do
 			local near: { Bump } = {}
 			for _, b in bumps do
 				if b.X + b.R > x0 and b.X - b.R < x0 + CHUNK and b.Z + b.R > z0 and b.Z - b.R < z0 + CHUNK then
 					table.insert(near, b)
 				end
 			end
-			local checkWater = x0 + CHUNK > wMinX and x0 < wMaxX and z0 + CHUNK > wMinZ and z0 < wMaxZ
+			-- the river, lake, creeks, pools and sea near this chunk (nil if none)
+			local water = Landscape.LocalWater(x0, z0, x0 + CHUNK, z0 + CHUNK)
 
 			-- Gameplay spots near this chunk: hills are smoothed flat around them
 			local reach = blend + 4
@@ -157,7 +153,7 @@ local function buildGroundTerrain(terrain: Terrain)
 
 			-- Work out each column's height and material
 			local heights, materials, wet = {}, {}, {}
-			local maxH = 0
+			local maxH, minH = 0, 0
 			for i = 1, n do
 				local x = x0 + (i - 0.5) * RES
 				local hRow, mRow, wRow = {}, {}, {}
@@ -199,15 +195,16 @@ local function buildGroundTerrain(terrain: Terrain)
 						end
 					end
 					local inWater = false
-					if checkWater then
-						local wd = Landscape.WaterDistance(x, z)
-						if wd < 5 then
+					if water then
+						local wd, atSea
+						h, wd, atSea = water(h, x, z)
+						-- muddy banks by fresh water; the sea shore keeps its sand (or swamp, or rock)
+						if wd < 5 and not atSea then
 							material = Landscape.BankMaterial
+						elseif atSea and h < 2 then
+							material = nil
 						end
-						if wd < 0 then
-							h = Landscape.HeightAt(x, z)
-							inWater = true
-						end
+						inWater = wd < 0
 					end
 					hRow[k] = h
 					mRow[k] = material or groundMaterialAt(x, z)
@@ -215,18 +212,22 @@ local function buildGroundTerrain(terrain: Terrain)
 					if h > maxH then
 						maxH = h
 					end
+					if h < minH then
+						minH = h
+					end
 				end
 			end
 
 			-- Fill the voxels
 			local top = math.ceil(maxH / RES) * RES + RES
-			local layers = (top - BOTTOM) // RES
+			local bottom = math.min(BOTTOM, math.floor((minH - 12) / RES) * RES) -- deeper under the sea
+			local layers = (top - bottom) // RES
 			local voxMaterials, voxOccupancy = {}, {}
 			for i = 1, n do
 				local mx, ox = {}, {}
 				voxMaterials[i], voxOccupancy[i] = mx, ox
 				for j = 1, layers do
-					local yb = BOTTOM + (j - 1) * RES
+					local yb = bottom + (j - 1) * RES
 					local my, oy = {}, {}
 					mx[j], ox[j] = my, oy
 					for k = 1, n do
@@ -243,7 +244,7 @@ local function buildGroundTerrain(terrain: Terrain)
 					end
 				end
 			end
-			local region = Region3.new(Vector3.new(x0, BOTTOM, z0), Vector3.new(x0 + CHUNK, top, z0 + CHUNK))
+			local region = Region3.new(Vector3.new(x0, bottom, z0), Vector3.new(x0 + CHUNK, top, z0 + CHUNK))
 			terrain:WriteVoxels(region, RES, voxMaterials, voxOccupancy)
 
 			chunksWritten += 1
@@ -260,7 +261,12 @@ local function buildRocks(terrain: Terrain)
 	for _, rock in Landscape.Rocks do
 		local base = Vector3.new(rock.X, 0, rock.Z)
 		local r, height = rock.Radius, rock.Height
+		-- rocks out at sea stand on the sea floor
+		local low = math.min(-4, Landscape.HeightAt(rock.X, rock.Z) - 4)
 		local function column(offset: Vector3, radius: number, fromY: number, toY: number, material: Enum.Material)
+			if fromY == -4 then
+				fromY = low
+			end
 			local h = toY - fromY
 			terrain:FillCylinder(CFrame.new(base + offset + Vector3.new(0, fromY + h / 2, 0)), h, radius, material)
 		end
@@ -298,22 +304,43 @@ local function buildRocks(terrain: Terrain)
 	end
 end
 
+-- Smoke Island's crater (coastal map): dig out the volcano's top and leave a
+-- crust of old lava in the bottom.
+local function buildCrater(terrain: Terrain)
+	local crater = Landscape.Coast and Landscape.Coast.Crater
+	if not crater then
+		return
+	end
+	local centre = Vector3.new(crater.X, 0, crater.Z)
+	local top = Landscape.HeightAt(crater.X, crater.Z) + 20
+	terrain:FillCylinder(CFrame.new(centre + Vector3.new(0, (crater.Floor + top) / 2, 0)), top - crater.Floor, crater.Radius, Enum.Material.Air)
+	terrain:FillCylinder(CFrame.new(centre + Vector3.new(0, crater.Floor + 1, 0)), 4, crater.Radius * 0.9, Enum.Material.CrackedLava)
+	terrain:FillCylinder(CFrame.new(centre + Vector3.new(0, crater.Floor - 6, 0)), 12, crater.Radius * 1.1, Enum.Material.Basalt)
+end
+
 local function buildTerrain()
 	local terrain = Workspace.Terrain
 	terrain:Clear()
 	setTerrainLook(terrain)
 	buildGroundTerrain(terrain)
 	buildRocks(terrain)
+	buildCrater(terrain)
 end
 
 local function buildEdgeWalls(map: Folder)
-	local size = Config.Map.GroundSize
-	local half = size / 2
-	for _, info in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+	local b = Config.Map.Bounds
+	local width, depth = b.MaxX - b.MinX, b.MaxZ - b.MinZ
+	local midX, midZ = (b.MinX + b.MaxX) / 2, (b.MinZ + b.MaxZ) / 2
+	for _, wall in {
+		{ Vector3.new(2, 400, depth), Vector3.new(b.MinX, 150, midZ) },
+		{ Vector3.new(2, 400, depth), Vector3.new(b.MaxX, 150, midZ) },
+		{ Vector3.new(width, 400, 2), Vector3.new(midX, 150, b.MinZ) },
+		{ Vector3.new(width, 400, 2), Vector3.new(midX, 150, b.MaxZ) },
+	} do
 		Parts.Block({
 			Name = "EdgeWall",
-			Size = if info[1] ~= 0 then Vector3.new(2, 400, size) else Vector3.new(size, 400, 2),
-			Position = Vector3.new(info[1] * half, 150, info[2] * half),
+			Size = wall[1],
+			Position = wall[2],
 			Transparency = 1,
 			Parent = map,
 		})
@@ -471,7 +498,6 @@ end
 local function factionEdgePoints(name: string, spacing: number): { { Position: Vector3, Out: Vector3 } }
 	local center = Config.Factions[name].Center
 	local reach = Landscape.FactionReach(name) + 16
-	local edge = Config.Map.GroundSize / 2 - 15
 	local step = 8
 	local known: { [number]: boolean } = {}
 	local function inside(x: number, z: number): boolean
@@ -496,7 +522,7 @@ local function factionEdgePoints(name: string, spacing: number): { { Position: V
 					end
 				end
 				-- an edge cell, and not along the map's own edge (the area just runs out to it)
-				if (outX ~= 0 or outZ ~= 0) and math.abs(x) < edge and math.abs(z) < edge then
+				if (outX ~= 0 or outZ ~= 0) and Landscape.InBounds(x, z, 15) then
 					local outward = Vector3.new(outX, 0, outZ)
 					table.insert(candidates, {
 						Position = Vector3.new(x, 0, z),
@@ -649,7 +675,8 @@ local function buildBoundary(area: Instance, name: string)
 	local make = MARKERS[name] or settlerMarker
 	for i, point in factionEdgePoints(name, Config.Map.BorderMarkerSpacing) do
 		local p = point.Position
-		if Landscape.WaterDistance(p.X, p.Z) > 3 and not Landscape.IsNearGameplay(p, -4) and not Landscape.IsOnFeature(p, 1, true) then
+		-- (no markers along the sea shore: the area just runs down to the water)
+		if Landscape.WaterDistance(p.X, p.Z) > 3 and Landscape.SeaDistance(p.X, p.Z, 50) > 45 and not Landscape.IsNearGameplay(p, -4) and not Landscape.IsOnFeature(p, 1, true) then
 			local base = onGround(p) - Vector3.new(0, 0.3, 0)
 			make(markers, CFrame.lookAt(base, base + point.Out), i, faction.Color)
 		end
@@ -768,14 +795,13 @@ end
 local function buildTown(map: Folder)
 	local town = TownBuilder.Build(map)
 
-	-- Dirt roads from town to each faction's camp, and the wagon trail out through the desert
-	local half = Config.Map.GroundSize / 2
+	-- Dirt roads from town to each faction's camp (and the wharf), and the wagon trails
 	for _, road in Landscape.Roads do
 		local a, b = road.A, road.B
 		local dir = (b - a).Unit
 		-- clip to outside the town square and inside the map
 		local function inside(p: Vector3): boolean
-			return math.abs(p.X) < half and math.abs(p.Z) < half and p.Magnitude > Config.Map.TownRadius
+			return Landscape.InBounds(p.X, p.Z) and p.Magnitude > Config.Map.TownRadius
 		end
 		local length = (b - a).Magnitude
 		local from, to = 0, length
@@ -842,9 +868,8 @@ end
 
 -- A random spot for scenery: not in a camp, on a road, the railway or another gameplay spot.
 local function randomScenerySpot(margin: number, biomeWanted: string?): Vector3?
-	local half = Config.Map.GroundSize / 2 - 40
 	for _ = 1, 40 do
-		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
+		local p = Landscape.RandomPoint(rng, 40)
 		if
 			(not biomeWanted or Landscape.BiomeAt(p.X, p.Z) == biomeWanted)
 			and not Landscape.IsNearGameplay(p, margin)
@@ -858,8 +883,9 @@ end
 
 -- The pine forest: Roy's grey and red pines on a jittered grid over the
 -- Forest biome, with clearings here and there and the trails kept clear.
-local function buildForest(parent: Instance)
-	local F = Config.Assets.Scenery.Forest
+-- (The coastal map's spruce stands use the same code: F.Biome names the biome.)
+local function buildForest(parent: Instance, F)
+	local biome = F.Biome or "Forest"
 	local kinds = {}
 	for _, name in F.Trees do
 		if Assets.Has(name) then
@@ -869,14 +895,14 @@ local function buildForest(parent: Instance)
 	if #kinds == 0 then
 		return
 	end
-	local forest = folder("Forest", parent)
-	local half = Config.Map.GroundSize / 2 - 20
+	local forest = folder(if biome == "Forest" then "Forest" else biome .. "Forest", parent)
+	local bounds = Config.Map.Bounds
 	local count = 0
-	for x = -half, half, F.Spacing do
-		for z = -half, half, F.Spacing do
+	for x = bounds.MinX + 20, bounds.MaxX - 20, F.Spacing do
+		for z = bounds.MinZ + 20, bounds.MaxZ - 20, F.Spacing do
 			local p = Vector3.new(x + rng:NextNumber(-0.4, 0.4) * F.Spacing, 0, z + rng:NextNumber(-0.4, 0.4) * F.Spacing)
 			if
-				Landscape.BiomeAt(p.X, p.Z) == "Forest"
+				Landscape.BiomeAt(p.X, p.Z) == biome
 				and rng:NextNumber() < F.Fill
 				and math.noise(p.X / 240, p.Z / 240, 3.7) < 0.5 - F.Clearings
 				and Landscape.TrailDistance(p.X, p.Z) > F.TrailClearance
@@ -898,7 +924,7 @@ local function buildForest(parent: Instance)
 			task.wait() -- don't freeze the server while planting thousands of trees
 		end
 	end
-	print(`[Map] Planted {count} forest trees.`)
+	print(`[Map] Planted {count} {if biome == "Forest" then "forest" else string.lower(biome)} trees.`)
 end
 
 -- Bare dirt along the forest trails (the grass is worn away).
@@ -922,9 +948,9 @@ local function paintTrails()
 	end
 end
 
--- One big field of wheat on the prairie (Config.Assets.Scenery.WheatField).
-local function buildWheatField(parent: Instance)
-	local W = Config.Assets.Scenery.WheatField
+-- One big field of wheat on the prairie (Config.Assets.Scenery.WheatField; the
+-- coastal map has a list of them in WheatFields).
+local function buildWheatField(parent: Instance, W)
 	if not W or not Assets.Has("Wheat") then
 		return
 	end
@@ -940,6 +966,37 @@ local function buildWheatField(parent: Instance)
 	end
 end
 
+-- The wheat sea (coastal map): a patch of wheat every few studs over the
+-- whole WheatSea biome (Config.Assets.Scenery.WheatSea).
+local function buildWheatSea(parent: Instance)
+	local W = Config.Assets.Scenery.WheatSea
+	if not W or not Landscape.Biomes.WheatSea or not Assets.Has("Wheat") then
+		return
+	end
+	local sea = folder("WheatSea", parent)
+	local bounds = Config.Map.Bounds
+	local count = 0
+	for x = bounds.MinX + 20, bounds.MaxX - 20, W.Spacing do
+		for z = bounds.MinZ + 20, bounds.MaxZ - 20, W.Spacing do
+			local p = Vector3.new(x + rng:NextNumber(-0.4, 0.4) * W.Spacing, 0, z + rng:NextNumber(-0.4, 0.4) * W.Spacing)
+			if Landscape.BiomeAt(p.X, p.Z) == "WheatSea" then
+				for _ = 1, rng:NextInteger(W.Patch[1], W.Patch[2]) do
+					local a = rng:NextNumber(0, math.pi * 2)
+					local t = p + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, W.Radius)
+					if isClear(t, 1) then
+						placeAsset(sea, "Wheat", t)
+						count += 1
+					end
+				end
+			end
+		end
+		if RunService:IsRunning() then
+			task.wait()
+		end
+	end
+	print(`[Map] Grew {count} wheat in the wheat sea.`)
+end
+
 local function buildScenery(map: Folder)
 	local decor = folder("Scenery", map)
 	local scale = Config.Map.Scale
@@ -951,8 +1008,16 @@ local function buildScenery(map: Folder)
 			buildBiomeScenery(decor, Landscape.BiomeAt(p.X, p.Z), p)
 		end
 	end
-	buildWheatField(decor)
-	buildForest(decor)
+	local S = Config.Assets.Scenery
+	buildWheatField(decor, S.WheatField)
+	for _, field in S.WheatFields or {} do
+		buildWheatField(decor, field)
+	end
+	buildWheatSea(decor)
+	buildForest(decor, S.Forest)
+	if S.SpruceForest then
+		buildForest(decor, S.SpruceForest)
+	end
 	paintTrails()
 end
 
@@ -997,7 +1062,6 @@ local function buildTrackBed(map: Folder)
 	local bed = folder("TrackBed", map)
 	local terrain = Workspace.Terrain
 	local top = Config.Train.TrackBedHeight
-	local half = Config.Map.GroundSize / 2 + 20
 	local step = 12
 	local slope = 5 -- width of each sloped side (you can walk up it)
 	local gravel = Color3.fromRGB(120, 108, 96)
@@ -1005,7 +1069,7 @@ local function buildTrackBed(map: Folder)
 		local a = Landscape.RailwayAt(d)
 		local b = Landscape.RailwayAt(math.min(d + step, Landscape.RailwayLength))
 		local mid = (a + b) / 2
-		local onMap = math.max(math.abs(mid.X), math.abs(mid.Z)) < half
+		local onMap = Landscape.InBounds(mid.X, mid.Z, -20)
 		-- Over open water the trestle carries the track; the bed runs right up to it on both banks
 		if onMap and Landscape.WaterDistance(mid.X, mid.Z) > -2 then
 			local length = (b - a).Magnitude
@@ -1066,6 +1130,9 @@ local function buildLandmarkSigns(map: Folder)
 	local signs = folder("LandmarkSigns", map)
 	local color = Color3.fromRGB(255, 232, 190)
 	local function sign(text: string, at: Vector3)
+		if Landscape.WaterDistance(at.X, at.Z) < 2 then
+			return -- (sea stacks: no sign in the water)
+		end
 		local post = Parts.Post(onGround(at) - Vector3.new(0, 0.5, 0), 0.5, 9, { Name = "LandmarkSign", Color = WOOD, Parent = signs })
 		Parts.Label(post, text, color, 260, 6)
 	end
@@ -1085,7 +1152,7 @@ local function buildLandmarkSigns(map: Folder)
 		end
 	end
 	for _, mark in Landscape.Landmarks do
-		if mark.Key == "RiverMouth" then
+		if mark.Key == "RiverMouth" or mark.Key == "Estuary" then
 			sign(Landscape.River.Name, mark.Position)
 		elseif mark.Key == "SweetwaterLake" or mark.Key == "MountainPass" then
 			sign(mark.Name, mark.Position)
@@ -1119,6 +1186,159 @@ local function buildLandmarkSigns(map: Folder)
 				end
 			end
 		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- The coast (coastal map only): wharves and docks, the lighthouse on Lantern
+-- Rock and the wreck on Wreck Reef. Boats come later; the piers are ready.
+---------------------------------------------------------------------------
+
+local WHARF_SIZES = {
+	Large = { Length = 72, Width = 16, Shed = Vector3.new(24, 12, 16) },
+	Normal = { Length = 50, Width = 10, Shed = Vector3.new(14, 9, 10) },
+	Small = { Length = 28, Width = 6, Shed = nil },
+}
+
+local function buildWharf(parent: Instance, wharf)
+	local size = WHARF_SIZES[wharf.Size or "Normal"] or WHARF_SIZES.Normal
+	local model = folder(wharf.Key, parent)
+	local out = wharf.Out
+	local inland = 16 -- the deck starts this far back on the shore
+	local deckY = Landscape.WaterLevel + 5.2
+	local start = wharf.Position - out * inland
+	local length = size.Length + inland
+	local mid = start + out * (length / 2)
+	local cf = CFrame.lookAt(Vector3.new(mid.X, deckY, mid.Z), Vector3.new(mid.X, deckY, mid.Z) + out)
+	Parts.Block({
+		Name = "Deck",
+		Size = Vector3.new(size.Width, 0.8, length),
+		CFrame = cf,
+		Color = WOOD,
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+	-- pilings down into the sea floor
+	for z = -length / 2 + 1, length / 2 - 1, 8 do
+		for _, side in { -1, 1 } do
+			Parts.Block({
+				Name = "Piling",
+				Size = Vector3.new(1, 44, 1),
+				CFrame = cf * CFrame.new(side * (size.Width / 2 - 0.3), -22, z),
+				Color = DARK_WOOD,
+				Material = Enum.Material.Wood,
+				Parent = model,
+			})
+		end
+	end
+	-- bollards and lanterns at the far end
+	for _, side in { -1, 1 } do
+		Parts.Post((cf * CFrame.new(side * (size.Width / 2 - 1), 0.4, -length / 2 + 1.5)).Position, 0.5, 1.6, {
+			Name = "Bollard",
+			Color = Color3.fromRGB(40, 38, 36),
+			Material = Enum.Material.Metal,
+			Parent = model,
+		})
+		local lantern = (cf * CFrame.new(side * (size.Width / 2 - 0.4), 0.4, -length / 2 + 4)).Position
+		Parts.Post(lantern, 0.2, 6, { Name = "LanternPost", Color = DARK_WOOD, Parent = model })
+		Parts.Block({
+			Name = "Lantern",
+			Size = Vector3.new(0.8, 1, 0.8),
+			Position = lantern + Vector3.new(0, 6.4, 0),
+			Color = Color3.fromRGB(255, 200, 110),
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	-- a shed on the shore, with a few crates
+	if size.Shed then
+		local shedAt = onGround(wharf.Position - out * (inland + size.Shed.Z / 2 + 6))
+		occupy(shedAt, size.Shed.X)
+		local yaw = CFrame.lookAt(shedAt, shedAt + out).Rotation
+		Parts.Block({
+			Name = "Shed",
+			Size = size.Shed,
+			CFrame = CFrame.new(shedAt + Vector3.new(0, size.Shed.Y / 2 - 0.5, 0)) * yaw,
+			Color = Color3.fromRGB(112, 86, 62),
+			Material = Enum.Material.WoodPlanks,
+			Parent = model,
+		})
+		Parts.Block({
+			Name = "ShedRoof",
+			Size = Vector3.new(size.Shed.X + 2, 1, size.Shed.Z + 2),
+			CFrame = CFrame.new(shedAt + Vector3.new(0, size.Shed.Y, 0)) * yaw,
+			Color = DARK_WOOD,
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+		local crates = Assets.Clone("Crates")
+		if crates then
+			local side = Vector3.new(-out.Z, 0, out.X)
+			crates:PivotTo(CFrame.new(onGround(shedAt + side * (size.Shed.X / 2 + 5))) * yaw)
+			Assets.SetFlags(crates, { Anchored = true, CanTouch = false })
+			crates.Parent = model
+		end
+	end
+	-- the name on a post where the deck meets the shore
+	local signAt = onGround(wharf.Position - out * (inland + 2) + Vector3.new(-out.Z, 0, out.X) * (size.Width / 2 + 3))
+	local post = Parts.Post(signAt - Vector3.new(0, 0.5, 0), 0.5, 9, { Name = "WharfSign", Color = WOOD, Parent = model })
+	Parts.Label(post, wharf.Name, Color3.fromRGB(200, 230, 255), 300, 6)
+end
+
+local function buildLighthouse(parent: Instance, at: Vector3)
+	local base = onGround(at)
+	local model = folder("Lighthouse", parent)
+	local white, red = Color3.fromRGB(240, 238, 230), Color3.fromRGB(170, 40, 36)
+	local height = 34
+	for i = 0, 3 do
+		Parts.Post(base + Vector3.new(0, i * height / 4 - 1, 0), 4.2 - i * 0.5, height / 4 + 0.2, {
+			Name = "Tower",
+			Color = if i % 2 == 0 then white else red,
+			Material = Enum.Material.SmoothPlastic,
+			Parent = model,
+		})
+	end
+	Parts.Post(base + Vector3.new(0, height - 1, 0), 3.4, 0.8, { Name = "Gallery", Color = Color3.fromRGB(40, 40, 40), Material = Enum.Material.Metal, Parent = model })
+	Parts.Post(base + Vector3.new(0, height - 0.2, 0), 1.8, 4, { Name = "Lamp", Color = Color3.fromRGB(255, 226, 120), Material = Enum.Material.Neon, Parent = model })
+	Parts.Post(base + Vector3.new(0, height + 3.8, 0), 2.3, 1.4, { Name = "Cap", Color = red, Material = Enum.Material.SmoothPlastic, Parent = model })
+	local light = Instance.new("PointLight")
+	light.Range = 40
+	light.Brightness = 2
+	light.Color = Color3.fromRGB(255, 220, 150)
+	light.Parent = model:FindFirstChild("Lamp")
+end
+
+-- An old wreck aground on the reef: a broken hull on its side and a snapped mast.
+local function buildWreck(parent: Instance, wreck)
+	local model = folder("Wreck", parent)
+	local p = wreck.Position
+	local floorY = Landscape.HeightAt(p.X, p.Z)
+	local cf = CFrame.new(p.X, floorY + 3, p.Z) * CFrame.Angles(0, math.rad(wreck.Yaw or 0), 0) * CFrame.Angles(0, 0, math.rad(24))
+	local hull = Color3.fromRGB(78, 58, 42)
+	Parts.Block({ Name = "Hull", Size = Vector3.new(12, 6, 44), CFrame = cf, Color = hull, Material = Enum.Material.WoodPlanks, Parent = model })
+	Parts.Block({ Name = "Keel", Size = Vector3.new(2, 2, 46), CFrame = cf * CFrame.new(0, -3.5, 0), Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
+	Parts.Block({ Name = "Deck", Size = Vector3.new(11, 0.6, 30), CFrame = cf * CFrame.new(0, 3.2, 4), Color = WOOD, Material = Enum.Material.WoodPlanks, Parent = model })
+	Parts.Block({ Name = "Bow", Size = Vector3.new(8, 6, 8), CFrame = cf * CFrame.new(0, 0, -24) * CFrame.Angles(0, math.rad(45), 0), Color = hull, Material = Enum.Material.WoodPlanks, Parent = model })
+	Parts.Block({ Name = "Mast", Size = Vector3.new(1.2, 26, 1.2), CFrame = cf * CFrame.new(0, 15, -4) * CFrame.Angles(math.rad(18), 0, 0), Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
+	Parts.Block({ Name = "BrokenMast", Size = Vector3.new(1, 14, 1), CFrame = cf * CFrame.new(5, 3, 10) * CFrame.Angles(math.rad(80), math.rad(30), 0), Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
+end
+
+local function buildCoast(map: Folder)
+	local coast = Landscape.Coast
+	if not coast then
+		return
+	end
+	local parent = folder("Coast", map)
+	local wharves = folder("Wharves", parent)
+	for _, wharf in Landscape.Wharves do
+		buildWharf(wharves, wharf)
+	end
+	if coast.Lighthouse then
+		buildLighthouse(parent, coast.Lighthouse)
+	end
+	if coast.Wreck then
+		buildWreck(parent, coast.Wreck)
 	end
 end
 
@@ -1236,18 +1456,38 @@ function MapBuilder.SpawnTree(parent: Instance, position: Vector3, kind: string?
 	return buildPine(parent, position)
 end
 
+-- True (and a warning) if Workspace's MapLayout was changed after the game's
+-- scripts were loaded: Studio keeps the old answer until the place is reopened.
+local function layoutChangedSinceLoad(): boolean
+	local wanted = Workspace:GetAttribute("MapLayout") or Config.DefaultLayout
+	if wanted ~= "Coastal" then
+		wanted = "Classic"
+	end
+	if wanted ~= Config.Map.Layout then
+		warn(`[Map] Workspace's MapLayout says {wanted}, but the scripts loaded the {Config.Map.Layout} map. Save, close and reopen the place, then run Rebuild() again.`)
+		return true
+	end
+	return false
+end
+
 function MapBuilder.Build()
 	Assets.EnsureCollected() -- the store models Roy dropped into Workspace
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then
 		local version = existing:GetAttribute("LayoutVersion")
-		if version == Config.Map.LayoutVersion or existing:GetAttribute("KeepCustomMap") == true then
+		local layout = existing:GetAttribute("MapLayout") or "Classic"
+		local sameLayout = layout == Config.Map.Layout
+		if sameLayout and (version == Config.Map.LayoutVersion or existing:GetAttribute("KeepCustomMap") == true) then
 			if existing:GetAttribute("SceneryVersion") ~= Config.Map.SceneryVersion then
 				MapBuilder.RefreshScenery()
 			end
 			return existing
 		end
-		warn(`[Map] The saved Workspace > Map is from an older layout (version {version or "none"}, now {Config.Map.LayoutVersion}). Rebuilding it. Tick KeepCustomMap on the Map folder to keep yours instead.`)
+		if not sameLayout then
+			warn(`[Map] The saved Workspace > Map is the {layout} map, but MapLayout picks the {Config.Map.Layout} map. Building the {Config.Map.Layout} map.`)
+		else
+			warn(`[Map] The saved Workspace > Map is from an older layout (version {version or "none"}, now {Config.Map.LayoutVersion}). Rebuilding it. Tick KeepCustomMap on the Map folder to keep yours instead.`)
+		end
 		existing:Destroy()
 		Workspace.Terrain:Clear()
 	end
@@ -1258,6 +1498,7 @@ function MapBuilder.Build()
 	buildTerrain()
 
 	local map = folder("Map", Workspace)
+	map:SetAttribute("MapLayout", Config.Map.Layout)
 	map:SetAttribute("LayoutVersion", Config.Map.LayoutVersion)
 	map:SetAttribute("KeepCustomMap", false)
 	map:SetAttribute("SceneryVersion", Config.Map.SceneryVersion)
@@ -1269,7 +1510,9 @@ function MapBuilder.Build()
 	buildRiverCrossings(map)
 	buildTrackBed(map)
 	buildLandmarkSigns(map)
+	buildCoast(map)
 	buildScenery(map)
+	print(`[Map] Built the {Config.Map.Layout} map.`)
 	return map
 end
 
@@ -1313,6 +1556,11 @@ function MapBuilder.RefreshScenery(): boolean
 			buildDecor(area, name)
 		end
 	end
+	local coast = map:FindFirstChild("Coast")
+	if coast then
+		coast:Destroy()
+	end
+	buildCoast(map :: Folder)
 	local scenery = map:FindFirstChild("Scenery")
 	if scenery then
 		scenery:Destroy()
@@ -1326,6 +1574,9 @@ end
 
 -- Edit mode helper: throws away the saved map and terrain and builds a fresh one.
 function MapBuilder.Rebuild()
+	if layoutChangedSinceLoad() then
+		return nil
+	end
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then
 		existing:Destroy()

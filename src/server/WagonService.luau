@@ -1,10 +1,11 @@
 --[[
 	WagonService: supply wagons carrying gunpowder and metal (design doc sections 3 and 11).
 
-	Wagons come in from off the map on two routes (east through the desert,
-	west across the prairie; see Config.Wagons.Routes), roll along the trail to
-	the middle of town, stop a while to sell their wares, then head back out the
-	same way and leave the map.
+	Wagons come in from off the map on two routes (classic map: east through the
+	desert and west across the prairie; coastal map: east, and north down
+	through the mountain pass; see Config.Wagons.Routes), roll along the trail
+	(round any bends in its Via list) to the middle of town, stop a while to
+	sell their wares, then head back out the same way and leave the map.
 
 	Every wagon carries a random amount of gunpowder and metal. Warriors and
 	Outlaws can hold "Raid wagon" on a moving one to grab a little of each (not
@@ -27,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -303,7 +305,8 @@ local function addGuard(model: Model, bed: BasePart): Model?
 	return guard
 end
 
-type Route = { Name: string, Start: Vector3, End: Vector3 }
+-- Via (optional): bends on the way in, so a trail can go round a lake or cross a river at a bridge.
+type Route = { Name: string, Start: Vector3, End: Vector3, Via: { Vector3 }? }
 
 local function stockText(stock: { [string]: number }): string
 	local parts = { `{stock.Gunpowder} gunpowder`, `{stock.Metal} metal` }
@@ -316,8 +319,9 @@ local function stockText(stock: { [string]: number }): string
 end
 
 local function launch(route: Route): Model
-	local from, to = route.Start, route.End
-	local model, bed, moving = buildWagon(CFrame.lookAt(from, to))
+	local to = route.End
+	local path = Landscape.RoutePath(route)
+	local model, bed, moving = buildWagon(CFrame.lookAt(path[1], path[2]))
 	if not Zones.IsInTown(to) then
 		warn(`[Wagons] the {route.Name} route should end in the middle of town`)
 	end
@@ -691,7 +695,9 @@ local function launch(route: Route): Model
 	end
 
 	task.spawn(function()
-		drive(from, to)
+		for i = 1, #path - 1 do
+			drive(path[i], path[i + 1])
+		end
 		if broken or not model.Parent then
 			return -- a broken wagon sits where it is until it despawns
 		end
@@ -709,7 +715,9 @@ local function launch(route: Route): Model
 		selling = false
 		refreshLabel()
 		-- turn around and head back out the way it came
-		drive(to, from)
+		for i = #path, 2, -1 do
+			drive(path[i], path[i - 1])
+		end
 		if not broken and model.Parent then
 			model:Destroy()
 		end

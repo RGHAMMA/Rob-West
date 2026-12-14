@@ -277,6 +277,7 @@ local function saveData(b: Base): { [string]: any }
 		Supplies = copy(b.Supplies),
 		SavedAt = now(),
 		Busted = if b.Raid.Busted then true else nil,
+		Layout = Config.Map.Layout, -- which map the spot is on (Classic or Coastal)
 	}
 end
 
@@ -1175,6 +1176,12 @@ function BaseService.Restore(player: Player, data)
 	end
 	local x, y, z, yaw, tier = tonumber(data.X), tonumber(data.Y), tonumber(data.Z), tonumber(data.Yaw), tonumber(data.Tier)
 	if not (x and y and z and yaw and tier) then
+		return
+	end
+	-- A base saved on the other map: its spot means nothing here, so place it again.
+	if (data.Layout or "Classic") ~= Config.Map.Layout then
+		Notify.Send(player, "This is a different map from where you left your base, so place your base again. Your tier, claim and stash are kept.", "info")
+		pending[player] = data
 		return
 	end
 	local origin = CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)

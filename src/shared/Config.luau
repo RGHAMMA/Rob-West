@@ -3,7 +3,35 @@
 	Change values here instead of hunting through the scripts.
 ]]
 
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
 local Config = {}
+
+---------------------------------------------------------------------------
+-- Which map to play on
+---------------------------------------------------------------------------
+
+--[[
+	There are two maps. Pick one in Studio: select Workspace, and under
+	Attributes add (or change) the text attribute MapLayout:
+	    Classic  the original square map (what you get if MapLayout isn't set)
+	    Coastal  the coastal map: sea to the west and south, islands, swamp,
+	             hill country and the wheat sea (Roy's draft 3)
+	Then save, close and reopen the place, and run Rebuild() in the Command Bar
+	(see the README). Everything about the coastal map that differs from the
+	classic one is in the "Coastal map" section at the bottom of this file;
+	its shapes are in Shared/CoastalShapes.
+]]
+Config.DefaultLayout = "Classic"
+if RunService:IsClient() and not RunService:IsServer() and not game:IsLoaded() then
+	game.Loaded:Wait() -- so the Workspace attribute has arrived on the player's side
+end
+local LAYOUT = Workspace:GetAttribute("MapLayout") or Config.DefaultLayout
+if LAYOUT ~= "Coastal" then
+	LAYOUT = "Classic"
+end
+local COASTAL = LAYOUT == "Coastal"
 
 ---------------------------------------------------------------------------
 -- Resources
@@ -133,8 +161,17 @@ Config.Balance = {
 ---------------------------------------------------------------------------
 
 Config.Map = {
+	Layout = LAYOUT, -- "Classic" or "Coastal" (see the top of this file)
 	GroundSize = 2400 * MAP_SCALE,
 	Scale = MAP_SCALE, -- positions in Landscape and here are on a ±1200 grid times this
+	-- The edges of the map (studs). The classic map is square round the town;
+	-- the coastal map is taller than it is wide (it has a southern sea).
+	Bounds = { MinX = -1200 * MAP_SCALE, MaxX = 1200 * MAP_SCALE, MinZ = -1200 * MAP_SCALE, MaxZ = 1200 * MAP_SCALE },
+	-- No-fighting zones besides the Trading Post (the coastal map's wharf).
+	-- Each is { Name, Center, Radius }.
+	SafeZones = {},
+	-- Wharves and docks on the coast (coastal map only; boats come later).
+	Wharves = {},
 	-- The Trading Post: the neutral no-fighting town in the middle. Everything
 	-- within this many studs of the centre is safe. The town itself (a main
 	-- street running east to west) is laid out in Shared/Town.
@@ -143,7 +180,9 @@ Config.Map = {
 	BorderMarkerSpacing = 40, -- studs between the themed markers round each faction's home area
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
-	-- (unless you tick KeepCustomMap on Workspace > Map).
+	-- (unless you tick KeepCustomMap on Workspace > Map). This is the classic
+	-- map's number; the coastal map has its own at the bottom of this file.
+	-- A saved map built for the other layout is always rebuilt.
 	LayoutVersion = 11,
 	-- Bump to swap the scenery, town and camp decorations on a map that is kept
 	-- (KeepCustomMap ticked) without rebuilding the ground.
@@ -443,6 +482,9 @@ Config.Gathering = {
 	RichMultiplier = 2,
 	RichGoldNodes = 4,
 	GoldVein = at(-300, 60),
+	-- River gold rocks only turn up on the river bank inside this box (studs),
+	-- on the Settlers' side of the river and outside their valley.
+	GoldBankArea = { MinX = -math.huge, MaxX = 0, MinZ = 0, MaxZ = math.huge },
 	-- Powder depots: small piles scattered mostly around the badlands
 	PowderDepotSpots = { at(300, 500), at(600, 300), at(160, 860), at(560, 940), at(1060, 90) },
 	PowderDepotYield = 1,
@@ -1343,5 +1385,177 @@ Config.Trading = {
 	-- change to an offer stops it.
 	CountdownSeconds = 7,
 }
+
+
+---------------------------------------------------------------------------
+-- Coastal map (Workspace attribute MapLayout = Coastal)
+--
+-- Everything in this section replaces the classic value above when the
+-- coastal map is picked. Positions here are plain studs (X runs east, Z runs
+-- south, the town is at 0, 0): the same numbers tpmap uses and the grid on
+-- Roy's draft 3 map shows. The shapes (coast, islands, river, creeks, biomes,
+-- hills, mountains, railway) are in Shared/CoastalShapes.
+---------------------------------------------------------------------------
+
+if COASTAL then
+	local function p(x: number, z: number): Vector3
+		return Vector3.new(x, 0, z)
+	end
+	-- A smooth closed outline through the given points.
+	local function outline(list: { { number } }, steps: number): { Vector3 }
+		local out = {}
+		local n = #list
+		for i = 1, n do
+			local p0, p1, p2, p3 = list[(i - 2) % n + 1], list[i], list[i % n + 1], list[(i + 1) % n + 1]
+			for s = 0, steps - 1 do
+				local t = s / steps
+				local t2, t3 = t * t, t * t * t
+				local function axis(k: number): number
+					return 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t3)
+				end
+				table.insert(out, Vector3.new(axis(1), 0, axis(2)))
+			end
+		end
+		return out
+	end
+
+	local M = Config.Map
+	-- The coastal map's own layout number: bump it whenever the coastal layout changes.
+	M.LayoutVersion = 1
+	M.Bounds = { MinX = -2520, MaxX = 2520, MinZ = -2520, MaxZ = 3240 } -- 5,040 x 5,760 studs (both divide by 180)
+	M.GroundSize = 5760 -- the longer side
+	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.
+	M.SafeZones = { { Name = "Port Landing", Center = p(0, 1940), Radius = 90 } }
+	-- Wharves and docks. Each is built on the shore nearest its spot, with a
+	-- pier out into the sea. Road = a dirt road from town.
+	M.Wharves = {
+		{ Key = "PortLanding", Name = "Port Landing", Position = p(0, 1940), Size = "Large", Road = true },
+		{ Key = "SettlerHarbor", Name = "Settler Harbor", Position = p(-1660, 1720) },
+		{ Key = "SmugglersCove", Name = "Smuggler's Cove", Position = p(1300, 1760) },
+		{ Key = "CanoeLanding", Name = "Cedar Inlet canoe landing", Position = p(-1640, -1335), Size = "Small" },
+	}
+
+	-- Faction home areas: each camp sits in a small round core, and the area is
+	-- the outline Extend (the sea never counts as home ground).
+	local F = Config.Factions
+	F.Warriors.Center = p(-1450, -1354)
+	F.Warriors.AreaRadius = 150
+	F.Warriors.Extend = outline({
+		{ -2700, -2700 }, { -1950, -2700 }, { -1930, -2358 }, { -1873, -2131 }, { -1511, -2040 }, { -1170, -1927 },
+		{ -943, -1746 }, { -864, -1518 }, { -853, -1178 }, { -1171, -1111 }, { -1625, -951 }, { -1987, -871 },
+		{ -2060, -1000 }, { -2700, -1000 },
+	}, 4)
+	F.Settlers.Center = p(-1800, 1000)
+	F.Settlers.AreaRadius = 150
+	F.Settlers.SouthOfRiverOnly = nil -- the whole valley is west of the river
+	F.Settlers.Extend = outline({
+		{ -2083, 350 }, { -1783, 297 }, { -1324, 332 }, { -1042, 614 }, { -865, 967 }, { -777, 1497 },
+		{ -795, 1950 }, { -900, 2150 }, { -1324, 2100 }, { -1900, 2000 }, { -2700, 1700 }, { -2700, 350 },
+	}, 4)
+	F.Outlaws.Center = p(1650, 1196)
+	F.Outlaws.AreaRadius = 150
+	do
+		local ring = {}
+		for i = 0, 47 do
+			local a = i / 48 * math.pi * 2
+			table.insert(ring, p(1723 + 777 * math.cos(a) * (1 + 0.03 * math.sin(4 * a)), 1277 + 748 * math.sin(a)))
+		end
+		F.Outlaws.Extend = ring
+	end
+
+	-- Scenery
+	local Sc = Config.Assets.Scenery
+	Sc.Spots = 1400 -- (times the map scale) the map is bigger, but a lot of it is sea
+	Sc.Biomes.Hills = {
+		{ Name = "PrairieOak", Chance = 0.05 },
+		{ Name = "MediumSpruce", Chance = 0.04, Patch = { 2, 4 }, Radius = 26 },
+		{ Name = "DesertRock", Chance = 0.05 },
+		{ Name = "Tumbleweed", Chance = 0.04 },
+		{ Name = "Wheat", Chance = 0.06, Patch = { 3, 6 }, Radius = 5 },
+	}
+	-- reeds (wheat), lone oaks and stunted spruce; the pools are in Shared/CoastalShapes
+	Sc.Biomes.Swamp = {
+		{ Name = "Wheat", Chance = 0.32, Patch = { 5, 10 }, Radius = 6 },
+		{ Name = "PrairieOak", Chance = 0.08 },
+		{ Name = "ShortSpruce", Chance = 0.06, Patch = { 1, 3 }, Radius = 18 },
+		{ Name = "FatSpruce", Chance = 0.03 },
+	}
+	Sc.Biomes.WheatSea = { { Name = "Wheat", Chance = 0.4, Patch = { 6, 10 }, Radius = 7 } }
+	Sc.Biomes.Beach = {
+		{ Name = "Tumbleweed", Chance = 0.03 },
+		{ Name = "DesertRock", Chance = 0.03 },
+	}
+	-- Spruce Point and the stand north of Settler Valley: a spruce forest
+	-- (same settings as the pine forest, Config.Assets.Scenery.Forest).
+	Sc.SpruceForest = {
+		Biome = "Spruce",
+		Trees = { "TallSpruce", "MediumSpruce", "ShortSpruce", "FatSpruce" },
+		Spacing = 28,
+		Fill = 0.8,
+		Clearings = 0.2,
+		MinScale = 0.85,
+		MaxScale = 1.15,
+		TrailClearance = 9,
+	}
+	-- The wheat sea south of Sweetwater Lake: a patch of wheat every Spacing
+	-- studs over the whole biome (golden ground in between).
+	Sc.WheatSea = { Spacing = 20, Patch = { 3, 5 }, Radius = 6 }
+	-- Settler Valley's two wheat fields (the draft's yellow squares).
+	Sc.WheatField = nil
+	Sc.WheatFields = {
+		{ Center = p(-1507, 739), Size = Vector3.new(170, 0, 120), Spacing = 3.2, Yaw = 20 },
+		{ Center = p(-975, 1329), Size = Vector3.new(170, 0, 120), Spacing = 3.2, Yaw = 10 },
+	}
+
+	-- Gathering
+	local G = Config.Gathering
+	G.DeerSpawnShare = { Forest = 0.5, Prairie = 0.15, Scrub = 0.1, Hills = 0.1, Swamp = 0.1, Spruce = 0.05 }
+	G.BuffaloHerds = { p(-240, -900), p(454, -1000) } -- the High Prairie and the wheat sea
+	G.BuffaloExtraHerds = {
+		{ Near = "Buffalo Hills", Within = 220, Count = 1, Size = 4 },
+		{ Biome = "WheatSea", Count = 1, Size = 4 },
+		{ Biome = "Prairie", Count = 1, Size = 3 },
+		{ Biome = "Scrub", Count = 1, Size = 3 },
+	}
+	G.GoldVein = p(-560, 420) -- on the river's west bank, between town and Settler Valley
+	G.GoldBankArea = { MinX = -2520, MaxX = 0, MinZ = -300, MaxZ = 1750 }
+	G.PowderDepotSpots = {
+		p(2104, -900), p(1500, 296), p(900, 1050), p(2054, 1000),
+		p(1054, 1500), p(1950, 1550), p(168, -400), p(411, 1804),
+	}
+	-- Seven up in and by the Granite Mountains, four on the river and creek banks
+	-- (the draft's gold-pan spots).
+	G.GoldRockSpots = {
+		p(-210, -2250), p(-697, -2000), p(250, -1990), p(946, -2050), p(1704, -2150), p(1450, -1780), p(-446, -1680),
+		p(-196, -561), p(-420, -70), p(-480, 930), p(-50, 985),
+	}
+
+	-- Mines: the Northern Diggings in the hill country, the Estuary Diggings in
+	-- the swamp, and two lone mountain mines. (No Eagle Rock Mine on this map.)
+	Config.Mines.Areas = {
+		{ Key = "NorthDiggings", Name = "Northern Diggings", Center = p(-1600, -320), Radius = 160, Plots = 6, Hills = 7 },
+		{ Key = "SouthEastDiggings", Name = "Estuary Diggings", Center = p(-404, 1775), Radius = 150, Plots = 4, Hills = 7 },
+		{ Key = "WestMountainMine", Name = "Lost Cabin Mine", Center = p(-996, -2154), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 34 },
+		{ Key = "HiddenMine", Name = "Hidden Mine", Center = p(2046, -1760), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 34 },
+	}
+
+	-- Supply wagons: the East trail from the desert edge (toll booth sites) and
+	-- the North trail down through the mountain pass, west of the river, over
+	-- it and into town from the west. Via = the bends on the way into town.
+	Config.Wagons.Routes = {
+		{ Name = "East", Start = p(2500, -10), End = Vector3.new(26, 0, -2) },
+		{
+			Name = "North",
+			Start = p(-293, -2505),
+			Via = { p(-150, -2000), p(-50, -1564), p(-143, -989), p(-380, -640), p(-420, -300), p(-470, 330) },
+			End = Vector3.new(-26, 0, 2),
+		},
+	}
+
+	Config.Bandits.CampSpots = { p(-560, -1470), p(1704, -604), p(700, -300), p(600, 1650) }
+	Config.GhostTown.Position = p(1946, -1354) -- in the desert, under the mountains
+	-- Stampedes charge across the High Prairie and the wheat sea
+	Config.Events.StampedeLanes = { { p(250, -880), p(820, -960) }, { p(-150, -330), p(300, -760) } }
+end
 
 return Config

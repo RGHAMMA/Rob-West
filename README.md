@@ -15,7 +15,7 @@ workflow, code map, what's shipped and open ideas in one short page.
 
 | Feature | How it works right now |
 | --- | --- |
-| **Map** | A big map (4500 studs across) drawn from Roy's biome sketch. Mountains run along the north and north-east edges, a big pine forest fills the north-west, the prairie covers the west and middle on both sides of the river, a sagebrush band runs down the middle, the badlands are in the south-east and the desert in the east. The neutral Trading Post town is in the middle (no fighting there). Each faction has a spawn area inside its biome with an organic (not round) shape, marked by themed border markers about 40 studs apart that follow the area's real edge (Outlaws: crooked posts with steer skulls and red rags, and the odd "KEEP OUT" board with crossed bones; Warriors: painted poles with feathers and hide shields; Settlers: fence posts with blue pennants and lanterns): **Warriors** fill the north-west corner of the forest out to the north and west edges of the map, **Settlers** on the prairie south of the river (it runs right up to the bank, out to the west edge and takes in part of the small south-west forest), **Outlaws** in the badlands out to the east edge, next to the desert. The areas are the round patch round each camp plus the extra land Roy drew in (`Extend` in `Config.Factions`); the map screen tints them in the faction colour. The ground is Roblox terrain with hills, and the map ends in high hills and mountains instead of a flat edge. |
+| **Map** | A big map (4500 studs across) drawn from Roy's biome sketch. Mountains run along the north and north-east edges, a big pine forest fills the north-west, the prairie covers the west and middle on both sides of the river, a sagebrush band runs down the middle, the badlands are in the south-east and the desert in the east. The neutral Trading Post town is in the middle (no fighting there). Each faction has a spawn area inside its biome with an organic (not round) shape, marked by themed border markers about 40 studs apart that follow the area's real edge (Outlaws: crooked posts with steer skulls and red rags, and the odd "KEEP OUT" board with crossed bones; Warriors: painted poles with feathers and hide shields; Settlers: fence posts with blue pennants and lanterns): **Warriors** fill the north-west corner of the forest out to the north and west edges of the map, **Settlers** on the prairie south of the river (it runs right up to the bank, out to the west edge and takes in part of the small south-west forest), **Outlaws** in the badlands out to the east edge, next to the desert. The areas are the round patch round each camp plus the extra land Roy drew in (`Extend` in `Config.Factions`); the map screen tints them in the faction colour. The ground is Roblox terrain with hills, and the map ends in high hills and mountains instead of a flat edge. There is also a second map, the **Coastal map** (see **Switching to the coastal map** below); the Classic map stays the default. |
 | **Trading Post (town)** | The neutral town in the middle of the map is an old western **main street**: a 30-stud-wide dirt street running east to west with raised plank boardwalks, porch roofs on posts, and false-front wooden buildings down both sides, sized for the player (doors 5 wide and 8 tall, rooms 12 high). A welcome arch stands over each end of the street ("Trading Post, No fighting in town"). Both supply-wagon trails run straight in under the arches and the wagons stop in the middle of the street; the roads to the faction camps leave from the street's ends (Warriors and Settlers from the west end, Outlaws from the east). Everything within 140 studs of the middle is a no-fighting zone. **Every building can be walked into.** North side, west to east: **Stable** (red barn with big open doors, six stalls, hay, saddles and the **horse trader's counter** just inside: buy a Common horse or Mustang there, and **sell any horse** at the hitching rail out front), a **Corral**, **Blacksmith**, **General Store** (counter with the **pickaxe** sale, shelves of goods, barrels and flour sacks), **Saloon** (two storeys: long bar with bottles and a mirror, stools, card tables, a piano, swinging doors, stairs up to a gallery with three rooms, a balcony out front; you can sit on the chairs), **Bank**, **Sheriff** (jail cell, wanted posters, the **bounty board** on the boardwalk by the door) and **Post Office**. South side: **Hotel**, **Assay Office**, **Barber**, **Auction House** (brick hall with columns, rows of benches, a stage with the auctioneer's lectern, a lots board; auctions aren't running yet), **Gunsmith**, **Doctor**, **Undertaker**, **Trading Co.** and a **Church** with a bell tower. The shops other than the big four are placeholders: a counter, a few things that say what they'll be and an "Opening soon" sign. Every building has a marked spot behind its counter where a **trader NPC** will stand later. A water tower and troughs dress the street. The layout is in [`src/shared/Town.luau`](src/shared/Town.luau). |
 | **Biomes and landmarks** | The area name pops up for 7 seconds whenever you walk into a new area, then fades. The **Sweetwater River** starts at **Sweetwater Lake** below the mountains (a big lobed lake with a plank jetty on its south-east shore, ready for fishing later) as a narrow stream and widens as it runs south-west past Settler Valley, ending five times as wide at the **River Mouth** on the west edge. Landmarks: **Devil's Tower**, the **Twin Buttes**, **Broken Mesa**, **Table Mesa**, **Sentinel Rock**, **Lookout Butte**, **Red Spires**, **Buffalo Hills**, the **Sand Hills** and the **Mountain Pass** where the railway comes in. The railway crosses the river on a trestle, roads cross on bridges, and there are three footbridges; otherwise you swim. Groves, boulder piles, barns and rock spires break up the long sight lines. All the shapes are in [`src/shared/Landscape.luau`](src/shared/Landscape.luau). |
 | **Inventory and map** | Press **Inventory** on the right (or **B**) to see your hotbar and your inventory, with damage and range, and how much Gold, Meat, Hide, Gunpowder, Metal, Lumber, dynamite and nitro you have. **Hold** takes a weapon out, **Store** moves it off the hotbar into your inventory, **To hotbar** moves it back, and **Drop** leaves it in a loot bag anyone can pick up (starter weapons can be stored but not dropped). Resources drop 5 at a time. Press **Map** (or **M**) for the map of the frontier, with an arrow for you, dots for your faction mates and a star for your base. Inventory, Map and the base button are stacked on the right; **Place** only shows inside your faction's area. |
@@ -82,6 +82,13 @@ Every command is checked on the server.
   `train`, `clear` (removes everything you spawned), `map` (open the map),
   `tpmap <x> <z>` (teleport to a spot on the ground),
   `tp saloon`, `tp generalstore`, `tp auctionhouse`, `tp stable`, `tp sellhorse` (by the stable's hitching rail), `tp hotel` (every building in town has one, by its name with no spaces), `town` (rebuilds the town from the latest layout without rebuilding the whole map), `traderspots` (shows where trader NPCs will stand), `inv` (open the inventory), `cursorhide` (turn cursor hiding off and on), `movement` (your walk speed and jump, and anything holding you in place or slowing you), `unroot` (clears all of that if you ever get stuck).
+- **Which map:** `mapinfo` (or **Which map?** on the World tab) says whether
+  you're on the Classic or Coastal map and how to switch. On the coastal map the
+  wagon buttons are **East** and **North** (`wagon north`, `tp wagontrailnorth`),
+  and the Travel tab adds the coast: `tp portlanding`, `tp settlerharbor`,
+  `tp smugglerscove`, `tp turtleisland`, `tp smokeisland`, `tp lanternrock`,
+  `tp wreckreef`, `tp wheatsea`, `tp hillcountry`, `tp estuaryswamp`,
+  `tp northerndiggings`, `tp estuarydiggings`, `tp hiddenmine` and the rest.
 - **Map teleport:** as an admin, open the map (Travel tab, `map`, or **M**) and
   click anywhere on it to teleport there.
 - **Flying:** WASD (or the thumbstick) moves where the camera looks, Space goes up,
@@ -162,6 +169,63 @@ to know:
 - If the Command Bar builds an old version of the map after you pulled new
   code, close and reopen the place, then run the line again.
 
+### Switching to the coastal map
+There are two maps: the **Classic** map (the default, everything above) and the
+**Coastal** map built from Roy's draft 3 coastal picture. Same game, same
+factions, same loops; only the land is different. To switch:
+
+1. Save a copy of your place first (**File > Save to File As...**), so you can
+   always go back.
+2. In the **Explorer**, click **Workspace**. In the **Properties** window, scroll
+   down to **Attributes**, click **+**, name it `MapLayout`, pick **string** and
+   type `Coastal` as the value. (Delete it, or type `Classic`, to go back.)
+3. Press **Ctrl+S**, then close the place and open it again (Studio remembers
+   the old scripts until you do).
+4. Run the Command Bar line from the section above:
+   ```
+   require(game.ServerScriptService.Server.MapBuilder).Rebuild()
+   ```
+   The coastal map is bigger (5,040 by 5,760 studs), so this takes a minute or
+   two. The Output window says "Built the Coastal map" when it's done.
+   Press **Ctrl+S**.
+5. Press Play. In the admin console, `mapinfo` (or **Which map?** on the World
+   tab) says which map you're on.
+
+What's on the coastal map:
+- **Sea** along the west and south, with beaches, a sandstone coast in the
+  south-east, two inlets (Cedar Inlet in the north-west, Warrior Lands Cove), and
+  islands: **Gull Island**, **Driftwood Key**, **Skull Rock**, **Turtle Island**,
+  **Lantern Rock** (with a lighthouse), **Smoke Island** (an old volcano with a
+  crater), the **Twin Sisters** and **Wreck Reef** with a shipwreck. You can swim
+  out; boats aren't in yet.
+- **Wharves:** **Port Landing** south of town (a no-fighting zone like the
+  Trading Post), **Settler Harbor**, **Smuggler's Cove** in the Outlaw south,
+  and a small **canoe landing** in Cedar Inlet.
+- **Factions:** Warriors in the **Cedar Woods** in the north-west, Settlers in
+  **Settler Valley** along the south-west coast, Outlaws in the badlands in the
+  south-east.
+- **New biomes:** **Hill Country** round the Northern Diggings, the **Wheat Sea**
+  south of Sweetwater Lake (tall wheat, with a buffalo herd), the **Estuary
+  Swamp** and **Cedar Marsh** (mud and pools), spruce stands and beaches.
+- **Water:** the Sweetwater River runs from the lake south-west to an estuary on
+  the south coast, with **Cedar Creek**, **Coyote Creek**, **Falls Creek** and
+  **Snowmelt Run** feeding it. Roads and the railway cross on bridges.
+- **Mines:** the **Northern Diggings** (6 plots) and **Estuary Diggings** (4
+  plots), plus two lone mines, **Lost Cabin Mine** and the **Hidden Mine**.
+  There is no Eagle Rock Mine on this map.
+- **Wagon trails:** one from the east edge and one from the **north** edge down
+  past the lake (the classic west trail isn't on this map).
+- Everything else (train, gold, kegs, depots, bandit camps, ghost town, herds,
+  horses, events) is placed for the new land.
+
+Good to know:
+- A base you saved on one map can't be used on the other: when you join a
+  different map than the one you left it on, it asks you to place it again
+  (your tier, stash and everything else are kept).
+- Trees you placed by hand in **Workspace > ChoppableTrees** stay where they
+  are when you switch, so check them after building.
+- Each map keeps its own `LayoutVersion`, so switching maps always rebuilds.
+
 ### Turning on saving in Studio
 Saving uses Roblox DataStores, which Studio blocks until you allow it:
 1. Publish the place once (**File > Publish to Roblox**) if you haven't yet.
@@ -194,6 +258,7 @@ assets/RobWestAssets.rbxm  backup of Roy's store models (not synced by Rojo; dra
 src/shared/            ReplicatedStorage.Shared   (used by server and client)
   Config.luau            all tunable numbers
   Landscape.luau         biomes, spawn areas, hills, buttes, the river, railway (map shape)
+  CoastalShapes.luau     the coastal map's shapes (coast, sea, islands, creeks, biomes); Landscape uses it when MapLayout = Coastal
   Town.luau              the Trading Post's layout: main street, every building, named spots (counters, trader spots)
   Zones.luau             which area a position is in
   Rules.luau             faction population balancing

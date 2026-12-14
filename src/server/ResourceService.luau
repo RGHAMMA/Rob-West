@@ -518,8 +518,7 @@ end
 
 -- Somewhere an animal can step: on the map, out of the water, off bare rock.
 local function canStand(p: Vector3): boolean
-	local half = Config.Map.GroundSize / 2 - 40
-	if math.abs(p.X) > half or math.abs(p.Z) > half then
+	if not Landscape.InBounds(p.X, p.Z, 40) then
 		return false
 	end
 	return Landscape.WaterDistance(p.X, p.Z) > 3 and not Landscape.IsOnRock(p, 1)
@@ -907,17 +906,20 @@ local function flatSpot(accept: (Vector3) -> boolean, clearance: number?, tries:
 	return Landscape.RandomFlatPoint(rng, accept, clearance or 8, tries)
 end
 
--- Where gold is: within a band along the south bank of the river (outside
--- Settler Valley), only in the south-west quarter of the map
+-- Where gold is: within a band along the Settlers' bank of the river (outside
+-- Settler Valley), only inside Config.Gathering.GoldBankArea (the south-west
+-- quarter of the classic map)
 local function isGoldBank(p: Vector3): boolean
-	if p.X > 0 or p.Z < 0 then
+	local area = G.GoldBankArea
+	if p.X < area.MinX or p.X > area.MaxX or p.Z < area.MinZ or p.Z > area.MaxZ then
 		return false
 	end
 	local d = Landscape.WaterDistance(p.X, p.Z)
 	local band = G.GoldRiverBankDistance
 	return d > band[1]
 		and d < band[2]
-		and not Landscape.IsNorthOfRiver(p.X, p.Z)
+		and Landscape.SeaDistance(p.X, p.Z, band[2] + 1) > band[2]
+		and not Landscape.IsFarSideOfRiver(p.X, p.Z)
 		and Zones.GetZone(p) == "NoMansLand"
 end
 
@@ -985,7 +987,7 @@ local function goldPieceSpots(): { Vector3 }
 				then spotRng:NextNumber(-(half - 3), half - 3)
 				else (half + spotRng:NextNumber(0.5, G.GoldPieceBankDistance)) * (if spotRng:NextNumber() < 0.5 then -1 else 1)
 			local p = centre + side * offset
-			local clear = math.abs(p.X) < Config.Map.GroundSize / 2 - 30 and math.abs(p.Z) < Config.Map.GroundSize / 2 - 30
+			local clear = Landscape.InBounds(p.X, p.Z, 30) and Landscape.SeaDistance(p.X, p.Z, 40) > 30
 			for _, c in crossings do
 				if ((c - p) * Vector3.new(1, 0, 1)).Magnitude < 18 then
 					clear = false

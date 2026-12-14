@@ -827,6 +827,17 @@ add("town", "town", "Rebuild the Trading Post town (buildings, street, roads out
 	return true, `Rebuilt the town: {#Town.Buildings} buildings.`
 end, { "rebuildtown" })
 
+add("mapinfo", "mapinfo", "Which map this is (Classic or Coastal), its size, and how to switch maps", function()
+	local b = Config.Map.Bounds
+	local map = Workspace:FindFirstChild("Map")
+	local built = if map then map:GetAttribute("MapLayout") or "Classic" else "none"
+	local lines = {
+		`This is the {Config.Map.Layout} map (layout version {Config.Map.LayoutVersion}), {b.MaxX - b.MinX} x {b.MaxZ - b.MinZ} studs: X {b.MinX} to {b.MaxX}, Z {b.MinZ} to {b.MaxZ}. The map in Workspace was built as: {built}.`,
+		"To switch: stop the game, select Workspace, set its MapLayout attribute to Classic or Coastal, save, close and reopen the place, then run the Rebuild line in the Command Bar and save again (see the README).",
+	}
+	return true, table.concat(lines, "\n")
+end, { "layout", "whichmap" })
+
 add("rescenery", "rescenery", "Swap all the scenery for the latest: the forest and its trails, prairie trees, wheat field, cactus and rocks, the town, and each faction's border markers and camp decorations (the ground stays)", function()
 	if not MapBuilder.RefreshScenery() then
 		return false, "There's no map to refresh."
@@ -862,10 +873,9 @@ add("railcheck", "railcheck", "Check the whole railway for ground poking up over
 	params.IgnoreWater = true
 	local top = Config.Train.TrackBedHeight
 	local bad, first, worst = 0, nil, 0
-	local half = Config.Map.GroundSize / 2
 	for d = 0, Landscape.RailwayLength, 8 do
 		local p = Landscape.RailwayAt(d)
-		if math.abs(p.X) < half and math.abs(p.Z) < half then
+		if Landscape.InBounds(p.X, p.Z) then
 			local hit = Workspace:Raycast(Vector3.new(p.X, top + 60, p.Z), Vector3.new(0, -70, 0), params)
 			if hit and hit.Position.Y > top + 0.1 then
 				bad += 1
@@ -1071,9 +1081,13 @@ add("event", "event <" .. table.concat(EVENTS, "|") .. ">", "Start a weekly even
 	return EventService.StartNow(name)
 end)
 
-add("wagon", "wagon [east|west]", "Send a supply wagon (gunpowder, metal and a shotgun guard) in right now, on the east or west trail", function(_player, args)
+add("wagon", "wagon [trail]", "Send a supply wagon (gunpowder, metal and a shotgun guard) in right now, on one trail (classic map: east or west; coastal map: east or north)", function(_player, args)
 	if args[1] and not WagonService.FindRoute(args[1]) then
-		return false, "Which trail? east or west (or leave it out for either)."
+		local names = {}
+		for _, route in Config.Wagons.Routes do
+			table.insert(names, string.lower(route.Name))
+		end
+		return false, `Which trail? {table.concat(names, " or ")} (or leave it out for either).`
 	end
 	local wagon, routeName = WagonService.LaunchNow(args[1])
 	return true, `A supply wagon is rolling in on the {string.lower(routeName)} trail with {wagon:GetAttribute("Gunpowder")} gunpowder and {wagon:GetAttribute("Metal")} metal. Type 'tp wagon' to meet it.`
@@ -1241,8 +1255,7 @@ add("tppos", "tppos <x> <y> <z>", "Teleport to a position (click-teleport uses t
 	if not x or not y or not z or x ~= x or y ~= y or z ~= z then
 		return false, "tppos needs three numbers."
 	end
-	local limit = Config.Map.GroundSize / 2 + 300
-	if math.abs(x) > limit or math.abs(z) > limit or y < -50 or y > 2000 then
+	if not Landscape.InBounds(x, z, -300) or y < -50 or y > 2000 then
 		return false, "That's off the map."
 	end
 	if teleport(player, Vector3.new(x, y, z)) then
@@ -1256,8 +1269,7 @@ add("tpmap", "tpmap <x> <z>", "Teleport to a spot on the ground (clicking the ma
 	if not x or not z or x ~= x or z ~= z then
 		return false, "tpmap needs two numbers."
 	end
-	local limit = Config.Map.GroundSize / 2
-	if math.abs(x) > limit or math.abs(z) > limit then
+	if not Landscape.InBounds(x, z) then
 		return false, "That's off the map."
 	end
 	if teleport(player, groundAt(x, z)) then

@@ -26,19 +26,18 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MapScreen = {}
 
 local TOGGLE_KEY = Enum.KeyCode.M
-local MAP_PIXELS = 560 -- the map square, before UIScale
-local CELLS = 56 -- terrain grid is CELLS x CELLS squares
+local MAP_PIXELS = 560 -- the map's longer side, before UIScale
+local CELLS = 60 -- terrain squares along the map's longer side
 
--- Landmarks that name a whole region get a big faint label instead of a pin.
-local REGION_LANDMARKS = {
-	Forest = true,
-	PrairieNorth = true,
-	PrairieSouth = true,
-	SagebrushFlats = true,
-	Badlands = true,
-	PaintedDesert = true,
-	Mountains = true,
-}
+-- The map's edges (the coastal map is taller than it is wide)
+local BOUNDS = Config.Map.Bounds
+local WORLD_W, WORLD_H = BOUNDS.MaxX - BOUNDS.MinX, BOUNDS.MaxZ - BOUNDS.MinZ
+local LONGEST = math.max(WORLD_W, WORLD_H)
+local MAP_W = math.floor(MAP_PIXELS * WORLD_W / LONGEST + 0.5)
+local MAP_H = math.floor(MAP_PIXELS * WORLD_H / LONGEST + 0.5)
+local MAP_SIZE = Vector2.new(MAP_W, MAP_H)
+local COLS = math.max(1, math.floor(CELLS * WORLD_W / LONGEST + 0.5))
+local ROWS = math.max(1, math.floor(CELLS * WORLD_H / LONGEST + 0.5))
 
 local WATER = Color3.fromRGB(70, 130, 190)
 
@@ -58,23 +57,17 @@ local lastBasePosition: Vector3? = nil
 -- World <-> map
 ---------------------------------------------------------------------------
 
-local function groundSize(): number
-	return Config.Map.GroundSize
-end
-
 -- 0..1 across the map (north / -Z at the top)
 local function toMap(x: number, z: number): Vector2
-	local g = groundSize()
-	return Vector2.new((x + g / 2) / g, (z + g / 2) / g)
+	return Vector2.new((x - BOUNDS.MinX) / WORLD_W, (z - BOUNDS.MinZ) / WORLD_H)
 end
 
 local function toWorld(u: number, v: number): (number, number)
-	local g = groundSize()
-	return u * g - g / 2, v * g - g / 2
+	return BOUNDS.MinX + u * WORLD_W, BOUNDS.MinZ + v * WORLD_H
 end
 
 local function studsToPixels(studs: number): number
-	return studs / groundSize() * MAP_PIXELS
+	return studs / LONGEST * MAP_PIXELS
 end
 
 ---------------------------------------------------------------------------
@@ -82,7 +75,7 @@ end
 ---------------------------------------------------------------------------
 
 local function line(parent: Instance, a: Vector2, b: Vector2, thickness: number, color: Color3, z: number)
-	local pa, pb = a * MAP_PIXELS, b * MAP_PIXELS
+	local pa, pb = a * MAP_SIZE, b * MAP_SIZE
 	local mid = (pa + pb) / 2
 	local delta = pb - pa
 	Ui.new("Frame", {
@@ -139,8 +132,11 @@ end
 -- Building the map picture (once, the first time it's opened)
 ---------------------------------------------------------------------------
 
-local function shade(color: Color3, height: number): Color3
-	if height < 0 then
+local function shade(color: Color3, height: number, isSea: boolean?): Color3
+	if isSea then
+		-- deeper water is darker
+		return color:Lerp(Color3.fromRGB(20, 50, 100), math.clamp((-height - 6) / 40, 0, 0.6))
+	elseif height < 0 then
 		return color:Lerp(WATER, 0.6)
 	end
 	-- high ground gets lighter and greyer, like snow-dusted rock
@@ -149,7 +145,7 @@ local function shade(color: Color3, height: number): Color3
 end
 
 local function drawTerrain()
-	local cell = MAP_PIXELS / CELLS
+	local cellW, cellH = MAP_W / COLS, MAP_H / ROWS
 	local terrain = Ui.new("Frame", {
 		Name = "Terrain",
 		Size = UDim2.fromScale(1, 1),
@@ -157,20 +153,20 @@ local function drawTerrain()
 		ZIndex = 1,
 		Parent = mapFrame,
 	})
-	for row = 0, CELLS - 1 do
-		for col = 0, CELLS - 1 do
-			local x, z = toWorld((col + 0.5) / CELLS, (row + 0.5) / CELLS)
+	for row = 0, ROWS - 1 do
+		for col = 0, COLS - 1 do
+			local x, z = toWorld((col + 0.5) / COLS, (row + 0.5) / ROWS)
 			local biome = Landscape.Biomes[Landscape.BiomeAt(x, z)]
-			local base = if biome then biome.Color else Color3.fromRGB(150, 160, 86)
-			local color = shade(base, Landscape.HeightAt(x, z))
+			local base = if biome then biome.MapColor or biome.Color else Color3.fromRGB(150, 160, 86)
+			local color = shade(base, Landscape.HeightAt(x, z), biome and biome.IsSea)
 			-- faction home areas are tinted in the faction's colour
 			local faction = Landscape.FactionAt(x, z)
 			if faction then
 				color = color:Lerp(Config.Factions[faction].Color, 0.4)
 			end
 			Ui.new("Frame", {
-				Position = UDim2.fromOffset(col * cell, row * cell),
-				Size = UDim2.fromOffset(math.ceil(cell), math.ceil(cell)),
+				Position = UDim2.fromOffset(col * cellW, row * cellH),
+				Size = UDim2.fromOffset(math.ceil(cellW), math.ceil(cellH)),
 				BackgroundColor3 = color,
 				BorderSizePixel = 0,
 				ZIndex = 1,
@@ -211,6 +207,10 @@ local function drawFeatures()
 	for _, c in Landscape.Lake.Circles do
 		circle(features, toMap(c.X, c.Z), math.max(4, studsToPixels(c.Radius)), WATER, 0, 4)
 	end
+	-- creeks (coastal map)
+	for _, creek in Landscape.Creeks do
+		polyline(features, creek.Points, 2, WATER, 4, 2)
+	end
 
 	-- Railway: dark line with ties
 	polyline(features, Landscape.Railway, 2, Color3.fromRGB(55, 40, 30), 5)
@@ -232,6 +232,10 @@ local function drawFeatures()
 	local town = toMap(0, 0)
 	circle(features, town, math.max(6, studsToPixels(Config.Map.TownRadius)), Color3.fromRGB(240, 220, 170), 0.1, 7)
 	mapLabel(features, town, "Town", 15, Color3.new(1, 1, 1), 9, -16)
+	-- other no-fighting zones (the coastal map's Port Landing)
+	for _, zone in Config.Map.SafeZones do
+		circle(features, toMap(zone.Center.X, zone.Center.Z), math.max(4, studsToPixels(zone.Radius)), Color3.fromRGB(240, 220, 170), 0.3, 7)
+	end
 
 	-- Faction names on top of their areas
 	for _, name in Config.FactionOrder do
@@ -242,7 +246,7 @@ local function drawFeatures()
 	-- Landmarks
 	for _, landmark in Landscape.Landmarks do
 		local p = toMap(landmark.Position.X, landmark.Position.Z)
-		if REGION_LANDMARKS[landmark.Key] then
+		if landmark.Region then
 			local label = mapLabel(features, p, string.upper(landmark.Name), 12, Color3.fromRGB(255, 245, 225), 8)
 			label.TextTransparency = 0.25
 		else
@@ -426,7 +430,7 @@ function MapScreen.Start()
 		Name = "Panel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(MAP_PIXELS + 200, MAP_PIXELS + 90),
+		Size = UDim2.fromOffset(MAP_W + 200, MAP_H + 90),
 		BackgroundColor3 = Ui.Colors.Panel,
 		Visible = false,
 		Active = true,
@@ -451,7 +455,7 @@ function MapScreen.Start()
 	mapFrame = Ui.new("Frame", {
 		Name = "Map",
 		Position = UDim2.fromOffset(0, 42),
-		Size = UDim2.fromOffset(MAP_PIXELS, MAP_PIXELS),
+		Size = UDim2.fromOffset(MAP_W, MAP_H),
 		BackgroundColor3 = Color3.fromRGB(150, 160, 86),
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -495,8 +499,8 @@ function MapScreen.Start()
 
 	-- Legend and compass on the right
 	local side = Ui.new("Frame", {
-		Position = UDim2.fromOffset(MAP_PIXELS + 14, 42),
-		Size = UDim2.new(1, -(MAP_PIXELS + 14), 0, MAP_PIXELS),
+		Position = UDim2.fromOffset(MAP_W + 14, 42),
+		Size = UDim2.new(1, -(MAP_W + 14), 0, MAP_H),
 		BackgroundTransparency = 1,
 		Parent = panel,
 	}, {

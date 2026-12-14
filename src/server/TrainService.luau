@@ -86,10 +86,9 @@ local function buildTrack()
 	local steel = Color3.fromRGB(90, 90, 95)
 	local wood = Color3.fromRGB(90, 65, 40)
 	local points = Landscape.Railway
-	local half = Config.Map.GroundSize / 2 + 40
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
-		if math.max(math.abs(a.X), math.abs(a.Z)) < half or math.max(math.abs(b.X), math.abs(b.Z)) < half then
+		if Landscape.InBounds(a.X, a.Z, -40) or Landscape.InBounds(b.X, b.Z, -40) then
 			local dir = (b - a).Unit
 			local side = Vector3.new(-dir.Z, 0, dir.X)
 			for _, offset in { -2.5, 2.5 } do

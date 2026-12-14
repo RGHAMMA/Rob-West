@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Notify = require(script.Parent.Notify)
 local ResourceService = require(script.Parent.ResourceService)
@@ -51,9 +52,8 @@ end
 
 -- A random spot in open no-man's-land (not in town, a faction area or on the railway)
 local function randomNoMansLandPoint(): Vector3
-	local half = Config.Map.GroundSize / 2 - 40
 	for _ = 1, 30 do
-		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
+		local p = Landscape.RandomPoint(rng, 40)
 		if Zones.GetZone(p) == "NoMansLand" and not Zones.IsInTown(p) and p.Magnitude > 120 and not Zones.IsNearTrack(p) and Zones.IsFlatGround(p, 10) then
 			return p
 		end
