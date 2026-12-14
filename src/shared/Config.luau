@@ -308,11 +308,11 @@ Config.Weapons = {
 		DisplayName = "Six-shooter",
 		Kind = "Ranged",
 		Damage = 16,
-		Range = 160,
+		Range = 120,
 		-- Damage falls off gradually: full damage up to FalloffStart studs, then
 		-- shrinks steadily to MinDamageFraction of it at FalloffEnd (and beyond)
-		FalloffStart = 40,
-		FalloffEnd = 160,
+		FalloffStart = 70,
+		FalloffEnd = 120,
 		MinDamageFraction = 0.45,
 		-- 6 shots, then a reload (no ammo to carry, just the wait)
 		MagazineSize = 6,
