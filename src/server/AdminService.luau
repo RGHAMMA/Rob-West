@@ -24,6 +24,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Town = require(ReplicatedStorage.Shared.Town)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Inventory = require(script.Parent.Inventory)
 local Parts = require(script.Parent.Parts)
 local FactionService = require(script.Parent.FactionService)
@@ -731,17 +732,12 @@ add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of 
 	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
 end, { "nugget", "nuggets" })
 
-local TREE_KINDS = { "Pine", "Cottonwood", "Juniper", "Tree" }
-
-add("tree", "tree [pine|cottonwood|juniper] [count]", "Plant choppable trees in front of you (chop them with an axe for lumber)", function(player, args)
+add("tree", "tree [name] [count]", "Plant choppable trees in front of you: copies of your hand-placed trees (name picks one, e.g. tree oak), or a plain pine if there are none", function(player, args)
 	local root = rootOf(player)
 	if not root then
 		return false, "You need to be alive."
 	end
-	local kind = if args[1] and not tonumber(args[1]) then match(args[1], TREE_KINDS) else "Pine"
-	if not kind then
-		return false, "Which tree? pine, cottonwood or juniper."
-	end
+	local kind = if args[1] and not tonumber(args[1]) then args[1] else nil
 	local n = count(if tonumber(args[1]) then args[1] else args[2])
 	local right = root.CFrame.RightVector * Vector3.new(1, 0, 1)
 	for i = 1, n do
@@ -749,8 +745,48 @@ add("tree", "tree [pine|cottonwood|juniper] [count]", "Plant choppable trees in 
 		table.insert(adminSpawned, MapBuilder.SpawnTree(Workspace, spot, kind))
 	end
 	local axe = if WeaponService.Owns(player, Config.Lumber.ToolWeapon) then "" else " You need an axe to chop it: type 'weapon axe'."
-	return true, `Planted {n} {kind}{if n == 1 then "" else "s"}.{axe}`
+	return true, `Planted {n} tree{if n == 1 then "" else "s"}.{axe}`
 end, { "trees", "plant" })
+
+local ASSET_NAMES = {}
+for name in Assets.Aliases do
+	table.insert(ASSET_NAMES, name)
+end
+table.sort(ASSET_NAMES)
+
+add("asset", "asset <name|list> [count]", "Place copies of a store model in front of you (cactus, rocks, wheat, teepees, crates...), or list which ones the place has", function(player, args)
+	if not args[1] or string.lower(args[1]) == "list" then
+		local have, missing = {}, {}
+		for _, name in ASSET_NAMES do
+			table.insert(if Assets.Has(name) then have else missing, name)
+		end
+		return true, `In ReplicatedStorage > Assets: {table.concat(have, ", ")}.` .. (if #missing > 0 then ` Missing: {table.concat(missing, ", ")}.` else "")
+	end
+	local root = rootOf(player)
+	if not root then
+		return false, "You need to be alive."
+	end
+	local name = match(args[1], ASSET_NAMES)
+	if not name then
+		return false, "Which model? " .. table.concat(ASSET_NAMES, ", ")
+	end
+	local n = count(args[2])
+	local right = root.CFrame.RightVector * Vector3.new(1, 0, 1)
+	local placed = 0
+	for i = 1, n do
+		local copy = Assets.Clone(name)
+		if not copy then
+			return false, `{name} isn't in ReplicatedStorage > Assets.`
+		end
+		local spot = spotInFront(root, 16) + right * ((i - (n + 1) / 2) * 12)
+		copy:PivotTo(CFrame.lookAt(spot, spot - root.CFrame.LookVector * Vector3.new(1, 0, 1)))
+		Assets.SetFlags(copy, { Anchored = true, CanTouch = false })
+		copy.Parent = Workspace
+		table.insert(adminSpawned, copy)
+		placed += 1
+	end
+	return true, `Placed {placed} {name}. 'clear' removes them.`
+end, { "model" })
 
 add("fallentree", "fallentree [count]", "Drop fallen dead trees in front of you (gather 1 lumber each, no axe needed)", function(player, args)
 	local root = rootOf(player)

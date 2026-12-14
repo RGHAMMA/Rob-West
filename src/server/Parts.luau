@@ -129,4 +129,32 @@ function Parts.Label(adornee: BasePart, text: string, color: Color3?, maxDistanc
 	return gui
 end
 
+-- A lit bundle of dynamite at cf (Roy's Dynamite model, its fuse already
+-- burning; a red stick with sparks if the model isn't in the place).
+-- Destroy what it returns when it goes off.
+function Parts.PlantedDynamite(cf: CFrame, parent: Instance): Instance
+	local Assets = require(game:GetService("ReplicatedStorage").Shared.Assets)
+	local bundle = Assets.Clone("Dynamite")
+	if bundle then
+		bundle:PivotTo(cf * CFrame.new(0, -0.7, 0))
+		Assets.SetFlags(bundle, { Anchored = true, CanCollide = false, CanTouch = false, CanQuery = false })
+		bundle.Name = "Dynamite"
+		bundle.Parent = parent
+		return bundle
+	end
+	local stick = Parts.Block({
+		Name = "Dynamite",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1.4, 0.5, 0.5),
+		CFrame = cf,
+		Color = Color3.fromRGB(200, 40, 40),
+		CanCollide = false,
+		Parent = parent,
+	})
+	local sparks = Instance.new("Sparkles")
+	sparks.SparkleColor = Color3.fromRGB(255, 200, 80)
+	sparks.Parent = stick
+	return stick
+end
+
 return Parts

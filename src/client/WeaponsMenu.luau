@@ -20,6 +20,7 @@ local ROLES = {
 	Spear = "Long reach. Press Q (or Throw) to throw it.",
 	Axe = "Hits hard up close.",
 	Shotgun = "Devastating up close.",
+	DoubleBarrel = "Two big blasts up close, then reload.",
 	Rifle = "Slow, but long range.",
 }
 

@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Town = require(ReplicatedStorage.Shared.Town)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -61,6 +62,25 @@ local function makePickaxeTool(): Tool
 	weld.Part0 = handle
 	weld.Part1 = head
 	weld.Parent = head
+
+	-- Roy's pickaxe model over the block one (which stays, invisible, as the handle)
+	local mesh = Assets.Clone("Pickaxe")
+	if mesh then
+		local box = mesh:GetBoundingBox()
+		mesh:PivotTo(handle.CFrame * CFrame.new(0, 0.1, 0) * CFrame.new(mesh:GetPivot().Position - box.Position))
+		for _, d in mesh:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.CanCollide = false
+				d.CanTouch = false
+				d.CanQuery = false
+			end
+		end
+		Assets.WeldTo(mesh, handle)
+		mesh.Name = "Look"
+		mesh.Parent = tool
+		handle.Transparency = 1
+		head.Transparency = 1
+	end
 
 	-- hold it near the bottom of the shaft, head up
 	tool.Grip = CFrame.new(0, -1, 0)

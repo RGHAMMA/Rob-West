@@ -902,18 +902,7 @@ plantDynamite = function(b: Base, player: Player)
 	end
 	Notify.Send(player, `Dynamite planted! Get back, it blows in {Config.Dynamite.FuseSeconds} seconds.`)
 	local core = (b.Parts :: BaseModels.Built).Core
-	local stick = Parts.Block({
-		Name = "Dynamite",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1.4, 0.5, 0.5),
-		CFrame = core.CFrame * CFrame.new(0, -2, 0),
-		Color = Color3.fromRGB(200, 40, 40),
-		CanCollide = false,
-		Parent = b.Model,
-	})
-	local sparks = Instance.new("Sparkles")
-	sparks.SparkleColor = Color3.fromRGB(255, 200, 80)
-	sparks.Parent = stick
+	local stick = Parts.PlantedDynamite(core.CFrame * CFrame.new(0, -2, 0), b.Model)
 	task.delay(Config.Dynamite.FuseSeconds, function()
 		stick:Destroy()
 		if bases[b.UserId] ~= b or not b.Model.Parent then

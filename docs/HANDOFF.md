@@ -10,7 +10,8 @@ Last updated after the map-resize batch (PR 28, December 2026).
 
 Rob West is a western faction game for Roblox (server size 45). Players pick a
 faction, gather their own resource, and trade or fight for the other two to
-build up a base. Everything is still placeholder blocks.
+build up a base. Mostly placeholder blocks; the first store models are in
+(scenery, animals, horse, teepees, guns; see Store models below).
 
 | Faction | Home area | Resource | How they get it | Ranged weapon |
 | --- | --- | --- | --- | --- |
@@ -87,6 +88,7 @@ src/client/   Main.client starts the UI
 | UI | `Ui`, `Hud`, `InventoryMenu` (B), `MapScreen` (M), `FactionPicker`, `TradeUi`, `WeaponsMenu`, `BountyBoard`, `PromptUi`, `CameraLock` |
 | Movement | `Movement` (server): the **only** code that sets a player's WalkSpeed and jump. Use `Movement.Root(player, key, onMoveInput)` to hold someone in place and `Movement.SetCap(player, key, speed)` to slow them; never write `Humanoid.WalkSpeed`/`JumpPower`/`JumpHeight` on a player directly. Riding height goes through `Movement.SetHeightBoost` (an offset, not a saved value). Client `RootedInput` reports move/jump presses while rooted. Admin: `movement`, `unroot` |
 | Busy actions | `LongAction.Begin(player, {Action, Period, FaceTowards, Text, Seconds})` returns a `finish` function; it is the only code that sets `GatherAction` attributes and the progress bar. `LongAction.Run` for timed rounds. Never set those attributes or call `Progress` directly |
+| Store models | `Shared/Assets` finds Roy's Creator Store models in **ReplicatedStorage > Assets** (place file only, not Rojo; backup in `assets/RobWestAssets.rbxm`), copies, turns, scales and welds them. `Config.Assets.Models` (turn/size/sink per model, animal `Rig` joint maps), `Config.Assets.WeaponSkins`, `Config.Assets.Scenery` (per-biome mix). Every user falls back to the old blocks if a model is missing. `MapBuilder.Build` calls `Assets.EnsureCollected()` first, which moves models from the top of Workspace into the folder (scripts stripped). Admin: `asset list`, `asset <name> [n]` |
 | Mouse | `CameraLock` is the only code that sets `MouseBehavior`; aiming asks through `AimController.IsAiming()` |
 | Animals | Brains sleep when no player is within `Config.Gathering.AnimalWakeRange` (keep it above the sight ranges) |
 
@@ -132,6 +134,15 @@ Not built yet: NPC traders, building inside land claims, offline bases showing u
 on servers other than the one the owner left.
 
 Town: each town building has a `TraderSpot` part (tagged `TraderSpot`, behind its counter) waiting for an NPC trader; `Town.TraderSpot(building)` gives the CFrame. Auctions are not built yet.
+
+Store models (PR after 33): MapBuilder makes **no trees** any more (only Roy's hand-placed
+Workspace > ChoppableTrees, so lumber comes from those) and no rocks, grass, sagebrush or
+block cacti; scenery is cactus models, the desert rock (sparingly), tumbleweeds and wheat
+patches. Animals, horses, Warrior teepees (tiers 2/4/6/8), campfires, dynamite, pickaxe and
+gun skins use the models. Mesh animals and horses keep an invisible `Body` box for the game
+logic; `HorseAnimation` drives Bones or Motor6Ds through the `Rig` map. The deer isn't rigged
+yet. Guns keep their block frame invisible (grip, sights, joints) with the skin stretched
+over it. New weapon: `DoubleBarrel` (2 shots, 7 pellets). The wagon's draft horse is still blocks.
 
 ## Open ideas (not approved yet)
 
