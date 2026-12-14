@@ -636,6 +636,35 @@ function Landscape.IsNearGameplay(position: Vector3, margin: number?): boolean
 end
 
 ---------------------------------------------------------------------------
+-- Forest trails: paths the Warriors have cut through the pine forest, out
+-- from their camp. MapBuilder keeps trees off them and bares the ground.
+---------------------------------------------------------------------------
+
+Landscape.TrailWidth = 10
+Landscape.ForestTrails = {
+	-- east, towards the prairie north of the river
+	smoothPath({ at(-900, -760), at(-780, -725), at(-650, -690), at(-520, -705), at(-390, -660), at(-250, -600) }, 6),
+	-- south, past the hills to the forest's southern edge
+	smoothPath({ at(-900, -760), at(-935, -630), at(-880, -490), at(-945, -370), at(-1010, -230) }, 6),
+	-- a branch off the south trail, out to the prairie
+	smoothPath({ at(-880, -490), at(-770, -420), at(-650, -340), at(-520, -250) }, 6),
+	-- north-east, up towards the mountains
+	smoothPath({ at(-900, -760), at(-830, -880), at(-690, -960), at(-540, -1010) }, 6),
+}
+
+-- How far (x, z) is from the middle of the nearest forest trail.
+function Landscape.TrailDistance(x: number, z: number): number
+	local best = math.huge
+	for _, trail in Landscape.ForestTrails do
+		for i = 1, #trail - 1 do
+			local a, b = trail[i], trail[i + 1]
+			best = math.min(best, segmentDistance(x, z, a.X, a.Z, b.X, b.Z))
+		end
+	end
+	return best
+end
+
+---------------------------------------------------------------------------
 -- High ground: hills, mountains and rocks
 ---------------------------------------------------------------------------
 

@@ -732,7 +732,7 @@ add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of 
 	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
 end, { "nugget", "nuggets" })
 
-add("tree", "tree [name] [count]", "Plant choppable trees in front of you: copies of your hand-placed trees (name picks one, e.g. tree oak), or a plain pine if there are none", function(player, args)
+add("tree", "tree [name] [count]", "Plant choppable trees in front of you: Roy's store trees (name picks one by part of its name, e.g. tree oak, tree redpine, tree spruce)", function(player, args)
 	local root = rootOf(player)
 	if not root then
 		return false, "You need to be alive."
@@ -754,7 +754,7 @@ for name in Assets.Aliases do
 end
 table.sort(ASSET_NAMES)
 
-add("asset", "asset <name|list> [count]", "Place copies of a store model in front of you (cactus, rocks, wheat, teepees, crates...), or list which ones the place has", function(player, args)
+add("asset", "asset <name|list> [count] [size]", "Place copies of a store model in front of you (cactus, rocks, wheat, teepees, trees, crates...), or list which ones the place has. size 2 = twice as big", function(player, args)
 	if not args[1] or string.lower(args[1]) == "list" then
 		local have, missing = {}, {}
 		for _, name in ASSET_NAMES do
@@ -771,16 +771,20 @@ add("asset", "asset <name|list> [count]", "Place copies of a store model in fron
 		return false, "Which model? " .. table.concat(ASSET_NAMES, ", ")
 	end
 	local n = count(args[2])
+	local size = math.clamp(tonumber(args[3]) or 1, 0.1, 10)
 	local right = root.CFrame.RightVector * Vector3.new(1, 0, 1)
 	local placed = 0
 	for i = 1, n do
-		local copy = Assets.Clone(name)
+		local copy = Assets.Clone(name, size)
 		if not copy then
 			return false, `{name} isn't in ReplicatedStorage > Assets.`
 		end
 		local spot = spotInFront(root, 16) + right * ((i - (n + 1) / 2) * 12)
 		copy:PivotTo(CFrame.lookAt(spot, spot - root.CFrame.LookVector * Vector3.new(1, 0, 1)))
 		Assets.SetFlags(copy, { Anchored = true, CanTouch = false })
+		if (Config.Assets.Models[name] or {}).WalkThrough then
+			Assets.SetFlags(copy, { CanCollide = false })
+		end
 		copy.Parent = Workspace
 		table.insert(adminSpawned, copy)
 		placed += 1
@@ -822,6 +826,13 @@ add("town", "town", "Rebuild the Trading Post town (buildings, street, roads out
 	end
 	return true, `Rebuilt the town: {#Town.Buildings} buildings.`
 end, { "rebuildtown" })
+
+add("rescenery", "rescenery", "Swap all the scenery for the latest: the forest and its trails, prairie trees, wheat field, cactus and rocks, the town, and each faction's border markers and camp decorations (the ground stays)", function()
+	if not MapBuilder.RefreshScenery() then
+		return false, "There's no map to refresh."
+	end
+	return true, "Scenery refreshed. Every new tree can be chopped."
+end, { "refreshscenery", "scenery" })
 
 local showingTraderSpots = false
 add("traderspots", "traderspots", "Show or hide where the future trader NPCs will stand in each building", function()

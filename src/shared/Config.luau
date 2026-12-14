@@ -140,10 +140,14 @@ Config.Map = {
 	-- street running east to west) is laid out in Shared/Town.
 	TownRadius = 140,
 	FactionCampRadius = 35, -- no bases inside a faction's own spawn camp
+	BorderMarkerSpacing = 40, -- studs between the themed markers round each faction's home area
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 10,
+	LayoutVersion = 11,
+	-- Bump to swap the scenery, town and camp decorations on a map that is kept
+	-- (KeepCustomMap ticked) without rebuilding the ground.
+	SceneryVersion = 2,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -165,15 +169,24 @@ Config.Assets = {
 		DesertRock = { Scale = 0.6, Sink = 1 }, -- the model is a big 27 x 32 formation
 		Tumbleweed = { Sink = 0.3 },
 		Wheat = { Sink = 0.05 },
+		-- trees (all choppable). The pines are 30-65 studs tall as Roy made them.
+		PrairieOak = { Sink = 0.5 },
+		TallSpruce = { Sink = 0.5 },
+		MediumSpruce = { Sink = 0.5 },
+		ShortSpruce = { Sink = 0.5 },
+		FatSpruce = { Sink = 0.5 },
 		-- town and camps
 		Campfire = {},
 		Crates = {},
 		HitchingPost = { Yaw = 90 }, -- the rail runs along X once placed
-		-- Warrior base teepees (tiers 2, 4, 6, 8). Turn them with Yaw if a door faces the wrong way.
-		SmallTeepee = {},
-		Teepee = { Scale = 0.75, Sink = 0.9 }, -- its panels start a little below its floor
-		OpenTeepee = { Scale = 0.6 },
-		LargeTeepee = { Scale = 0.55, Sink = 2.2 }, -- a whole lodge with lamps inside; its panels reach well below its floor
+		-- Warrior base teepees (Config.Bases.WarriorTeepees), sized so their doors
+		-- fit a player. Turn them with Yaw if a door faces the wrong way (the door
+		-- should face -Z). WalkThrough: a single mesh can't have a real doorway,
+		-- so its walls don't block anyone and you can walk in.
+		SmallTeepee = { Scale = 2, WalkThrough = true },
+		Teepee = { Scale = 1.5, Sink = 1.8 }, -- built from panels with a real doorway; also the Warriors' camp teepees
+		OpenTeepee = { Scale = 1.25, WalkThrough = true },
+		LargeTeepee = { Yaw = -90, Scale = 0.8, Sink = 3.2 }, -- a whole lodge with lamps inside; door on its -X side as made
 		-- items
 		Dynamite = { Length = 1.4 },
 		Pickaxe = { Length = 3.2 }, -- head at the top (+Y)
@@ -202,12 +215,15 @@ Config.Assets = {
 			},
 		},
 		-- gun skins: muzzle towards -Z. Each is stretched to the length of the
-		-- gun it replaces; Offset (studs, x y z) nudges it in the hand.
+		-- gun it replaces. SightLine: how high the top of the barrel is above
+		-- the model's lowest point (studs, as Roy's model is) - it's lined up
+		-- with the gun's sights so it sits right in the hand and when aiming.
+		-- Offset (studs, x y z) nudges it further.
 		Revolver = { Yaw = 90 },
-		Repeater = { Yaw = 90 },
+		Repeater = { Yaw = 90, SightLine = 0.77 },
 		WinchesterRepeater = { Yaw = 180 }, -- not used yet
-		Shotgun = { Yaw = -90 },
-		DoubleBarrelShotgun = { Yaw = 180 },
+		Shotgun = { Yaw = -90, SightLine = 0.53 }, -- the top of the barrel under the bead
+		DoubleBarrelShotgun = { Yaw = 180, SightLine = 2.0 }, -- its stock is tilted, so the model is much taller than the barrels
 	},
 
 	-- Which store model each gun wears (WeaponLooks). Remove a line to go back
@@ -218,6 +234,8 @@ Config.Assets = {
 		Shotgun = "Shotgun",
 		DoubleBarrel = "DoubleBarrelShotgun",
 	},
+	-- Guns whose block iron sights stay visible over the store model.
+	ShowSights = { Rifle = true },
 
 	-- Scattered scenery (MapBuilder). Spots is how many random spots are tried
 	-- (times the map scale); each spot rolls once on its biome's list below and
@@ -231,6 +249,7 @@ Config.Assets = {
 				{ Name = "Cactuses", Chance = 0.10 },
 				{ Name = "Tumbleweed", Chance = 0.16 },
 				{ Name = "DesertRock", Chance = 0.04 }, -- sparingly, more rock models will come later
+				{ Name = "DesertRock", Chance = 0.012, Scale = 2 }, -- a few big ones, twice the size
 			},
 			Badlands = {
 				{ Name = "DesertCactus", Chance = 0.15 },
@@ -238,6 +257,7 @@ Config.Assets = {
 				{ Name = "Cactuses", Chance = 0.06 },
 				{ Name = "Tumbleweed", Chance = 0.16 },
 				{ Name = "DesertRock", Chance = 0.06 },
+				{ Name = "DesertRock", Chance = 0.015, Scale = 2 },
 			},
 			Scrub = { -- sagebrush flats
 				{ Name = "Tumbleweed", Chance = 0.16 },
@@ -246,8 +266,15 @@ Config.Assets = {
 			Prairie = {
 				{ Name = "Wheat", Chance = 0.16, Patch = { 4, 9 }, Radius = 6 },
 				{ Name = "Tumbleweed", Chance = 0.03 }, -- only now and then
+				-- trees: lone oaks and little stands of spruce
+				{ Name = "PrairieOak", Chance = 0.12 },
+				{ Name = "PrairieOak", Chance = 0.04, Patch = { 2, 3 }, Radius = 30 },
+				{ Name = "TallSpruce", Chance = 0.05, Patch = { 2, 5 }, Radius = 28 },
+				{ Name = "MediumSpruce", Chance = 0.04, Patch = { 2, 4 }, Radius = 28 },
+				{ Name = "ShortSpruce", Chance = 0.04, Patch = { 1, 3 }, Radius = 25 },
+				{ Name = "FatSpruce", Chance = 0.03, Patch = { 1, 3 }, Radius = 30 },
 			},
-			-- Forest and Mountains: nothing scattered (the trees there are placed by hand)
+			-- Forest: see Forest below. Mountains: nothing.
 		},
 		-- Per model: size range (times its Config.Assets.Models size), how far it
 		-- may lean (degrees), whether it blocks players and bullets, and shadows.
@@ -258,6 +285,37 @@ Config.Assets = {
 			DesertRock = { MinScale = 0.7, MaxScale = 1.4, Tilt = 8, Solid = true },
 			Tumbleweed = { MinScale = 0.8, MaxScale = 1.2, Tilt = 20, Shadow = false },
 			Wheat = { MinScale = 0.85, MaxScale = 1.15, Tilt = 6, Shadow = false },
+			-- Tree = choppable (LumberService), Room = studs kept clear around it
+			PrairieOak = { MinScale = 0.85, MaxScale = 1.2, Solid = true, Tree = true, Room = 14 },
+			TallSpruce = { MinScale = 0.85, MaxScale = 1.2, Solid = true, Tree = true, Room = 6 },
+			MediumSpruce = { MinScale = 0.85, MaxScale = 1.2, Solid = true, Tree = true, Room = 8 },
+			ShortSpruce = { MinScale = 0.85, MaxScale = 1.15, Solid = true, Tree = true, Room = 8 },
+			FatSpruce = { MinScale = 0.85, MaxScale = 1.15, Solid = true, Tree = true, Room = 10 },
+		},
+
+		-- The pine forest: Roy's grey and red pines on a jittered grid, every
+		-- Spacing studs, with the odd clearing (Clearings: 0 none .. 1 lots) and
+		-- the Warriors' trails (Landscape.ForestTrails) kept clear.
+		Forest = {
+			Trees = {
+				"GreyPine1", "GreyPine2", "GreyPine3", "GreyPine4", "GreyPine5",
+				"RedPine1", "RedPine2", "RedPine3", "RedPine4", "RedPine5", "RedPine6",
+			},
+			Spacing = 30,
+			Fill = 0.85, -- share of grid spots that get a tree
+			Clearings = 0.3,
+			MinScale = 0.8,
+			MaxScale = 1.15,
+			TrailClearance = 9, -- studs from the trail's middle to the nearest trunk
+		},
+
+		-- One big wheat field on the prairie (south of the river, west of the
+		-- settlers' valley). Size is X by Z studs; a stalk every Spacing studs.
+		WheatField = {
+			Center = at(-560, 190),
+			Size = Vector3.new(170, 0, 120),
+			Spacing = 3.2,
+			Yaw = 20, -- degrees the rows are turned
 		},
 	},
 }
@@ -684,7 +742,8 @@ Config.Bases = {
 	-- Filled in below from Tiers, for older code: TierNames[faction][tier], UpgradeCost[tier]
 	TierNames = {},
 	UpgradeCost = {},
-	-- Land claims: placing a base claims a circle around it. Nobody else can
+	-- Land claims: placing a base claims a hexagon around it (ClaimRadius is
+	-- centre to corner; every claim is lined up the same way). Nobody else can
 	-- place a base whose claim would overlap yours. You can only build inside
 	-- BuildRadius (building comes later); ClaimRadius is bigger so there's room
 	-- to grow. Bigger claims are bought at the claim sign once your base is
@@ -692,12 +751,20 @@ Config.Bases = {
 	LandClaim = {
 		StartTier = 1,
 		Tiers = {
-			{ Name = "Homestead", BuildRadius = 18, ClaimRadius = 45, Cost = nil, RequiresBaseTier = 1 },
-			{ Name = "Quarter section", BuildRadius = 28, ClaimRadius = 60, Cost = { Gold = 250, Lumber = 40 }, RequiresBaseTier = 4 },
-			{ Name = "Half section", BuildRadius = 40, ClaimRadius = 80, Cost = { Gold = 800, Lumber = 120, Metal = 20 }, RequiresBaseTier = 6 },
-			{ Name = "Ranch", BuildRadius = 55, ClaimRadius = 105, Cost = { Gold = 2000, Lumber = 250, Metal = 50 }, RequiresBaseTier = 8 },
+			{ Name = "Homestead", BuildRadius = 27, ClaimRadius = 68, Cost = nil, RequiresBaseTier = 1 },
+			{ Name = "Quarter section", BuildRadius = 42, ClaimRadius = 90, Cost = { Gold = 250, Lumber = 40 }, RequiresBaseTier = 4 },
+			{ Name = "Half section", BuildRadius = 60, ClaimRadius = 120, Cost = { Gold = 800, Lumber = 120, Metal = 20 }, RequiresBaseTier = 6 },
+			{ Name = "Ranch", BuildRadius = 82, ClaimRadius = 158, Cost = { Gold = 2000, Lumber = 250, Metal = 50 }, RequiresBaseTier = 8 },
 		},
 		StakeSpacing = 10, -- studs between the stakes around the claim
+	},
+	-- Warriors' teepee at each base tier (Roy's models). Each upgrade swaps the
+	-- old one for the new one; it stands behind the camp, door to the front.
+	WarriorTeepees = {
+		[2] = "SmallTeepee", [3] = "SmallTeepee",
+		[4] = "Teepee", [5] = "Teepee",
+		[6] = "OpenTeepee", [7] = "OpenTeepee",
+		[8] = "LargeTeepee",
 	},
 	-- The cooking fire heals you when you're this close to your base
 	HealRadius = 16,

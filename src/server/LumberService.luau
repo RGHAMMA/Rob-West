@@ -583,81 +583,12 @@ end
 -- Trees placed by hand in Studio
 ---------------------------------------------------------------------------
 
--- World-space box around a part, as (min, max).
-local function partExtents(part: BasePart): (Vector3, Vector3)
-	local cf, half = part.CFrame, part.Size / 2
-	local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
-	local extent = Vector3.new(
-		math.abs(r.X) * half.X + math.abs(u.X) * half.Y + math.abs(l.X) * half.Z,
-		math.abs(r.Y) * half.X + math.abs(u.Y) * half.Y + math.abs(l.Y) * half.Z,
-		math.abs(r.Z) * half.X + math.abs(u.Z) * half.Y + math.abs(l.Z) * half.Z
-	)
-	return cf.Position - extent, cf.Position + extent
-end
-
-local function boxOf(parts: { BasePart }): (Vector3, Vector3)
-	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
-	for _, part in parts do
-		local a, b = partExtents(part)
-		lo, hi = lo:Min(a), hi:Max(b)
-	end
-	return lo, hi
-end
-
--- Make one hand-placed tree choppable: tag it and measure its trunk (stored as
--- attributes, see TreeShape). The trunk is a part with "trunk" in its name if
--- there is one, otherwise the thinnest part that stands up from the bottom of
--- the tree. Every part is anchored so nothing falls off when the game starts.
+-- Make one hand-placed tree choppable: tag it and measure its trunk (see
+-- TreeShape.Measure). Every part is anchored so nothing falls off.
 local function setUpCustomTree(tree: Model): boolean
-	local parts: { BasePart } = {}
-	local named: BasePart? = nil
-	for _, d in tree:GetDescendants() do
-		if d:IsA("BasePart") then
-			table.insert(parts, d)
-			d.Anchored = true
-			if not named and string.find(string.lower(d.Name), "trunk") then
-				named = d
-			end
-		end
-	end
-	if #parts == 0 then
+	if not TreeShape.Measure(tree, groundY) then
 		return false
 	end
-	local treeLo, treeHi = boxOf(parts)
-	local treeHeight = treeHi.Y - treeLo.Y
-	local trunk = named
-	if not trunk then
-		local bestWidth = math.huge
-		for _, part in parts do
-			local lo, hi = partExtents(part)
-			local width = math.min(hi.X - lo.X, hi.Z - lo.Z)
-			if lo.Y - treeLo.Y < 3 and hi.Y - lo.Y >= treeHeight * 0.25 and width < bestWidth then
-				trunk, bestWidth = part, width
-			end
-		end
-	end
-	local lo, hi = treeLo, treeHi
-	local radius
-	if trunk then
-		lo, hi = partExtents(trunk)
-		radius = math.clamp(math.min(hi.X - lo.X, hi.Z - lo.Z) / 2, 0.5, 2)
-	else
-		radius = math.clamp(math.min(hi.X - lo.X, hi.Z - lo.Z) * 0.08, 0.6, 2)
-	end
-	local x, z = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
-	-- Trees are often sunk a little into the ground: cut where the ground is.
-	local bottom = treeLo.Y
-	local ground = groundY(x, z)
-	if ground > bottom and ground < treeHi.Y - 2 then
-		bottom = ground
-	end
-	if not tree.PrimaryPart then
-		tree.PrimaryPart = trunk or parts[1]
-	end
-	tree:SetAttribute("TreeKind", tree:GetAttribute("TreeKind") or "Custom")
-	tree:SetAttribute("TrunkBase", Vector3.new(x, bottom, z))
-	tree:SetAttribute("TrunkRadius", radius)
-	tree:SetAttribute("TrunkHeight", math.max(treeHi.Y - bottom, 4))
 	CollectionService:AddTag(tree, L.TreeTag)
 	return true
 end

@@ -237,13 +237,23 @@ end
 function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: number, ownerName: string): Built
 	local look = LOOKS[faction] or LOOKS.Settlers
 
-	-- Warriors' teepees (Roy's models): small at tier 2, the medium one joins
-	-- at tier 4, the open one at tier 6 and the big lodge at tier 8.
+	-- Warriors' teepees (Roy's models, Config.Bases.WarriorTeepees): each
+	-- upgrade swaps in a bigger one (small, medium, open, the big lodge).
 	local teepees = faction == "Warriors" and Assets.Has("SmallTeepee")
 
 	-- Tier 1: shelter, bedroll, campfire
 	if teepees and tier >= 2 then
-		asset(model, "SmallTeepee", origin * CFrame.new(0, 0, 1.5))
+		-- one teepee at a time, behind the camp with its door to the front
+		local name = Config.Bases.WarriorTeepees[tier] or "SmallTeepee"
+		local copy = asset(model, name, CFrame.identity)
+		if copy then
+			local _, size = copy:GetBoundingBox()
+			copy:PivotTo(origin * CFrame.new(0, 0, 3 + size.Z / 2))
+			if (Config.Assets.Models[name] or {}).WalkThrough then
+				-- a single mesh can't have a doorway you can walk through, so its walls don't block
+				Assets.SetFlags(copy, { CanCollide = false })
+			end
+		end
 	elseif faction == "Outlaws" then
 		block(model, "Tarp", Vector3.new(6, 0.25, 7), origin * CFrame.new(0, 2.2, 0) * CFrame.Angles(0, 0, math.rad(35)), look.Color, look.Material)
 	else
@@ -280,18 +290,6 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 		stash = block(model, "Strongbox", Vector3.new(1.8, 1.2, 1.2), origin * CFrame.new(7, 0.6, 0), Color3.fromRGB(110, 75, 40), Enum.Material.WoodPlanks)
 	end
 
-	if teepees then
-		if tier >= 4 then
-			asset(model, "Teepee", origin * CFrame.new(15.5, 0, 8))
-		end
-		if tier >= 6 then
-			asset(model, "OpenTeepee", origin * CFrame.new(-15.5, 0, 8))
-		end
-		if tier >= 8 then
-			asset(model, "LargeTeepee", origin * CFrame.new(0, 0, 15))
-		end
-	end
-
 	-- Tier 3 up: a dwelling behind the camp that grows with each tier
 	if tier >= 3 and not teepees then
 		local size = ({ [3] = 8, [4] = 10, [5] = 12, [6] = 12, [7] = 14, [8] = 14 })[tier] or 14
@@ -322,7 +320,7 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 
 	-- Tier 7 up: fence (Settlers) or palisade (Warriors, Outlaws) with the front open
 	if tier >= 7 then
-		fenceRing(model, origin, if teepees then 26 else 21, faction)
+		fenceRing(model, origin, if teepees then 36 else 21, faction)
 	end
 
 	-- Tier 8: the faction's banner

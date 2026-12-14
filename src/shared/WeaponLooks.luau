@@ -97,9 +97,11 @@ local EXTRAS: { [string]: { Extra } } = {
 		{ Name = "TriggerGuard", Size = Vector3.new(0.05, 0.16, 0.34), Offset = CFrame.new(0, -0.24, 0.55), Color = DARK_GUNMETAL, Material = M.Metal },
 		{ Name = "Bolt", Size = Vector3.new(0.34, 0.08, 0.08), Offset = CFrame.new(0, 0.2, 0.45), PartFromJoint = CFrame.new(0.2, 0, 0), Joint = true, Color = DARK_GUNMETAL, Material = M.Metal },
 		{ Name = "BoltKnob", Size = Vector3.new(0.14, 0.14, 0.14), Offset = CFrame.new(0.38, 0.2, 0.45), AttachTo = "Bolt", Color = DARK_GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Ball },
-		{ Name = "FrontSight", Size = Vector3.new(0.04, 0.12, 0.06), Offset = CFrame.new(0, 0.31, -2.85), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.09, 0.06), Offset = CFrame.new(-0.05, 0.31, -0.5), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.09, 0.06), Offset = CFrame.new(0.05, 0.31, -0.5), Color = SIGHT, Material = M.Metal },
+		-- iron sights: a front post and a notched rear sight (kept visible over the store model)
+		{ Name = "FrontSight", Size = Vector3.new(0.05, 0.14, 0.06), Offset = CFrame.new(0, 0.32, -2.85), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightL", Size = Vector3.new(0.05, 0.11, 0.06), Offset = CFrame.new(-0.055, 0.305, -0.5), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightR", Size = Vector3.new(0.05, 0.11, 0.06), Offset = CFrame.new(0.055, 0.305, -0.5), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightBase", Size = Vector3.new(0.22, 0.05, 0.06), Offset = CFrame.new(0, 0.275, -0.5), Color = SIGHT, Material = M.Metal },
 	},
 	-- Pump-action shotgun: one fat barrel, magazine tube, sliding wooden pump, brass bead
 	Shotgun = {
@@ -263,22 +265,41 @@ function applySkin(weaponName: string, handle: BasePart, parent: Instance)
 	end
 	local size = Assets.Size(skin)
 	local length = hi.Z - lo.Z
+	local scale = 1 -- how much the model was stretched to fit
 	if size.Z > 0 and math.abs(length / size.Z - 1) > 1e-3 then
-		skin:ScaleTo(skin:GetScale() * length / size.Z)
+		scale = length / size.Z
+		skin:ScaleTo(skin:GetScale() * scale)
 		size = Assets.Size(skin)
 	end
-	-- butt and muzzle line up with the block gun's; the top lines up with its sights
+	-- butt and muzzle line up with the block gun's. Its barrel top (SightLine,
+	-- measured on Roy's model) goes where the block gun's barrel meets its
+	-- front sight, so the sights you aim with sit on the model's barrel;
+	-- without a SightLine the model's top lines up with the sights instead.
 	local spec = Config.Assets.Models[skinName :: string] or {}
 	local nudge = spec.Offset or Vector3.zero
-	local centre = Vector3.new(0, hi.Y - size.Y / 2, (lo.Z + hi.Z) / 2) + nudge
+	local centreY = hi.Y - size.Y / 2
+	if spec.SightLine then
+		for _, extra in EXTRAS[weaponName] or {} do
+			if extra.Name == "FrontSight" then
+				local barrelTop = extra.Offset.Y - extra.Size.Y / 2
+				centreY = barrelTop - spec.SightLine * scale + size.Y / 2
+			end
+		end
+	end
+	local centre = Vector3.new(0, centreY, (lo.Z + hi.Z) / 2) + nudge
 	local box = skin:GetBoundingBox() -- lined up with the world axes (Assets.Clone)
 	skin:PivotTo(handle.CFrame * CFrame.new(centre) * CFrame.new(skin:GetPivot().Position - box.Position))
 
-	-- hide the block gun (it still does the work)
+	-- hide the block gun (it still does the work), except iron sights the
+	-- model doesn't have (Config.Assets.ShowSights)
+	local keepSights = Config.Assets.ShowSights and Config.Assets.ShowSights[weaponName]
 	handle.Transparency = 1
 	for _, child in parent:GetChildren() do
 		if child:IsA("BasePart") and child ~= handle then
-			child.Transparency = 1
+			local isSight = string.find(child.Name, "Sight") ~= nil
+			if not (keepSights and isSight) then
+				child.Transparency = 1
+			end
 		end
 	end
 	for _, d in skin:GetDescendants() do

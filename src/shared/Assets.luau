@@ -47,7 +47,26 @@ Assets.Aliases = {
 	Tumbleweed = { "Tumbleweed", "Tumble Weed" },
 	Pickaxe = { "Pickaxe", "Pick Axe", "PickAxe" },
 	Wheat = { "Wheat" },
+	-- trees (Roy keeps the originals in Workspace > ChoppableTrees)
+	PrairieOak = { "PrairieOak", "Oak Tree Prairie", "OakTreePrairie", "Prairie Oak" },
+	HugeOak = { "HugeOak", "Huge Oak Tree", "HugeOakTree" },
+	BgTree = { "BgTree", "BG Tree" },
+	FatSpruce = { "FatSpruce", "Fat Spruce" },
+	TallSpruce = { "TallSpruce", "Tall Spruce" },
+	MediumSpruce = { "MediumSpruce", "Medium Spruce" },
+	ShortSpruce = { "ShortSpruce", "Short Spruce" },
+	ShortTree = { "ShortTree", "Short Tree" },
+	MediumTree = { "MediumTree", "Medium Tree" },
 }
+for i = 1, 6 do
+	if i <= 5 then
+		Assets.Aliases[`GreyPine{i}`] = { `GreyPine{i}`, `GreyPineF{i}`, `GreyPineTreeF{i}`, `GrayPineF{i}`, `GrayPineTreeF{i}`, `Grey Pine F{i}` }
+	end
+	Assets.Aliases[`RedPine{i}`] = { `RedPine{i}`, `RedPineF{i}`, `RedPineTreeF{i}`, `Red Pine F{i}` }
+end
+for i = 1, 5 do
+	Assets.Aliases[`Birch{i}`] = { `Birch{i}`, `BirchTreePrairie{i}`, `BirchTree{i}`, `Birch Tree {i}` }
+end
 
 local function folder(): Instance?
 	return ReplicatedStorage:FindFirstChild(Assets.FolderName)
@@ -197,11 +216,12 @@ end
 --[[
 	Run in the Command Bar (edit mode):
 	    require(game.ReplicatedStorage.Shared.Assets).Collect()
-	Finds each model at the top of Workspace by any of its
+	Finds each model at the top of Workspace (or in Workspace > ChoppableTrees,
+	for the trees) by any of its
 	names, removes scripts inside it, renames it to the game's name and moves
 	it into ReplicatedStorage > Assets. Prints what it did and what's missing.
 ]]
-function Assets.Collect()
+function Assets.Collect(quiet: boolean?)
 	local target = folder()
 	if not target then
 		local f = Instance.new("Folder")
@@ -220,6 +240,15 @@ function Assets.Collect()
 	end
 
 	local candidates = Workspace:GetChildren()
+	-- the tree models sit in Workspace > ChoppableTrees (some in folders)
+	local trees = Workspace:FindFirstChild(Config.Lumber.CustomTreeFolder)
+	if trees then
+		for _, d in trees:GetDescendants() do
+			if d:IsA("Model") and not d.Parent:IsA("Model") then
+				table.insert(candidates, d)
+			end
+		end
+	end
 
 	local found: { [string]: boolean } = {}
 	for _, inst in candidates do
@@ -240,20 +269,20 @@ function Assets.Collect()
 		end
 	end
 	for name in Assets.Aliases do
-		if not target:FindFirstChild(name) then
+		if not target:FindFirstChild(name) and not quiet then
 			warn(`[Assets] {name} not found`)
 		end
 	end
-	print("[Assets] Done. Press Ctrl+S to save the place.")
+	if not quiet or next(found) then
+		print("[Assets] Done. Press Ctrl+S to save the place.")
+	end
 end
 
 -- Called before the map is built: if the folder doesn't exist yet but the
 -- models are still lying in Workspace, gather them first.
+-- Also picks up models added later (the trees) if they're still in Workspace.
 function Assets.EnsureCollected()
-	if folder() then
-		return
-	end
-	Assets.Collect()
+	Assets.Collect(folder() ~= nil)
 end
 
 return Assets
