@@ -308,7 +308,7 @@ Config.Weapons = {
 		DisplayName = "Six-shooter",
 		Kind = "Ranged",
 		Damage = 16,
-		Range = 120,
+		Range = 160,
 		-- Damage falls off gradually: full damage up to FalloffStart studs, then
 		-- shrinks steadily to MinDamageFraction of it at FalloffEnd (and beyond)
 		FalloffStart = 70,
