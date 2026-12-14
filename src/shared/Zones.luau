@@ -15,6 +15,54 @@ local function flatDistance(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
+---------------------------------------------------------------------------
+-- Land claims are hexagons, all lined up the same way on the map (corners
+-- point east and west). `radius` is centre-to-corner.
+---------------------------------------------------------------------------
+
+local HEX_NORMALS = {
+	Vector3.new(math.cos(math.rad(30)), 0, math.sin(math.rad(30))),
+	Vector3.new(0, 0, 1),
+	Vector3.new(math.cos(math.rad(150)), 0, math.sin(math.rad(150))),
+}
+local APOTHEM = math.cos(math.rad(30)) -- centre-to-edge, per stud of radius
+
+-- True if `position` is inside the hexagon.
+function Zones.InHex(center: Vector3, radius: number, position: Vector3): boolean
+	local d = (position - center) * Vector3.new(1, 0, 1)
+	local limit = radius * APOTHEM
+	for _, n in HEX_NORMALS do
+		if math.abs(d:Dot(n)) > limit then
+			return false
+		end
+	end
+	return true
+end
+
+-- True if two claim hexagons overlap (two lined-up hexagons overlap exactly
+-- when one centre is inside a hexagon as big as both together).
+function Zones.HexesOverlap(a: Vector3, radiusA: number, b: Vector3, radiusB: number): boolean
+	local d = (b - a) * Vector3.new(1, 0, 1)
+	local limit = (radiusA + radiusB) * APOTHEM
+	for _, n in HEX_NORMALS do
+		if math.abs(d:Dot(n)) >= limit then
+			return false
+		end
+	end
+	return true
+end
+
+-- Corner i (0..5) of the hexagon.
+function Zones.HexCorner(center: Vector3, radius: number, i: number): Vector3
+	local a = math.rad(60 * i)
+	return center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
+end
+
+-- Distance from the centre to the edge (the hexagon's narrowest half-width).
+function Zones.HexInnerRadius(radius: number): number
+	return radius * APOTHEM
+end
+
 -- Returns a faction name ("Warriors", "Settlers", "Outlaws") or "NoMansLand".
 function Zones.GetZone(position: Vector3): string
 	return Landscape.FactionAt(position.X, position.Z) or "NoMansLand"

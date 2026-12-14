@@ -41,7 +41,8 @@ board. Wanted level brings lawmen.
 4. **Keep the README current.** Update the feature table and the admin command
    list in the same PR as the feature.
 5. **Bump `Config.Map.LayoutVersion`** whenever the map layout changes, so old
-   saved maps get rebuilt.
+   saved maps get rebuilt. Bump `Config.Map.SceneryVersion` when only the
+   scenery, town or faction decorations change: kept maps then swap just those.
 6. Write to Roy in plain, non-technical language. He tests in Studio, not code.
 
 ## How Roy works
@@ -88,7 +89,7 @@ src/client/   Main.client starts the UI
 | UI | `Ui`, `Hud`, `InventoryMenu` (B), `MapScreen` (M), `FactionPicker`, `TradeUi`, `WeaponsMenu`, `BountyBoard`, `PromptUi`, `CameraLock` |
 | Movement | `Movement` (server): the **only** code that sets a player's WalkSpeed and jump. Use `Movement.Root(player, key, onMoveInput)` to hold someone in place and `Movement.SetCap(player, key, speed)` to slow them; never write `Humanoid.WalkSpeed`/`JumpPower`/`JumpHeight` on a player directly. Riding height goes through `Movement.SetHeightBoost` (an offset, not a saved value). Client `RootedInput` reports move/jump presses while rooted. Admin: `movement`, `unroot` |
 | Busy actions | `LongAction.Begin(player, {Action, Period, FaceTowards, Text, Seconds})` returns a `finish` function; it is the only code that sets `GatherAction` attributes and the progress bar. `LongAction.Run` for timed rounds. Never set those attributes or call `Progress` directly |
-| Store models | `Shared/Assets` finds Roy's Creator Store models in **ReplicatedStorage > Assets** (place file only, not Rojo; backup in `assets/RobWestAssets.rbxm`), copies, turns, scales and welds them. `Config.Assets.Models` (turn/size/sink per model, animal `Rig` joint maps), `Config.Assets.WeaponSkins`, `Config.Assets.Scenery` (per-biome mix). Every user falls back to the old blocks if a model is missing. `MapBuilder.Build` calls `Assets.EnsureCollected()` first, which moves models from the top of Workspace into the folder (scripts stripped). Admin: `asset list`, `asset <name> [n]` |
+| Store models | `Shared/Assets` finds Roy's Creator Store models in **ReplicatedStorage > Assets** (place file only, not Rojo; backup in `assets/RobWestAssets.rbxm`), copies, turns, scales and welds them. `Config.Assets.Models` (turn/size/sink per model, animal `Rig` joint maps), `Config.Assets.WeaponSkins`, `Config.Assets.Scenery` (per-biome mix, forest, wheat field), `Config.Assets.ShowSights`. Every user falls back to the old blocks if a model is missing. `MapBuilder.Build` calls `Assets.EnsureCollected()` first, which moves models from the top of Workspace into the folder (scripts stripped). Admin: `asset list`, `asset <name> [n] [size]`, `tree <name>`, `rescenery` |
 | Mouse | `CameraLock` is the only code that sets `MouseBehavior`; aiming asks through `AimController.IsAiming()` |
 | Animals | Brains sleep when no player is within `Config.Gathering.AnimalWakeRange` (keep it above the sight ranges) |
 
@@ -143,6 +144,22 @@ gun skins use the models. Mesh animals and horses keep an invisible `Body` box f
 logic; `HorseAnimation` drives Bones or Motor6Ds through the `Rig` map. The deer isn't rigged
 yet. Guns keep their block frame invisible (grip, sights, joints) with the skin stretched
 over it. New weapon: `DoubleBarrel` (2 shots, 7 pellets). The wagon's draft horse is still blocks.
+
+Store models round 2: Roy's tree models (grey pines 1-5, red pines 1-6, birches, spruces,
+prairie oak...) are collected from Workspace > ChoppableTrees into Assets too. MapBuilder
+plants the forest (`Config.Assets.Scenery.Forest`, jittered grid, clearings, avoids
+`Landscape.ForestTrails` which are painted to Ground terrain) and prairie oaks/spruces
+(biome mix entries with `Tree = true`); every placed tree gets measured
+(`TreeShape.Measure`, shared with LumberService), tagged choppable, and an invisible
+trunk `Collider` (canopy doesn't collide). One `WheatField`. Faction border markers are
+themed models along the real area edge (grid scan of `Landscape.FactionAt`,
+`Config.Map.BorderMarkerSpacing`). Land claims are hexagons (`Zones.InHex`,
+`Zones.HexesOverlap`; ClaimRadius = centre to corner). Warrior bases show one teepee
+(`Config.Bases.WarriorTeepees`). Gun skins line their barrel top (`SightLine`) up with
+the block gun's front-sight base; `Config.Assets.ShowSights` keeps the rifle's iron
+sights visible; ADS puts the eye on the line over the sight tops. HorseAnimation keeps
+retrying a model until its rig has streamed in, and animal/horse models stream Atomic.
+`MapBuilder.RefreshScenery()` / admin `rescenery` swap scenery on a kept map.
 
 ## Open ideas (not approved yet)
 

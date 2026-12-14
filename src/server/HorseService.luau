@@ -92,6 +92,7 @@ local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
 	local visual = Assets.Clone("Horse")
 	if visual then
 		local model = Instance.new("Model")
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- arrives whole, legs and all
 		model.Name = breed
 		local body = Parts.Block({
 			Name = "Body",
@@ -115,6 +116,7 @@ local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
 	local dark = color:Lerp(Color3.new(0, 0, 0), 0.45)
 	local hoofColor = Color3.fromRGB(40, 34, 30)
 	local model = Instance.new("Model")
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- arrives whole, legs and all
 	model.Name = breed
 
 	local body = Parts.Block({
@@ -759,6 +761,7 @@ refreshCorral = function(player: Player)
 		return
 	end
 	local model = Instance.new("Model")
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- arrives whole, legs and all
 	model.Name = "Corral"
 	local wood = Color3.fromRGB(100, 70, 45)
 	local w, d = 12, 8

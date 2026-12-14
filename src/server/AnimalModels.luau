@@ -48,6 +48,7 @@ end
 -- for adding the rest (in the body's space).
 local function quadruped(spec: Spec, cf: CFrame)
 	local model = Instance.new("Model")
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- arrives whole, legs and all
 	model.Name = spec.Name
 	local hoofHeight = 0.25
 	local bodyHeight = spec.Body.Y / 2 - 0.15 + spec.UpperLeg.Y + spec.LowerLeg.Y + hoofHeight - 0.1
@@ -142,6 +143,7 @@ local function meshAnimal(name: string, assetName: string, cf: CFrame, scale: nu
 	end
 	local size = Assets.Size(visual)
 	local model = Instance.new("Model")
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- arrives whole, legs and all
 	model.Name = name
 	local bodyHeight = size.Y * 0.5
 	local body = Parts.Block({

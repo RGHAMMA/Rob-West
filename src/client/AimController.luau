@@ -33,7 +33,7 @@ local AIM_ACTION = "RobWestAim"
 local ZOOM_FOV = { SixShooter = 50, Rifle = 30, Shotgun = 55, DoubleBarrel = 55, Bow = 42 } -- default view is 70
 -- Gun: how far behind the rear sight your eye is, and how far above its centre
 local EYE_BEHIND_SIGHT = 0.9
-local EYE_ABOVE_SIGHT = 0.05
+local EYE_ABOVE_SIGHT = 0 -- studs above the rear sight's top
 -- Bow: where the camera sits relative to the bow (behind, left, up), in studs
 -- (high enough to look over your bow arm, which is also faded out)
 local BOW_CAMERA = Vector3.new(-0.7, 0.95, 2.4)
@@ -158,14 +158,16 @@ local function sightCamera(camera: Camera, character: Model, dt: number)
 	local handle = tool:FindFirstChild("Handle") :: BasePart?
 	if front and rearL and rearR and handle then
 		-- gun: look down the sights, from just behind the rear notch
-		local rear = (rearL.Position + rearR.Position) / 2
-		local forward = front.Position - rear
+		-- the eye sits on the line across the tops of the rear notch and the
+		-- front post, so the post's tip is right on the crosshair
+		local up = handle.CFrame.UpVector
+		local rear = (rearL.Position + rearR.Position) / 2 + up * (rearL.Size.Y / 2 + EYE_ABOVE_SIGHT)
+		local forward = front.Position + up * (front.Size.Y / 2) - rear
 		if forward.Magnitude < 0.1 then
 			return
 		end
 		forward = forward.Unit
-		local up = handle.CFrame.UpVector
-		local eye = rear - forward * EYE_BEHIND_SIGHT + up * EYE_ABOVE_SIGHT
+		local eye = rear - forward * EYE_BEHIND_SIGHT
 		camera.CFrame = settle(CFrame.lookAt(eye, eye + forward, up), dt)
 		setHeadHidden(true)
 		setBowArmFaded(false)

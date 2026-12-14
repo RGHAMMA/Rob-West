@@ -108,7 +108,9 @@ local function pose(joint: Joint?, pitch: number, roll: number?)
 	(joint.Instance :: any).Transform = cf
 end
 
-local function setupHorse(model: Model): HorseState?
+-- `partial`: accept a store model even if some of its rig is missing (after
+-- waiting a good while for the rest to stream in).
+local function setupHorse(model: Model, partial: boolean?): HorseState?
 	local body = model:FindFirstChild("Body")
 	if not body or not body:IsA("BasePart") then
 		return nil
@@ -135,6 +137,8 @@ local function setupHorse(model: Model): HorseState?
 			local joint = found and makeJoint(found, body)
 			if joint then
 				joints[role] = joint
+			elseif not partial then
+				return nil -- that joint hasn't streamed in yet: try again shortly
 			end
 		end
 	else
@@ -316,19 +320,41 @@ function HorseAnimation.Start()
 	if not folder then
 		return
 	end
+	-- Models stream in piece by piece on a big map, so a horse or bison can
+	-- arrive before its legs do. Keep trying (every half second) until its
+	-- joints are all there, rather than giving up after one look.
+	local waiting: { [Model]: number } = {}
 	local function track(model: Instance)
 		if model:IsA("Model") and not horses[model] then
-			-- the parts arrive a moment after the model on a big map
-			task.delay(0.5, function()
-				if model.Parent and not horses[model] then
-					local state = setupHorse(model)
-					if state then
-						horses[model] = state
-					end
-				end
-			end)
+			waiting[model] = waiting[model] or 0
 		end
 	end
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			for model, tries in waiting do
+				if not model.Parent or horses[model] then
+					waiting[model] = nil
+					continue
+				end
+				local assetName = model:GetAttribute("AssetName")
+				local spec = assetName and Config.Assets.Models[assetName]
+				if spec and not spec.Rig then
+					waiting[model] = nil -- not rigged (the deer for now): nothing to move
+					continue
+				end
+				local state = setupHorse(model, tries >= 20)
+				if state then
+					horses[model] = state
+					waiting[model] = nil
+				elseif tries >= 120 then
+					waiting[model] = nil -- a minute without a rig: give up
+				else
+					waiting[model] = tries + 1
+				end
+			end
+		end
+	end)
 	for _, model in folder:GetChildren() do
 		track(model)
 	end
@@ -336,6 +362,7 @@ function HorseAnimation.Start()
 	folder.ChildRemoved:Connect(function(model)
 		if model:IsA("Model") then
 			horses[model] = nil
+			waiting[model] = nil
 		end
 	end)
 
@@ -346,6 +373,7 @@ function HorseAnimation.Start()
 	end
 	CollectionService:GetInstanceRemovedSignal("Gaited"):Connect(function(model)
 		horses[model :: Model] = nil
+		waiting[model :: Model] = nil
 	end)
 
 	RunService.PreSimulation:Connect(function(dt)
@@ -353,6 +381,14 @@ function HorseAnimation.Start()
 		local cameraPos = if camera then camera.CFrame.Position else Vector3.zero
 		for model, state in horses do
 			local body = model.PrimaryPart
+			if not body or not body.Parent then
+				-- streamed away: set it up again when it comes back
+				horses[model] = nil
+				if model.Parent then
+					waiting[model] = 0
+				end
+				continue
+			end
 			if body and (body.Position - cameraPos).Magnitude < MAX_DISTANCE then
 				animateHorse(model, state, dt)
 			else

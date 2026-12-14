@@ -12,9 +12,10 @@
 
 	The ground is Roblox terrain. Faction home areas use the ground of the
 	biome they're in, and their edges are marked with coloured posts. Cactus,
-	rocks, wheat and tumbleweeds are copies of the store models in
-	ReplicatedStorage > Assets (see Shared/Assets); trees are the ones placed
-	by hand in Workspace > ChoppableTrees. Buildings are placeholder parts.
+	rocks, wheat, tumbleweeds and trees are copies of the store models in
+	ReplicatedStorage > Assets (see Shared/Assets): the pine forest with the
+	Warriors' trails through it, oaks and spruces on the prairie, and one big
+	wheat field. Every tree can be chopped. Buildings are placeholder parts.
 
 	The game logic only cares about the positions in Config and Landscape, not
 	about these parts.
@@ -32,6 +33,7 @@ local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local TownBuilder = require(script.Parent.TownBuilder)
 local Assets = require(ReplicatedStorage.Shared.Assets)
+local TreeShape = require(ReplicatedStorage.Shared.TreeShape)
 
 local MapBuilder = {}
 
@@ -350,6 +352,46 @@ local function buildPine(parent: Instance, pos: Vector3)
 	return model
 end
 
+-- Spots the camp decorations stand on, so trees aren't planted through them.
+local occupied: { { Position: Vector3, Radius: number } } = {}
+local function occupy(p: Vector3, radius: number)
+	table.insert(occupied, { Position = Vector3.new(p.X, 0, p.Z), Radius = radius })
+end
+local function isOccupied(p: Vector3, radius: number): boolean
+	for _, o in occupied do
+		if ((o.Position - p) * Vector3.new(1, 0, 1)).Magnitude < o.Radius + radius then
+			return true
+		end
+	end
+	return false
+end
+
+local function groundYAt(x: number, z: number): number
+	return onGround(Vector3.new(x, 0, z)).Y
+end
+
+-- Makes a placed store tree choppable (LumberService): measures its trunk,
+-- tags it, and gives it an invisible post to bump into instead of the whole
+-- canopy (so you can walk under the branches).
+local function makeChoppable(model: Model)
+	Assets.SetFlags(model, { CanCollide = false })
+	if not TreeShape.Measure(model, groundYAt) then
+		return
+	end
+	local base = model:GetAttribute("TrunkBase") :: Vector3
+	local radius = model:GetAttribute("TrunkRadius") :: number
+	Parts.Block({
+		Name = "Collider",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(12, radius * 2, radius * 2),
+		CFrame = CFrame.new(base + Vector3.new(0, 6, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Transparency = 1,
+		CanCollide = true,
+		Parent = model,
+	}).CastShadow = false
+	CollectionService:AddTag(model, Config.Lumber.TreeTag)
+end
+
 -- One of Roy's store models (Shared/Assets) standing on the ground at pos,
 -- turned a random way. Returns nil if the model isn't in the place.
 local function placeAsset(parent: Instance, name: string, pos: Vector3, scale: number?): Model?
@@ -369,6 +411,9 @@ local function placeAsset(parent: Instance, name: string, pos: Vector3, scale: n
 		CastShadow = info.Shadow ~= false,
 	})
 	model.Parent = parent
+	if info.Tree then
+		makeChoppable(model)
+	end
 	return model
 end
 
@@ -386,6 +431,7 @@ end
 
 local function buildBarn(parent: Instance, pos: Vector3)
 	pos = onGround(pos)
+	occupy(pos, 16)
 	local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
 	local size = Vector3.new(rng:NextNumber(18, 24), 14, rng:NextNumber(14, 18))
 	Parts.Block({
@@ -419,29 +465,253 @@ local function sceneryPointInFaction(name: string, margin: number): Vector3
 	return point
 end
 
--- Points around a faction area's organic edge, every `spacing` studs
-local function factionEdgePoints(name: string, spacing: number): { Vector3 }
-	local faction = Config.Factions[name]
-	local center = faction.Center
-	local points = {}
-	local limit = Landscape.FactionReach(name)
+-- Points along a faction area's real edge (the round part and its Extend
+-- land, Landscape.FactionAt), about `spacing` studs apart. Found by testing a
+-- grid over the whole area and keeping the inside cells next to an outside one.
+local function factionEdgePoints(name: string, spacing: number): { { Position: Vector3, Out: Vector3 } }
+	local center = Config.Factions[name].Center
+	local reach = Landscape.FactionReach(name) + 16
 	local edge = Config.Map.GroundSize / 2 - 15
-	local steps = math.floor(2 * math.pi * limit / spacing)
-	for i = 0, steps - 1 do
-		local a = (i / steps) * math.pi * 2
-		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-		-- walk outwards until we leave the area (handles the river edge too)
-		local r = Config.Map.FactionCampRadius
-		while r < limit and Zones.GetZone(center + dir * (r + 4)) == name do
-			r += 4
+	local step = 8
+	local known: { [number]: boolean } = {}
+	local function inside(x: number, z: number): boolean
+		-- each grid cell is asked about up to five times, so remember the answers
+		local key = math.floor((x - center.X) / step + 0.5) * 100003 + math.floor((z - center.Z) / step + 0.5)
+		local answer = known[key]
+		if answer == nil then
+			answer = Landscape.FactionAt(x, z) == name
+			known[key] = answer
 		end
-		local p = center + dir * r
-		-- no posts along the map's own edge (the area just runs out to it)
-		if math.abs(p.X) < edge and math.abs(p.Z) < edge then
-			table.insert(points, p)
+		return answer
+	end
+	local candidates = {}
+	for x = center.X - reach, center.X + reach, step do
+		for z = center.Z - reach, center.Z + reach, step do
+			if inside(x, z) then
+				local outX, outZ = 0, 0
+				for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+					if not inside(x + d[1] * step, z + d[2] * step) then
+						outX += d[1]
+						outZ += d[2]
+					end
+				end
+				-- an edge cell, and not along the map's own edge (the area just runs out to it)
+				if (outX ~= 0 or outZ ~= 0) and math.abs(x) < edge and math.abs(z) < edge then
+					local outward = Vector3.new(outX, 0, outZ)
+					table.insert(candidates, {
+						Position = Vector3.new(x, 0, z),
+						Out = if outward.Magnitude > 0 then outward.Unit else Vector3.new(1, 0, 0),
+						Angle = math.atan2(z - center.Z, x - center.X),
+					})
+				end
+			end
 		end
 	end
-	return points
+	-- walk round the edge keeping one point every `spacing` studs
+	table.sort(candidates, function(p, q)
+		return p.Angle < q.Angle
+	end)
+	local kept = {}
+	for _, c in candidates do
+		local ok = true
+		for i = #kept, math.max(1, #kept - 40), -1 do
+			if (kept[i].Position - c.Position).Magnitude < spacing then
+				ok = false
+				break
+			end
+		end
+		if ok and #kept > 0 and (kept[1].Position - c.Position).Magnitude < spacing then
+			ok = false
+		end
+		if ok then
+			table.insert(kept, c)
+		end
+	end
+	return kept
+end
+
+-- Faction-themed border markers (each `cf` stands on the ground, facing out
+-- of the area along its LookVector).
+local BONE = Color3.fromRGB(232, 222, 196)
+local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, collide: boolean?)
+	return Parts.Block({
+		Name = name,
+		Size = size,
+		CFrame = cf,
+		Color = color,
+		Material = material or Enum.Material.Wood,
+		CanCollide = collide == true,
+		Parent = parent,
+	})
+end
+
+-- Outlaws: a crooked post with a steer skull nailed on top and a red rag.
+-- Every third one is a little "KEEP OUT" board with crossed bones instead.
+local function outlawMarker(parent: Instance, cf: CFrame, i: number, color: Color3)
+	local m = Instance.new("Model")
+	m.Name = "BorderMarker"
+	m.Parent = parent
+	local lean = CFrame.Angles(math.rad(rng:NextNumber(-6, 6)), 0, math.rad(rng:NextNumber(-6, 6)))
+	local post = cf * lean
+	block(m, "Post", Vector3.new(0.7, 7.5, 0.7), post * CFrame.new(0, 3.25, 0), DARK_WOOD, Enum.Material.Wood, true)
+	if i % 3 == 0 then
+		local board = post * CFrame.new(0, 5.2, -0.45)
+		block(m, "Board", Vector3.new(3.6, 1.6, 0.2), board, Color3.fromRGB(110, 80, 56), Enum.Material.WoodPlanks)
+		for _, a in { 35, -35 } do
+			block(m, "Bone", Vector3.new(2.6, 0.28, 0.12), board * CFrame.new(0, 0, -0.16) * CFrame.Angles(0, 0, math.rad(a)), BONE, Enum.Material.SmoothPlastic)
+		end
+		local label = Instance.new("SurfaceGui")
+		label.Face = Enum.NormalId.Front
+		label.CanvasSize = Vector2.new(180, 80)
+		local text = Instance.new("TextLabel")
+		text.Size = UDim2.fromScale(1, 1)
+		text.BackgroundTransparency = 1
+		text.Font = Enum.Font.Fantasy
+		text.TextScaled = true
+		text.TextColor3 = Color3.fromRGB(150, 30, 26)
+		text.Text = "KEEP OUT"
+		text.Parent = label
+		label.Parent = m:FindFirstChild("Board")
+	else
+		-- skull: cranium, snout, dark eye holes and long horns
+		local head = post * CFrame.new(0, 6.9, -0.55)
+		block(m, "Skull", Vector3.new(1.3, 1.1, 0.9), head, BONE, Enum.Material.SmoothPlastic)
+		block(m, "Snout", Vector3.new(0.8, 1.3, 0.6), head * CFrame.new(0, -1, -0.1), BONE, Enum.Material.SmoothPlastic)
+		for _, side in { -1, 1 } do
+			block(m, "Eye", Vector3.new(0.3, 0.3, 0.1), head * CFrame.new(side * 0.32, 0, -0.46), Color3.fromRGB(30, 24, 20), Enum.Material.SmoothPlastic)
+			block(m, "Horn", Vector3.new(1.6, 0.28, 0.28), head * CFrame.new(side * 1.3, 0.4, 0) * CFrame.Angles(0, 0, math.rad(side * 25)), BONE, Enum.Material.SmoothPlastic)
+			block(m, "HornTip", Vector3.new(0.7, 0.2, 0.2), head * CFrame.new(side * 2.15, 1.05, 0) * CFrame.Angles(0, 0, math.rad(side * 70)), BONE, Enum.Material.SmoothPlastic)
+		end
+		block(m, "Rag", Vector3.new(0.75, 1.4, 0.08), post * CFrame.new(0.3, 4.6, -0.4) * CFrame.Angles(0, 0, math.rad(10)), color, Enum.Material.Fabric)
+	end
+end
+
+-- Warriors: a painted pole in the faction's colours with feathers tied at
+-- the top. Every other one carries a round hide shield.
+local function warriorMarker(parent: Instance, cf: CFrame, i: number, color: Color3)
+	local m = Instance.new("Model")
+	m.Name = "BorderMarker"
+	m.Parent = parent
+	local height = 8
+	Parts.Post(cf.Position - Vector3.new(0, 0.5, 0), 0.35, height + 0.5, { Name = "Pole", Color = Color3.fromRGB(150, 110, 70), Material = Enum.Material.Wood, Parent = m })
+	local bands = { color, Color3.fromRGB(60, 160, 150), Color3.fromRGB(30, 28, 26), color }
+	for b, bandColor in bands do
+		Parts.Post(cf.Position + Vector3.new(0, 3 + b * 1.1, 0), 0.38, 0.5, { Name = "Paint", Color = bandColor, Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
+	end
+	local top = cf * CFrame.new(0, height - 0.3, 0)
+	for f = 1, 3 do
+		local feather = top * CFrame.Angles(0, math.rad(f * 120 + i * 17), 0) * CFrame.Angles(math.rad(-28), 0, 0) * CFrame.new(0, 0.9, 0)
+		block(m, "Feather", Vector3.new(0.35, 1.8, 0.08), feather, Color3.fromRGB(240, 236, 224), Enum.Material.SmoothPlastic)
+		block(m, "FeatherTip", Vector3.new(0.36, 0.5, 0.09), feather * CFrame.new(0, 0.75, 0), Color3.fromRGB(30, 28, 26), Enum.Material.SmoothPlastic)
+	end
+	if i % 2 == 0 then
+		local shield = cf * CFrame.new(0, 4.4, -0.45)
+		local disc = block(m, "Shield", Vector3.new(0.15, 2.4, 2.4), shield * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(214, 190, 150), Enum.Material.Fabric)
+		disc.Shape = Enum.PartType.Cylinder
+		local mark = block(m, "ShieldMark", Vector3.new(0.17, 1, 1), shield * CFrame.new(0, 0, -0.02) * CFrame.Angles(0, math.rad(90), 0), color, Enum.Material.SmoothPlastic)
+		mark.Shape = Enum.PartType.Cylinder
+		for _, side in { -1, 1 } do
+			block(m, "Hang", Vector3.new(0.12, 1.1, 0.12), shield * CFrame.new(side * 0.7, -1.6, 0), Color3.fromRGB(240, 236, 224), Enum.Material.SmoothPlastic)
+		end
+	end
+end
+
+-- Settlers: a squared fence post with a short split rail, a blue pennant on
+-- top and, every other post, a hanging lantern.
+local function settlerMarker(parent: Instance, cf: CFrame, i: number, color: Color3)
+	local m = Instance.new("Model")
+	m.Name = "BorderMarker"
+	m.Parent = parent
+	block(m, "Post", Vector3.new(0.8, 7, 0.8), cf * CFrame.new(0, 3, 0), WOOD, Enum.Material.Wood, true)
+	block(m, "PostCap", Vector3.new(1, 0.3, 1), cf * CFrame.new(0, 6.6, 0), DARK_WOOD)
+	for _, y in { 2, 3.8 } do
+		block(m, "Rail", Vector3.new(5, 0.35, 0.35), cf * CFrame.new(-2.2, y, 0) * CFrame.Angles(0, 0, math.rad(4)), WOOD)
+	end
+	-- pennant on a little mast
+	block(m, "Mast", Vector3.new(0.15, 2.4, 0.15), cf * CFrame.new(0, 7.9, 0), DARK_WOOD)
+	local flag = block(m, "Pennant", Vector3.new(0.08, 1, 1.8), cf * CFrame.new(0, 8.5, 0.95) * CFrame.Angles(math.rad(-6), 0, 0), color, Enum.Material.Fabric)
+	flag.Shape = Enum.PartType.Wedge
+	if i % 2 == 0 then
+		local arm = cf * CFrame.new(0, 5.6, -0.4)
+		block(m, "LanternArm", Vector3.new(0.15, 0.15, 1.2), arm * CFrame.new(0, 0, -0.5), Color3.fromRGB(40, 40, 40), Enum.Material.Metal)
+		block(m, "Lantern", Vector3.new(0.6, 0.8, 0.6), arm * CFrame.new(0, -0.6, -1), Color3.fromRGB(255, 200, 110), Enum.Material.Neon)
+		block(m, "LanternTop", Vector3.new(0.7, 0.2, 0.7), arm * CFrame.new(0, -0.1, -1), Color3.fromRGB(40, 40, 40), Enum.Material.Metal)
+	end
+end
+
+local MARKERS = { Outlaws = outlawMarker, Warriors = warriorMarker, Settlers = settlerMarker }
+
+-- The faction's border markers round the edge of its home area (with gaps
+-- where roads, the railway and water pass).
+local function buildBoundary(area: Instance, name: string)
+	local markers = folder("Boundary", area)
+	local faction = Config.Factions[name]
+	local make = MARKERS[name] or settlerMarker
+	for i, point in factionEdgePoints(name, Config.Map.BorderMarkerSpacing) do
+		local p = point.Position
+		if Landscape.WaterDistance(p.X, p.Z) > 3 and not Landscape.IsNearGameplay(p, -4) and not Landscape.IsOnFeature(p, 1, true) then
+			local base = onGround(p) - Vector3.new(0, 0.3, 0)
+			make(markers, CFrame.lookAt(base, base + point.Out), i, faction.Color)
+		end
+	end
+end
+
+-- A little faction flavour on top of the biome's own scenery
+local function buildDecor(area: Instance, name: string)
+	local faction = Config.Factions[name]
+	local center = faction.Center
+	local decor = folder("Decor", area)
+	if name == "Warriors" then
+		-- Roy's medium teepee (sized so a player fits through the door), in a
+		-- loose ring round the camp with the doors turned towards the fire
+		for i = 1, 6 do
+			local a = (i / 6) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+			local p = center + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(60, 85)
+			if Landscape.IsNearGameplay(p, 6) or Landscape.IsOnFeature(p, 2, true) or Landscape.TrailDistance(p.X, p.Z) < 14 then
+				p = sceneryPointInFaction(name, 14)
+			end
+			local ground = onGround(p)
+			occupy(ground, 13)
+			local teepee = Assets.Clone("Teepee")
+			if teepee then
+				teepee:PivotTo(CFrame.lookAt(ground, Vector3.new(center.X, ground.Y, center.Z)))
+				Assets.SetFlags(teepee, { Anchored = true, CanTouch = false })
+				teepee.Parent = decor
+			end
+		end
+	elseif name == "Settlers" then
+		for _ = 1, 14 do
+			buildHayBale(decor, sceneryPointInFaction(name, 3))
+		end
+		for _ = 1, 4 do
+			buildBarn(decor, sceneryPointInFaction(name, 18))
+		end
+		for _ = 1, 8 do -- fence runs
+			local start = onGround(sceneryPointInFaction(name, 14))
+			Parts.Block({
+				Name = "Fence",
+				Size = Vector3.new(24, 3, 0.4),
+				CFrame = CFrame.new(start + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+				Color = WOOD,
+				Material = Enum.Material.Wood,
+				Parent = decor,
+			})
+		end
+	elseif name == "Outlaws" then
+		for _ = 1, 4 do -- hideout shacks
+			local p = onGround(sceneryPointInFaction(name, 16))
+			occupy(p, 11)
+			local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+			Parts.Block({
+				Name = "Shack",
+				Size = Vector3.new(14, 9, 11),
+				CFrame = CFrame.new(p + Vector3.new(0, 4, 0)) * yaw,
+				Color = Color3.fromRGB(96, 74, 56),
+				Material = Enum.Material.WoodPlanks,
+				Parent = decor,
+			})
+		end
+	end
 end
 
 local function buildFactionArea(map: Folder, name: string)
@@ -449,36 +719,9 @@ local function buildFactionArea(map: Folder, name: string)
 	local area = folder(name .. "Area", map)
 	local center = faction.Center
 
-	-- The ground is the biome the area sits in. Its edge is marked with posts
-	-- carrying the faction's colour, with gaps where roads and the river pass.
-	local markers = folder("Boundary", area)
-	for i, p in factionEdgePoints(name, 22) do
-		if Landscape.WaterDistance(p.X, p.Z) > 3 and not Landscape.IsNearGameplay(p, -4) then
-			local base = onGround(p) - Vector3.new(0, 0.5, 0)
-			local post = Parts.Post(base, 0.45, 7, { Name = "BoundaryPost", Color = WOOD, Material = Enum.Material.Wood, Parent = markers })
-			if i % 2 == 0 then
-				Parts.Block({
-					Name = "Banner",
-					Size = Vector3.new(0.15, 2.4, 1.6),
-					CFrame = CFrame.new(post.Position + Vector3.new(0, 2.2, 0)) * CFrame.Angles(0, (i * 0.7) % math.pi, 0) * CFrame.new(0, 0, 0.9),
-					Color = faction.Color,
-					Material = Enum.Material.Fabric,
-					CanCollide = false,
-					Parent = markers,
-				})
-			else
-				Parts.Block({
-					Name = "Band",
-					Size = Vector3.new(1.05, 0.6, 1.05),
-					Position = post.Position + Vector3.new(0, 2.6, 0),
-					Color = faction.Color,
-					Material = Enum.Material.Fabric,
-					CanCollide = false,
-					Parent = markers,
-				})
-			end
-		end
-	end
+	-- The ground is the biome the area sits in. Its edge is marked with the
+	-- faction's own border markers.
+	buildBoundary(area, name)
 
 	-- Sign where the road from town enters the area
 	local toTown = -Vector3.new(center.X, 0, center.Z).Unit
@@ -517,55 +760,7 @@ local function buildFactionArea(map: Folder, name: string)
 	})
 	Parts.Label(pole, faction.DisplayName, faction.Color, 300, 14)
 
-	-- A little faction flavour on top of the biome's own scenery
-	local decor = folder("Decor", area)
-	if name == "Warriors" then
-		for _ = 1, 6 do -- tipis
-			local p = onGround(sceneryPointInFaction(name, 12))
-			for level = 0, 3 do
-				Parts.Block({
-					Name = "Tipi",
-					Shape = Enum.PartType.Cylinder,
-					Size = Vector3.new(2.4, 9 - level * 2.2, 9 - level * 2.2),
-					CFrame = CFrame.new(p + Vector3.new(0, 1.2 + level * 2.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-					Color = Color3.fromRGB(214, 196, 160):Lerp(faction.Color, level == 3 and 0.6 or 0),
-					Material = Enum.Material.Fabric,
-					Parent = decor,
-				})
-			end
-		end
-	elseif name == "Settlers" then
-		for _ = 1, 14 do
-			buildHayBale(decor, sceneryPointInFaction(name, 3))
-		end
-		for _ = 1, 4 do
-			buildBarn(decor, sceneryPointInFaction(name, 18))
-		end
-		for _ = 1, 8 do -- fence runs
-			local start = onGround(sceneryPointInFaction(name, 14))
-			Parts.Block({
-				Name = "Fence",
-				Size = Vector3.new(24, 3, 0.4),
-				CFrame = CFrame.new(start + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
-				Color = WOOD,
-				Material = Enum.Material.Wood,
-				Parent = decor,
-			})
-		end
-	elseif name == "Outlaws" then
-		for _ = 1, 4 do -- hideout shacks
-			local p = onGround(sceneryPointInFaction(name, 16))
-			local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
-			Parts.Block({
-				Name = "Shack",
-				Size = Vector3.new(14, 9, 11),
-				CFrame = CFrame.new(p + Vector3.new(0, 4, 0)) * yaw,
-				Color = Color3.fromRGB(96, 74, 56),
-				Material = Enum.Material.WoodPlanks,
-				Parent = decor,
-			})
-		end
-	end
+	buildDecor(area, name)
 end
 
 -- The Trading Post: a western main street (see TownBuilder and Shared/Town),
@@ -605,6 +800,16 @@ local function buildTown(map: Folder)
 	end
 end
 
+-- True if scenery `room` studs wide can stand at p: off roads, camps, the
+-- railway, rocks, water and the forest trails.
+local function isClear(p: Vector3, room: number): boolean
+	return not Landscape.IsNearGameplay(p, room)
+		and not isOccupied(p, room)
+		and not Landscape.IsOnFeature(p, 2, true)
+		and Landscape.WaterDistance(p.X, p.Z) > room + 2
+		and Landscape.TrailDistance(p.X, p.Z) > Landscape.TrailWidth / 2 + room
+end
+
 -- One random piece of scenery for a biome (Config.Assets.Scenery.Biomes says
 -- how often each prop turns up; the rest of the rolls leave the spot empty).
 local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
@@ -619,13 +824,16 @@ local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
 			if entry.Patch then
 				-- a little patch of them (wheat)
 				local count = rng:NextInteger(entry.Patch[1], entry.Patch[2])
+				local room = (Config.Assets.Scenery.Props[entry.Name] or {}).Room or 2
 				for _ = 1, count do
 					local a = rng:NextNumber(0, math.pi * 2)
 					local t = p + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, entry.Radius or 5)
-					placeAsset(parent, entry.Name, t)
+					if isClear(t, room) then
+						placeAsset(parent, entry.Name, t, entry.Scale)
+					end
 				end
-			else
-				placeAsset(parent, entry.Name, p)
+			elseif isClear(p, (Config.Assets.Scenery.Props[entry.Name] or {}).Room or 2) then
+				placeAsset(parent, entry.Name, p, entry.Scale)
 			end
 			return
 		end
@@ -648,18 +856,104 @@ local function randomScenerySpot(margin: number, biomeWanted: string?): Vector3?
 	return nil
 end
 
+-- The pine forest: Roy's grey and red pines on a jittered grid over the
+-- Forest biome, with clearings here and there and the trails kept clear.
+local function buildForest(parent: Instance)
+	local F = Config.Assets.Scenery.Forest
+	local kinds = {}
+	for _, name in F.Trees do
+		if Assets.Has(name) then
+			table.insert(kinds, name)
+		end
+	end
+	if #kinds == 0 then
+		return
+	end
+	local forest = folder("Forest", parent)
+	local half = Config.Map.GroundSize / 2 - 20
+	local count = 0
+	for x = -half, half, F.Spacing do
+		for z = -half, half, F.Spacing do
+			local p = Vector3.new(x + rng:NextNumber(-0.4, 0.4) * F.Spacing, 0, z + rng:NextNumber(-0.4, 0.4) * F.Spacing)
+			if
+				Landscape.BiomeAt(p.X, p.Z) == "Forest"
+				and rng:NextNumber() < F.Fill
+				and math.noise(p.X / 240, p.Z / 240, 3.7) < 0.5 - F.Clearings
+				and Landscape.TrailDistance(p.X, p.Z) > F.TrailClearance
+				and isClear(p, 4)
+				and not isOccupied(p, 6)
+			then
+				local name = kinds[rng:NextInteger(1, #kinds)]
+				local model = Assets.Clone(name, rng:NextNumber(F.MinScale, F.MaxScale))
+				if model then
+					model:PivotTo(CFrame.new(onGround(p)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+					Assets.SetFlags(model, { Anchored = true, CanTouch = false })
+					model.Parent = forest
+					makeChoppable(model)
+					count += 1
+				end
+			end
+		end
+		if RunService:IsRunning() then
+			task.wait() -- don't freeze the server while planting thousands of trees
+		end
+	end
+	print(`[Map] Planted {count} forest trees.`)
+end
+
+-- Bare dirt along the forest trails (the grass is worn away).
+local function paintTrails()
+	local terrain = Workspace.Terrain
+	local step = Landscape.TrailWidth / 2
+	for _, trail in Landscape.ForestTrails do
+		for i = 1, #trail - 1 do
+			local a, b = trail[i], trail[i + 1]
+			local length = (b - a).Magnitude
+			for d = 0, length, step do
+				local p = a + (b - a).Unit * d
+				local y = groundYAt(p.X, p.Z)
+				local w = Landscape.TrailWidth / 2
+				local region = Region3.new(Vector3.new(p.X - w, y - 8, p.Z - w), Vector3.new(p.X + w, y + 4, p.Z + w)):ExpandToGrid(4)
+				for _, material in { Enum.Material.Grass, Enum.Material.LeafyGrass } do
+					terrain:ReplaceMaterial(region, 4, material, Enum.Material.Ground)
+				end
+			end
+		end
+	end
+end
+
+-- One big field of wheat on the prairie (Config.Assets.Scenery.WheatField).
+local function buildWheatField(parent: Instance)
+	local W = Config.Assets.Scenery.WheatField
+	if not W or not Assets.Has("Wheat") then
+		return
+	end
+	local field = folder("WheatField", parent)
+	local turn = CFrame.Angles(0, math.rad(W.Yaw or 0), 0)
+	for x = -W.Size.X / 2, W.Size.X / 2, W.Spacing do
+		for z = -W.Size.Z / 2, W.Size.Z / 2, W.Spacing do
+			local p = W.Center + turn:VectorToWorldSpace(Vector3.new(x + rng:NextNumber(-0.6, 0.6), 0, z + rng:NextNumber(-0.6, 0.6)))
+			if isClear(p, 1) then
+				placeAsset(field, "Wheat", p)
+			end
+		end
+	end
+end
+
 local function buildScenery(map: Folder)
 	local decor = folder("Scenery", map)
 	local scale = Config.Map.Scale
 
-	-- Scattered props everywhere, by biome. Trees are the ones placed by hand
-	-- (Workspace > ChoppableTrees); MapBuilder doesn't make any.
+	-- Scattered props everywhere, by biome (prairie trees included).
 	for _ = 1, math.floor(Config.Assets.Scenery.Spots * scale) do
 		local p = randomScenerySpot(2)
 		if p then
 			buildBiomeScenery(decor, Landscape.BiomeAt(p.X, p.Z), p)
 		end
 	end
+	buildWheatField(decor)
+	buildForest(decor)
+	paintTrails()
 end
 
 -- A plank bridge with rails and pilings, centred on `center`, running along `dir`
@@ -882,10 +1176,33 @@ end
 	Moving decorations is fine; moving a whole faction area or a hill also needs
 	Config.Map or Landscape changed to match.
 ]]
--- Admin console: a choppable tree at a spot. Copies one of the trees placed by
--- hand (Workspace > ChoppableTrees; `kind` picks one by name), or makes a plain
--- pine if there are none.
+-- Admin console: a choppable tree at a spot. `kind` picks one of the store
+-- trees by (part of) its name, e.g. "oak", "redpine3", "spruce". Falls back to
+-- the trees placed by hand in Workspace > ChoppableTrees, then a plain pine.
+local TREE_ASSETS = table.clone(Config.Assets.Scenery.Forest.Trees)
+for _, name in { "PrairieOak", "TallSpruce", "MediumSpruce", "ShortSpruce", "FatSpruce", "HugeOak", "BgTree", "ShortTree", "MediumTree", "Birch1", "Birch2", "Birch3", "Birch4", "Birch5" } do
+	table.insert(TREE_ASSETS, name)
+end
+MapBuilder.TreeAssets = TREE_ASSETS
+
 function MapBuilder.SpawnTree(parent: Instance, position: Vector3, kind: string?): Model
+	local wanted = kind and string.lower((string.gsub(kind, "[%s%-_]", "")))
+	local options = {}
+	for _, name in TREE_ASSETS do
+		if Assets.Has(name) and (not wanted or string.find(string.lower(name), wanted, 1, true)) then
+			table.insert(options, name)
+		end
+	end
+	if #options > 0 then
+		local name = options[rng:NextInteger(1, #options)]
+		local model = Assets.Clone(name) :: Model
+		model:PivotTo(CFrame.new(onGround(position)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+		Assets.SetFlags(model, { Anchored = true, CanTouch = false })
+		model.Parent = parent
+		makeChoppable(model)
+		return model
+	end
+
 	local hand = Workspace:FindFirstChild(Config.Lumber.CustomTreeFolder)
 	local pick: Instance? = nil
 	if hand then
@@ -925,6 +1242,9 @@ function MapBuilder.Build()
 	if existing then
 		local version = existing:GetAttribute("LayoutVersion")
 		if version == Config.Map.LayoutVersion or existing:GetAttribute("KeepCustomMap") == true then
+			if existing:GetAttribute("SceneryVersion") ~= Config.Map.SceneryVersion then
+				MapBuilder.RefreshScenery()
+			end
 			return existing
 		end
 		warn(`[Map] The saved Workspace > Map is from an older layout (version {version or "none"}, now {Config.Map.LayoutVersion}). Rebuilding it. Tick KeepCustomMap on the Map folder to keep yours instead.`)
@@ -932,6 +1252,7 @@ function MapBuilder.Build()
 		Workspace.Terrain:Clear()
 	end
 
+	table.clear(occupied)
 	removeTemplateLeftovers()
 	setUpLighting()
 	buildTerrain()
@@ -939,6 +1260,7 @@ function MapBuilder.Build()
 	local map = folder("Map", Workspace)
 	map:SetAttribute("LayoutVersion", Config.Map.LayoutVersion)
 	map:SetAttribute("KeepCustomMap", false)
+	map:SetAttribute("SceneryVersion", Config.Map.SceneryVersion)
 	buildEdgeWalls(map)
 	for _, name in Config.FactionOrder do
 		buildFactionArea(map, name)
@@ -962,6 +1284,43 @@ function MapBuilder.RebuildTown(): boolean
 		old:Destroy()
 	end
 	buildTown(map)
+	return true
+end
+
+-- Swaps the decorations on a map that's kept (KeepCustomMap, or a map saved
+-- with older scenery): the scattered scenery and forest, the town, and each
+-- faction area's border markers and decorations. The ground and everything
+-- else stay as they are. Runs by itself when Config.Map.SceneryVersion goes
+-- up; also from the Command Bar or the admin console ("rescenery").
+function MapBuilder.RefreshScenery(): boolean
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return false
+	end
+	local started = os.clock()
+	Assets.EnsureCollected()
+	table.clear(occupied)
+	for _, name in Config.FactionOrder do
+		local area = map:FindFirstChild(name .. "Area")
+		if area then
+			for _, old in { "Boundary", "Decor" } do
+				local f = area:FindFirstChild(old)
+				if f then
+					f:Destroy()
+				end
+			end
+			buildBoundary(area, name)
+			buildDecor(area, name)
+		end
+	end
+	local scenery = map:FindFirstChild("Scenery")
+	if scenery then
+		scenery:Destroy()
+	end
+	MapBuilder.RebuildTown()
+	buildScenery(map :: Folder)
+	map:SetAttribute("SceneryVersion", Config.Map.SceneryVersion)
+	print(string.format("[Map] Scenery refreshed in %.1f seconds.", os.clock() - started))
 	return true
 end
 

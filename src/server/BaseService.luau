@@ -332,17 +332,25 @@ local function buildClaimMarkers(model: Model, origin: CFrame, claimTier: number
 	folder.Name = "LandClaim"
 	local flagColor = if faction and Config.Factions[faction] then Config.Factions[faction].Color else Color3.fromRGB(200, 200, 200)
 	local centre = origin.Position
-	local n = math.max(12, math.floor(2 * math.pi * info.ClaimRadius / LC.StakeSpacing))
-	for i = 0, n - 1 do
-		local a = i / n * math.pi * 2
-		stake(folder, centre.X + math.cos(a) * info.ClaimRadius, centre.Z + math.sin(a) * info.ClaimRadius, 3, 0.2, Color3.fromRGB(110, 80, 50), flagColor)
+	-- claims are hexagons (Zones.InHex): stakes along each of the six sides
+	local function hexStakes(radius: number, spacing: number, fn: (number, number) -> ())
+		for side = 0, 5 do
+			local a, b = Zones.HexCorner(centre, radius, side), Zones.HexCorner(centre, radius, side + 1)
+			local n = math.max(1, math.floor((b - a).Magnitude / spacing + 0.5))
+			for i = 0, n - 1 do
+				local p = a:Lerp(b, i / n)
+				fn(p.X, p.Z)
+			end
+		end
 	end
-	for i = 0, 11 do
-		local a = i / 12 * math.pi * 2
-		stake(folder, centre.X + math.cos(a) * info.BuildRadius, centre.Z + math.sin(a) * info.BuildRadius, 1, 0.15, Color3.fromRGB(235, 230, 220))
-	end
+	hexStakes(info.ClaimRadius, LC.StakeSpacing, function(x, z)
+		stake(folder, x, z, 3, 0.2, Color3.fromRGB(110, 80, 50), flagColor)
+	end)
+	hexStakes(info.BuildRadius, info.BuildRadius / 2, function(x, z)
+		stake(folder, x, z, 1, 0.15, Color3.fromRGB(235, 230, 220))
+	end)
 	-- sign at the front edge of the claim
-	local front = centre + origin.LookVector * Vector3.new(1, 0, 1) * (info.ClaimRadius - 2)
+	local front = centre + origin.LookVector * Vector3.new(1, 0, 1) * (Zones.HexInnerRadius(info.ClaimRadius) - 2)
 	if Landscape.WaterDistance(front.X, front.Z) >= 1 then
 		local sign = Parts.Post(Vector3.new(front.X, Landscape.GroundY(front.X, front.Z), front.Z), 0.25, 4, {
 			Name = "ClaimSign",
@@ -367,14 +375,13 @@ local function buildClaimMarkers(model: Model, origin: CFrame, claimTier: number
 	return folder
 end
 
--- Whose claim (if any) a claim of `radius` at `position` would overlap.
+-- Whose claim (if any) a claim hexagon of `radius` at `position` would overlap.
 -- Returns the owner's name ("a test claim" for admin ones), or nil if it's clear.
 local function overlappingClaim(userId: number?, position: Vector3, radius: number): string?
-	local flat = Vector3.new(1, 0, 1)
 	for id, b in bases do
 		if id ~= userId then
 			local otherRadius = claimTierInfo(b.ClaimTier).ClaimRadius
-			if ((b.Origin.Position - position) * flat).Magnitude < radius + otherRadius then
+			if Zones.HexesOverlap(b.Origin.Position, otherRadius, position, radius) then
 				return `{b.OwnerName}'s`
 			end
 		end
@@ -383,7 +390,7 @@ local function overlappingClaim(userId: number?, position: Vector3, radius: numb
 		local fake = fakeClaims[i]
 		if not fake.Model.Parent then
 			table.remove(fakeClaims, i)
-		elseif ((fake.Position - position) * flat).Magnitude < radius + fake.Radius then
+		elseif Zones.HexesOverlap(fake.Position, fake.Radius, position, radius) then
 			return "a test"
 		end
 	end
@@ -693,7 +700,7 @@ expandClaim = function(player: Player)
 	b.Model:SetAttribute("ClaimTier", nextTier)
 	b.Claim = buildClaimMarkers(b.Model, b.Origin, nextTier, b.Faction, b.OwnerName, b.Owner)
 	setClaimAttributes(player, nextTier)
-	Notify.Send(player, `Your land claim is now a {info.Name} ({info.ClaimRadius} stud radius, build area {info.BuildRadius}).`, "gain")
+	Notify.Send(player, `Your land claim is now a {info.Name} ({info.ClaimRadius * 2} studs corner to corner, build area {info.BuildRadius * 2}).`, "gain")
 end
 
 ---------------------------------------------------------------------------
@@ -1189,14 +1196,13 @@ end
 -- The land claim a point is in: the owner (nil for a test claim or an
 -- offline owner) and true, or nil, false if it's unclaimed.
 function BaseService.ClaimAt(position: Vector3): (Player?, boolean)
-	local flat = Vector3.new(1, 0, 1)
 	for _, b in bases do
-		if ((b.Origin.Position - position) * flat).Magnitude <= claimTierInfo(b.ClaimTier).ClaimRadius then
+		if Zones.InHex(b.Origin.Position, claimTierInfo(b.ClaimTier).ClaimRadius, position) then
 			return b.Owner, true
 		end
 	end
 	for _, fake in fakeClaims do
-		if fake.Model.Parent and ((fake.Position - position) * flat).Magnitude <= fake.Radius then
+		if fake.Model.Parent and Zones.InHex(fake.Position, fake.Radius, position) then
 			return nil, true
 		end
 	end
@@ -1221,7 +1227,7 @@ function BaseService.SetClaimTier(player: Player, claimTier: number): (boolean, 
 	b.Model:SetAttribute("ClaimTier", claimTier)
 	b.Claim = buildClaimMarkers(b.Model, b.Origin, claimTier, b.Faction, b.OwnerName, b.Owner)
 	setClaimAttributes(player, claimTier)
-	return true, `Your land claim is now a {info.Name} ({info.ClaimRadius} stud radius, build area {info.BuildRadius}).`
+	return true, `Your land claim is now a {info.Name} ({info.ClaimRadius * 2} studs corner to corner, build area {info.BuildRadius * 2}).`
 end
 
 -- Admin console: a test land claim (no owner) at a spot, to try placing a base
