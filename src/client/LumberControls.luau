@@ -78,7 +78,9 @@ local function nearestTree(root: BasePart): (Model?, BasePart?)
 		end
 	end
 	for model in customTrees do
-		if not seen[model] and model:IsDescendantOf(Workspace) then
+		local base = model:GetAttribute("TrunkBase")
+		local near = typeof(base) ~= "Vector3" or ((base :: Vector3) - root.Position).Magnitude < L.ChopReach + 12
+		if near and not seen[model] and model:IsDescendantOf(Workspace) then
 			seen[model] = true
 			table.insert(candidates, model)
 		end
