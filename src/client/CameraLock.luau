@@ -165,7 +165,9 @@ function CameraLock.Start()
 		end
 	end)
 
-	-- After the camera and the aim controller each frame
+	-- After the camera and the aim controller each frame. This is the only
+	-- code that locks or frees the mouse: aiming down the sights asks for it
+	-- through AimController.IsAiming() instead of setting it itself.
 	local wasLocked = false
 	local iconShown = true
 	RunService:BindToRenderStep("RobWestCameraLock", Enum.RenderPriority.Camera.Value + 3, function()
@@ -174,7 +176,15 @@ function CameraLock.Start()
 			iconShown = want
 			UserInputService.MouseIconEnabled = want
 		end
+		local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+		if AimController.IsAiming() and not isTouchOnly then
+			-- aiming down the sights: the mouse turns you
+			wasLocked = true
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+			return
+		end
 		if not enabled or not usesMouse() or player:GetAttribute("Faction") == nil then
+			-- not ours to manage: free it once, then leave it to Roblox
 			if wasLocked then
 				wasLocked = false
 				UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -185,7 +195,7 @@ function CameraLock.Start()
 			wasLocked = true
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 		elseif not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-			-- (holding right-click still aims down sights, which locks the mouse itself)
+			-- freed (menu or Alt); holding right-click still turns the camera
 			wasLocked = false
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		end

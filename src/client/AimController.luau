@@ -219,9 +219,7 @@ local function setAiming(on: boolean)
 			end)
 			baseSensitivity = nil
 		end
-		if not isTouch() then
-			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		end
+		-- (CameraLock unlocks the mouse again if it should be free)
 		if trueView and camera then
 			camera.CFrame = trueView
 		end
@@ -338,9 +336,7 @@ function AimController.Start()
 		if not aiming then
 			return
 		end
-		if not isTouch() then
-			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter -- the mouse turns you
-		end
+		-- (CameraLock keeps the mouse locked in the middle while aiming: the mouse turns you)
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local camera = Workspace.CurrentCamera

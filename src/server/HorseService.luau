@@ -64,7 +64,6 @@ local folder: Folder
 local rng = Random.new()
 local lastWhistle: { [Player]: number } = {}
 local lastHit: { [Model]: number } = {} -- when each owned horse was last hurt (for healing)
-local savedHumanoid: { [Player]: { HipHeight: number } } = {}
 local B = Config.Bases
 -- Warriors' tier 8 corral: breeds of the horses waiting in it
 local corrals: { [Player]: { string } } = {}
@@ -220,11 +219,7 @@ local function dismount(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local saved = savedHumanoid[player]
-	if humanoid and saved then
-		humanoid.HipHeight = saved.HipHeight
-	end
-	savedHumanoid[player] = nil
+	Movement.SetHeightBoost(player, 0) -- back down out of the saddle
 	if character then
 		character:SetAttribute("Mounted", nil)
 	end
@@ -255,10 +250,9 @@ local function mount(player: Player, h: Horse)
 		return
 	end
 
-	savedHumanoid[player] = { HipHeight = humanoid.HipHeight }
 	-- Lift the player up to saddle height, then hang the horse under them
 	root.CFrame = CFrame.new(h.Body.Position + Vector3.new(0, RIDER_HEIGHT, 0)) * h.Body.CFrame.Rotation
-	humanoid.HipHeight += H.MountedHipHeightBoost
+	Movement.SetHeightBoost(player, H.MountedHipHeightBoost)
 
 	setAnchored(h.Model, false)
 	h.Model:PivotTo(root.CFrame * CFrame.new(0, -RIDER_HEIGHT, 0))

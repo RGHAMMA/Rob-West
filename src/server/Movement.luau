@@ -148,6 +148,28 @@ function Movement.Root(player: Player, key: string, onMoveInput: (() -> ())?): (
 	end
 end
 
+-- Raises the character by `amount` studs above its normal height (riding:
+-- you sit up in the saddle). Applied as an offset, never saved and restored:
+-- setting 0 takes off exactly what was added, so anything else that changed
+-- the height meanwhile (a new outfit, a different body size) is kept. The
+-- offset lives on the character, so a new body always starts without it.
+function Movement.SetHeightBoost(player: Player, amount: number)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid then
+		return
+	end
+	local applied = character:GetAttribute("HeightBoost")
+	if typeof(applied) ~= "number" then
+		applied = 0
+	end
+	if amount == applied then
+		return
+	end
+	humanoid.HipHeight += amount - applied
+	character:SetAttribute("HeightBoost", if amount ~= 0 then amount else nil)
+end
+
 -- Admin console: what's holding a player back right now.
 function Movement.Describe(player: Player): string
 	local humanoid = humanoidOf(player)
