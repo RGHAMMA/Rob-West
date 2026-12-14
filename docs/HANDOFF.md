@@ -85,6 +85,10 @@ src/client/   Main.client starts the UI
 | Bases and trade | `BaseService` (bases, land claims), `TradeService`, `LootService`, `ItemService` |
 | Systems | `SaveService`, `EventService`, `BountyService`, `CosmeticService`, `NitroService` |
 | UI | `Ui`, `Hud`, `InventoryMenu` (B), `MapScreen` (M), `FactionPicker`, `TradeUi`, `WeaponsMenu`, `BountyBoard`, `PromptUi`, `CameraLock` |
+| Movement | `Movement` (server): the **only** code that sets a player's WalkSpeed and jump. Use `Movement.Root(player, key, onMoveInput)` to hold someone in place and `Movement.SetCap(player, key, speed)` to slow them; never write `Humanoid.WalkSpeed`/`JumpPower`/`JumpHeight` on a player directly. Riding height goes through `Movement.SetHeightBoost` (an offset, not a saved value). Client `RootedInput` reports move/jump presses while rooted. Admin: `movement`, `unroot` |
+| Busy actions | `LongAction.Begin(player, {Action, Period, FaceTowards, Text, Seconds})` returns a `finish` function; it is the only code that sets `GatherAction` attributes and the progress bar. `LongAction.Run` for timed rounds. Never set those attributes or call `Progress` directly |
+| Mouse | `CameraLock` is the only code that sets `MouseBehavior`; aiming asks through `AimController.IsAiming()` |
+| Animals | Brains sleep when no player is within `Config.Gathering.AnimalWakeRange` (keep it above the sight ranges) |
 
 The README's "How the code is laid out" section has one line per file.
 

@@ -1,7 +1,24 @@
 --[[
-	LongAction: a timed action a player stands still for (processing rabbits,
-	running pay dirt through a processor). Poses the character with the client's
-	GatherAnimation, shows the progress bar, and stops if they walk away.
+	LongAction: the one place that says what a player is busy doing (mining,
+	picking up gold, chopping, hauling a log, processing rabbits, running pay
+	dirt). It owns the character's GatherAction/GatherStart/GatherPeriod
+	attributes (posed by the client's GatherAnimation) and the progress bar, so
+	only one action can run at a time and one action can never switch off
+	another's pose or bar.
+
+	Low level, for actions with their own loop:
+
+	  local finish = LongAction.Begin(player, {
+	      Action = "Mine", Period = 1.2, FaceTowards = position,
+	      Text = "Mining gold", Seconds = 30,      -- optional progress bar
+	  })
+	  if not finish then return end                -- already busy
+	  ...
+	  finish()                                     -- safe to call more than once
+
+	High level, a timed action a player stands still for, in rounds
+	(processing rabbits, running pay dirt through a processor). Stops if they
+	walk away:
 
 	  LongAction.Run(player, {
 	      Action = "Process",          -- GatherAnimation pose
@@ -16,14 +33,13 @@
 	  }) -> number of rounds finished
 ]]
 
+local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local Progress = require(script.Parent.Progress)
 local Notify = require(script.Parent.Notify)
 
 local LongAction = {}
-
-local busy: { [Player]: boolean } = {}
 
 local function aliveRoot(player: Player): BasePart?
 	local character = player.Character
@@ -35,9 +51,57 @@ local function aliveRoot(player: Player): BasePart?
 	return root
 end
 
+-- The action each player is doing right now (a token per Begin).
+local current: { [Player]: {} } = {}
+
 function LongAction.IsBusy(player: Player): boolean
 	local character = player.Character
-	return busy[player] == true or (character ~= nil and character:GetAttribute("GatherAction") ~= nil)
+	return current[player] ~= nil or (character ~= nil and character:GetAttribute("GatherAction") ~= nil)
+end
+
+export type BeginOptions = {
+	Action: string,
+	Period: number,
+	FaceTowards: Vector3?,
+	Text: string?,
+	Seconds: number?,
+}
+
+-- Starts an action: poses the character, turns them to face FaceTowards and
+-- shows the progress bar if Text and Seconds are given. Returns the function
+-- that ends it, or nil if the player can't start one (dead or already busy).
+function LongAction.Begin(player: Player, options: BeginOptions): (() -> ())?
+	local character = player.Character
+	local root = aliveRoot(player)
+	if not character or not root or LongAction.IsBusy(player) then
+		return nil
+	end
+	local token = {}
+	current[player] = token
+	if options.FaceTowards then
+		local look = (options.FaceTowards - root.Position) * Vector3.new(1, 0, 1)
+		if look.Magnitude > 0.1 then
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
+		end
+	end
+	character:SetAttribute("GatherAction", options.Action)
+	character:SetAttribute("GatherStart", Workspace:GetServerTimeNow())
+	character:SetAttribute("GatherPeriod", options.Period)
+	if options.Text and options.Seconds then
+		Progress.Start(player, options.Text, options.Seconds)
+	end
+	return function()
+		if current[player] ~= token then
+			return -- already ended (or the player respawned)
+		end
+		current[player] = nil
+		Progress.Stop(player)
+		if character.Parent then
+			character:SetAttribute("GatherAction", nil)
+			character:SetAttribute("GatherStart", nil)
+			character:SetAttribute("GatherPeriod", nil)
+		end
+	end
 end
 
 -- Can this player start something long right now? Sends the reason if not.
@@ -68,20 +132,21 @@ export type Options = {
 function LongAction.Run(player: Player, options: Options): number
 	local character = player.Character
 	local root = aliveRoot(player)
-	if not character or not root or busy[player] then
+	if not character or not root then
 		return 0
 	end
-	busy[player] = true
-	if options.FaceTowards then
-		local look = (options.FaceTowards - root.Position) * Vector3.new(1, 0, 1)
-		if look.Magnitude > 0.1 then
-			root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
-		end
-	end
 	local prop = if options.Prop then options.Prop(character) else nil
-	character:SetAttribute("GatherAction", options.Action)
-	character:SetAttribute("GatherStart", Workspace:GetServerTimeNow())
-	character:SetAttribute("GatherPeriod", options.Period)
+	local finish = LongAction.Begin(player, {
+		Action = options.Action,
+		Period = options.Period,
+		FaceTowards = options.FaceTowards,
+	})
+	if not finish then
+		if prop then
+			prop:Destroy()
+		end
+		return 0
+	end
 
 	local startPos = root.Position
 	local done = 0
@@ -118,17 +183,29 @@ function LongAction.Run(player: Player, options: Options): number
 		end
 	end
 
-	Progress.Stop(player)
-	if character.Parent then
-		character:SetAttribute("GatherAction", nil)
-		character:SetAttribute("GatherStart", nil)
-		character:SetAttribute("GatherPeriod", nil)
-	end
+	finish()
 	if prop then
 		prop:Destroy()
 	end
-	busy[player] = nil
 	return done
+end
+
+function LongAction.Init()
+	local function watch(player: Player)
+		player.CharacterAdded:Connect(function()
+			if current[player] then
+				current[player] = nil -- a new body isn't busy (an old action can't touch it)
+				Progress.Stop(player)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		current[player] = nil
+	end)
 end
 
 return LongAction

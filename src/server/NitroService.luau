@@ -18,13 +18,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local WeaponSounds = require(ReplicatedStorage.Shared.WeaponSounds)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
+local Movement = require(script.Parent.Movement)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local N = Config.Nitro
 
 local NitroService = {}
 
-local DEFAULT_WALK_SPEED = Config.WalkSpeed
 
 function NitroService.Get(player: Player): number
 	return player:GetAttribute("Nitro") or 0
@@ -72,21 +72,40 @@ function NitroService.Detonate(player: Player, cause: Player?)
 	end
 end
 
--- Base walk speed before nitro slows you down (horse speed while riding).
--- (AdminSpeed is a multiplier set from the admin console.)
-local function baseSpeed(player: Player): number
-	local multiplier = player:GetAttribute("AdminSpeed") or 1
-	if player:GetAttribute("Riding") then
-		local breed = player:GetAttribute("HorseBreed")
-		local info = breed and Config.Horses.Breeds[breed]
-		if info then
-			return info.Speed * multiplier
-		end
+local fallWatch: { [Player]: boolean } = {} -- players whose falls are being watched
+
+-- Nitro slows you down (Movement works out the actual speed).
+local function updateCap(player: Player)
+	local speed = nil
+	if NitroService.Get(player) > 0 then
+		speed = if player:GetAttribute("Riding") then N.MountedSpeed else N.FootSpeed
 	end
-	return DEFAULT_WALK_SPEED * multiplier
+	Movement.SetCap(player, "Nitro", speed)
 end
 
-local wasFalling: { [Player]: boolean } = {}
+-- Runs only while the player carries nitro: a hard landing sets it off.
+local function watchFalls(player: Player)
+	local falling = false
+	while player.Parent and NitroService.Get(player) > 0 do
+		task.wait(0.2)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if humanoid and root and humanoid.Health > 0 then
+			local vy = root.AssemblyLinearVelocity.Y
+			if vy < -N.HardFallSpeed then
+				falling = true
+			elseif falling and vy > -5 then
+				falling = false
+				NitroService.Detonate(player, nil)
+			end
+		else
+			falling = false
+		end
+	end
+	fallWatch[player] = nil
+end
+
 
 function NitroService.Init()
 	Remotes.CraftDynamite.OnServerEvent:Connect(function(player)
@@ -104,43 +123,31 @@ function NitroService.Init()
 		Notify.Send(player, `Crafted {recipe.Makes} dynamite!`, "gain")
 	end)
 
-	-- Speed limit and hard-fall check for nitro carriers
-	task.spawn(function()
-		while true do
-			task.wait(0.2)
-			for _, player in Players:GetPlayers() do
-				local character = player.Character
-				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-				local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if humanoid and root and humanoid.Health > 0 then
-					local carrying = NitroService.Get(player) > 0
-					local speed = baseSpeed(player)
-					if carrying then
-						speed = math.min(speed, if player:GetAttribute("Riding") then N.MountedSpeed else N.FootSpeed)
-					end
-					if humanoid.WalkSpeed ~= speed then
-						humanoid.WalkSpeed = speed
-					end
-
-					local vy = root.AssemblyLinearVelocity.Y
-					if carrying then
-						if vy < -N.HardFallSpeed then
-							wasFalling[player] = true
-						elseif wasFalling[player] and vy > -5 then
-							wasFalling[player] = nil
-							NitroService.Detonate(player, nil)
-						end
-					else
-						wasFalling[player] = nil
-					end
-				end
+	-- Only players actually carrying nitro are watched. Picking it up (or
+	-- losing it, or getting on or off a horse, or respawning) updates the
+	-- speed cap once; a small loop watches for hard falls only while you
+	-- carry it, and stops as soon as you don't.
+	local function watch(player: Player)
+		local function update()
+			updateCap(player)
+			if NitroService.Get(player) > 0 and not fallWatch[player] then
+				fallWatch[player] = true
+				task.spawn(watchFalls, player)
 			end
 		end
-	end)
-
-	Players.PlayerRemoving:Connect(function(player)
-		wasFalling[player] = nil
-	end)
+		player:GetAttributeChangedSignal("Nitro"):Connect(update)
+		player:GetAttributeChangedSignal("Riding"):Connect(update)
+		player.CharacterAdded:Connect(function(character)
+			-- (Movement clears caps for a new body, so set it again once it's ready)
+			character:WaitForChild("Humanoid", 10)
+			task.defer(update)
+		end)
+		update()
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
 end
 
 return NitroService

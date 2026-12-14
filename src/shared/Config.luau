@@ -246,8 +246,13 @@ Config.Gathering = {
 	AnimalWalkSpeed = 6,
 	DeerRunSpeed = 40, -- faster than a player on foot, slower than any horse
 	BuffaloRunSpeed = 28, -- slightly slower than a player on foot
-	DeerSightRange = 70, -- deer bolt when a non-Warrior player comes this close
+	DeerSightRange = 90, -- deer bolt when a non-Warrior player comes this close
 	BuffaloSightRange = 50,
+	-- Animals with no player (any faction) this close stand still and only
+	-- check about once a second, to save the server work. Keep it well above
+	-- the sight ranges so animals are always awake before anyone can scare them.
+	AnimalWakeRange = 400,
+	AnimalSleepCheckSeconds = 1,
 	FleeSeconds = 4, -- keeps running this long after the last scare
 	ShotFleeSeconds = 6, -- after being hit (by anyone, Warriors too)
 	FleeLeash = 220, -- won't run further than this from home; curves back instead
@@ -306,8 +311,8 @@ Config.Weapons = {
 		Range = 160,
 		-- Damage falls off gradually: full damage up to FalloffStart studs, then
 		-- shrinks steadily to MinDamageFraction of it at FalloffEnd (and beyond)
-		FalloffStart = 40,
-		FalloffEnd = 160,
+		FalloffStart = 70,
+		FalloffEnd = 120,
 		MinDamageFraction = 0.45,
 		-- 6 shots, then a reload (no ammo to carry, just the wait)
 		MagazineSize = 6,

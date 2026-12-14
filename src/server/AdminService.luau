@@ -46,6 +46,7 @@ local PropertyService = require(script.Parent.PropertyService)
 local DirtProcessorService = require(script.Parent.DirtProcessorService)
 local LumberService = require(script.Parent.LumberService)
 local MapBuilder = require(script.Parent.MapBuilder)
+local Movement = require(script.Parent.Movement)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local A = Config.Admin
@@ -1222,6 +1223,15 @@ add("speed", "speed [multiplier]", "Walk/ride faster (1 = normal, max 10)", func
 	local m = math.clamp(tonumber(args[1]) or (if player:GetAttribute("AdminSpeed") then 1 else 3), 0.25, 10)
 	player:SetAttribute("AdminSpeed", if m == 1 then nil else m)
 	return true, `Speed x{m}.`
+end)
+
+add("movement", "movement", "Show your walk speed and jump, and anything rooting or slowing you", function(player)
+	return true, Movement.Describe(player)
+end)
+
+add("unroot", "unroot", "Clear anything rooting or slowing you (normal speed and jump)", function(player)
+	Movement.Reset(player)
+	return true, "Movement reset. " .. Movement.Describe(player)
 end)
 
 add("ammo", "ammo", "Toggle infinite ammo (guns never need reloading)", function(player)

@@ -9,9 +9,9 @@
 	    side of the screen. Press Alt again to lock it.
 
 	Hiding the cursor when it isn't in use:
-	  - Locked in the middle with nothing in your hands: hidden (nothing to aim).
-	  - Holding a weapon or tool: shown in the middle as your aim point, except
-	    while aiming down the sights, where the sight dot takes its place.
+	  - Locked in the middle: always hidden, with or without a weapon or tool
+	    in your hands (taking one out never brings the cursor back; aiming
+	    down the sights shows the sight dot).
 	  - Freed with Alt: shown, but it hides after a few seconds without moving
 	    the mouse (Config.Cursor.IdleHideSeconds) and comes back when you move it.
 	  - Menus open: always shown.
@@ -98,11 +98,6 @@ function CameraLock.IsCursorAutoHide(): boolean
 	return autoHide
 end
 
-local function holdingTool(): boolean
-	local character = player.Character
-	return character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil
-end
-
 -- Should the mouse pointer be drawn right now?
 local function cursorWanted(): boolean
 	if not autoHide or not usesMouse() or player:GetAttribute("Faction") == nil then
@@ -115,7 +110,7 @@ local function cursorWanted(): boolean
 		return false -- the sight dot is the aim point
 	end
 	if enabled and not freedByKey then
-		return holdingTool() -- locked in the middle: only as an aim point
+		return false -- locked in the middle: never drawn, even holding a weapon or tool
 	end
 	-- free cursor (Alt, or mouse lock switched off): hide it while idle
 	return os.clock() - lastMouseMove < Config.Cursor.IdleHideSeconds
@@ -170,7 +165,9 @@ function CameraLock.Start()
 		end
 	end)
 
-	-- After the camera and the aim controller each frame
+	-- After the camera and the aim controller each frame. This is the only
+	-- code that locks or frees the mouse: aiming down the sights asks for it
+	-- through AimController.IsAiming() instead of setting it itself.
 	local wasLocked = false
 	local iconShown = true
 	RunService:BindToRenderStep("RobWestCameraLock", Enum.RenderPriority.Camera.Value + 3, function()
@@ -179,7 +176,15 @@ function CameraLock.Start()
 			iconShown = want
 			UserInputService.MouseIconEnabled = want
 		end
+		local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+		if AimController.IsAiming() and not isTouchOnly then
+			-- aiming down the sights: the mouse turns you
+			wasLocked = true
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+			return
+		end
 		if not enabled or not usesMouse() or player:GetAttribute("Faction") == nil then
+			-- not ours to manage: free it once, then leave it to Roblox
 			if wasLocked then
 				wasLocked = false
 				UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -190,7 +195,7 @@ function CameraLock.Start()
 			wasLocked = true
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 		elseif not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-			-- (holding right-click still aims down sights, which locks the mouse itself)
+			-- freed (menu or Alt); holding right-click still turns the camera
 			wasLocked = false
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		end

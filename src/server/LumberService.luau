@@ -43,7 +43,7 @@ local TreeShape = require(ReplicatedStorage.Shared.TreeShape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
-local Progress = require(script.Parent.Progress)
+local LongAction = require(script.Parent.LongAction)
 local WeaponService = require(script.Parent.WeaponService)
 
 local L = Config.Lumber
@@ -105,33 +105,12 @@ local function canStart(player: Player): (BasePart?, Humanoid?)
 		Notify.Send(player, "Get off your horse first.", "error")
 		return nil, nil
 	end
-	if character:GetAttribute("GatherAction") then
+	if LongAction.IsBusy(player) then
 		return nil, nil -- already busy
 	end
 	return root, humanoid
 end
 
-local function startAction(player: Player, action: string, period: number, faceTowards: Vector3, text: string, seconds: number)
-	local character = player.Character :: Model
-	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart
-	local look = (faceTowards - root.Position) * Vector3.new(1, 0, 1)
-	if look.Magnitude > 0.1 then
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + look)
-	end
-	character:SetAttribute("GatherAction", action)
-	character:SetAttribute("GatherStart", Workspace:GetServerTimeNow())
-	character:SetAttribute("GatherPeriod", period)
-	Progress.Start(player, text, seconds)
-end
-
-local function stopAction(player: Player, character: Model?)
-	Progress.Stop(player)
-	if character then
-		character:SetAttribute("GatherAction", nil)
-		character:SetAttribute("GatherStart", nil)
-		character:SetAttribute("GatherPeriod", nil)
-	end
-end
 
 -- Runs an action that takes `seconds`, checking every 0.2 s that the player is
 -- still there and still doing it. keepGoing() returns false to stop early.
@@ -393,14 +372,25 @@ local function chop(player: Player, tree: Model)
 	local toPlayer = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(1, 0, 0)
 	local hitPoint = Vector3.new(base.X, math.min(root.Position.Y, base.Y + height - 0.5), base.Z) + toPlayer * radius
 	local emitter = chips(trunk, hitPoint)
-	startAction(player, "Chop", L.SwingSeconds, base, "Chopping tree", seconds)
+	local finish = LongAction.Begin(player, {
+		Action = "Chop",
+		Period = L.SwingSeconds,
+		FaceTowards = base,
+		Text = "Chopping tree",
+		Seconds = seconds,
+	})
+	if not finish then
+		state.Chopper = nil
+		emitter.Parent:Destroy()
+		return
+	end
 	Notify.Send(player, "Chopping... walk away or put the axe away to stop.", "info")
 	local done = runAction(player, seconds, L.SwingSeconds, function()
 		return heldWeapon(player) == L.ToolWeapon and tree.Parent ~= nil and not state.Down
 	end, function()
 		emitter:Emit(8)
 	end)
-	stopAction(player, character)
+	finish()
 	state.Chopper = nil
 	task.delay(1, function()
 		emitter.Parent:Destroy()
@@ -526,12 +516,22 @@ createLog = function(pos: Vector3, respawns: boolean): Model
 		prompt.Enabled = false -- kept for you while you work
 		local character = player.Character
 		local seconds = actionSeconds(L.FallenTreeSeconds)
-		startAction(player, "Haul", 2.6, model.PrimaryPart.Position, "Gathering lumber", seconds)
+		local finish = LongAction.Begin(player, {
+			Action = "Haul",
+			Period = 2.6,
+			FaceTowards = model.PrimaryPart.Position,
+			Text = "Gathering lumber",
+			Seconds = seconds,
+		})
+		if not finish then
+			prompt.Enabled = true
+			return
+		end
 		Notify.Send(player, "Gathering lumber... walk away to stop.", "info")
 		local done = runAction(player, seconds, 2.6, function()
 			return model.Parent ~= nil
 		end)
-		stopAction(player, character)
+		finish()
 		if not done then
 			if model.Parent then
 				prompt.Enabled = true

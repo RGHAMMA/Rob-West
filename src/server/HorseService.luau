@@ -34,6 +34,7 @@ local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
+local Movement = require(script.Parent.Movement)
 local FilteredPrompt = require(script.Parent.FilteredPrompt)
 local BaseService = require(script.Parent.BaseService)
 
@@ -63,7 +64,6 @@ local folder: Folder
 local rng = Random.new()
 local lastWhistle: { [Player]: number } = {}
 local lastHit: { [Model]: number } = {} -- when each owned horse was last hurt (for healing)
-local savedHumanoid: { [Player]: { HipHeight: number, WalkSpeed: number } } = {}
 local B = Config.Bases
 -- Warriors' tier 8 corral: breeds of the horses waiting in it
 local corrals: { [Player]: { string } } = {}
@@ -219,16 +219,12 @@ local function dismount(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local saved = savedHumanoid[player]
-	if humanoid and saved then
-		humanoid.HipHeight = saved.HipHeight
-		humanoid.WalkSpeed = saved.WalkSpeed
-	end
-	savedHumanoid[player] = nil
+	Movement.SetHeightBoost(player, 0) -- back down out of the saddle
 	if character then
 		character:SetAttribute("Mounted", nil)
 	end
 	player:SetAttribute("Riding", false)
+	Movement.Refresh(player) -- back to walking speed
 	if h.Model.Parent and not h.Dead then
 		if root then
 			standAt(h, root.Position + root.CFrame.RightVector * 4, root.CFrame.LookVector)
@@ -254,11 +250,9 @@ local function mount(player: Player, h: Horse)
 		return
 	end
 
-	savedHumanoid[player] = { HipHeight = humanoid.HipHeight, WalkSpeed = humanoid.WalkSpeed }
 	-- Lift the player up to saddle height, then hang the horse under them
 	root.CFrame = CFrame.new(h.Body.Position + Vector3.new(0, RIDER_HEIGHT, 0)) * h.Body.CFrame.Rotation
-	humanoid.HipHeight += H.MountedHipHeightBoost
-	humanoid.WalkSpeed = H.Breeds[h.Breed].Speed
+	Movement.SetHeightBoost(player, H.MountedHipHeightBoost)
 
 	setAnchored(h.Model, false)
 	h.Model:PivotTo(root.CFrame * CFrame.new(0, -RIDER_HEIGHT, 0))
@@ -270,6 +264,7 @@ local function mount(player: Player, h: Horse)
 	h.Rider = player
 	character:SetAttribute("Mounted", true)
 	player:SetAttribute("Riding", true)
+	Movement.Refresh(player) -- the horse's speed (Movement reads Riding and HorseBreed)
 	refreshPrompts(h)
 end
 
