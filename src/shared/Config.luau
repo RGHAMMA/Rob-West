@@ -156,6 +156,7 @@ Config.Lumber = {
 	-- for ChopSeconds (walk away or put the axe away to stop), it falls, and a
 	-- stump is left. The tree grows back TreeRegrowSeconds later.
 	TreeTag = "ChoppableTree", -- MapBuilder tags every living tree Model with this
+	CustomTreeFolder = "ChoppableTrees", -- Workspace folder for trees placed by hand in Studio; they get tagged at startup
 	ToolWeapon = "Axe", -- the weapon you need to own to chop
 	ChopSeconds = 35,
 	ChopYield = 1,
