@@ -143,8 +143,123 @@ Config.Map = {
 	-- Bump this whenever the map layout changes. A map saved in the place file
 	-- with an older number is thrown away and rebuilt when the game starts
 	-- (unless you tick KeepCustomMap on Workspace > Map).
-	LayoutVersion = 9,
+	LayoutVersion = 10,
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
+}
+
+---------------------------------------------------------------------------
+-- Store models (Shared/Assets): the models Roy added in Studio, kept in
+-- ReplicatedStorage > Assets and copied wherever they're needed.
+---------------------------------------------------------------------------
+
+Config.Assets = {
+	-- How each model sits once copied. Yaw/Pitch/Roll (degrees) turn it so its
+	-- front faces -Z and it stands upright; Scale resizes it (1 = as it is in the
+	-- folder); Length instead scales it so its longest side is that many studs;
+	-- Sink pushes it into the ground a little so it doesn't float on slopes.
+	Models = {
+		-- scenery (sizes as Roy set them in Studio)
+		Cactuses = { Sink = 0.3 },
+		DesertCactus = { Sink = 0.4 },
+		SpikeCactus = { Sink = 0.2 },
+		DesertRock = { Scale = 0.6, Sink = 1 }, -- the model is a big 27 x 32 formation
+		Tumbleweed = { Sink = 0.3 },
+		Wheat = { Sink = 0.05 },
+		-- town and camps
+		Campfire = {},
+		Crates = {},
+		HitchingPost = { Yaw = 90 }, -- the rail runs along X once placed
+		-- Warrior base teepees (tiers 2, 4, 6, 8). Turn them with Yaw if a door faces the wrong way.
+		SmallTeepee = {},
+		Teepee = { Scale = 0.75, Sink = 0.9 }, -- its panels start a little below its floor
+		OpenTeepee = { Scale = 0.6 },
+		LargeTeepee = { Scale = 0.55, Sink = 2.2 }, -- a whole lodge with lamps inside; its panels reach well below its floor
+		-- items
+		Dynamite = { Length = 1.4 },
+		Pickaxe = { Length = 3.2 }, -- head at the top (+Y)
+		-- animals: head towards -Z. Rig maps each leg/neck/tail joint the walk
+		-- animation moves to a Bone name, or to the name of the part a Motor6D moves.
+		Deer = { Yaw = 90, Length = 7 }, -- not rigged yet: it slides along
+		Buffalo = {
+			Yaw = -90,
+			Length = 12.5,
+			Rig = {
+				FrontLeftHip = "FrontUpper.L", FrontLeftKnee = "FrontLower.L",
+				FrontRightHip = "FrontUpper.R", FrontRightKnee = "FrontLower.R",
+				HindLeftHip = "HindUpper.L", HindLeftKnee = "HindLower.L",
+				HindRightHip = "HindUpper.R", HindRightKnee = "HindLower.R",
+				NeckJoint = "Neck", TailJoint = "Tail1",
+			},
+		},
+		Horse = {
+			-- the store horse's parts are named oddly: each knee joint moves the part named here
+			Rig = {
+				FrontLeftHip = "LFleg1", FrontLeftKnee = "RFLeg2",
+				FrontRightHip = "RFLeg1", FrontRightKnee = "LFLeg2",
+				HindLeftHip = "LBLEG1", HindLeftKnee = "BLLeg2",
+				HindRightHip = "RBLeg1", HindRightKnee = "BRLeg2",
+				NeckJoint = "neck", TailJoint = "tail",
+			},
+		},
+		-- gun skins: muzzle towards -Z. Each is stretched to the length of the
+		-- gun it replaces; Offset (studs, x y z) nudges it in the hand.
+		Revolver = { Yaw = 90 },
+		Repeater = { Yaw = 90 },
+		WinchesterRepeater = { Yaw = 180 }, -- not used yet
+		Shotgun = { Yaw = -90 },
+		DoubleBarrelShotgun = { Yaw = 180 },
+	},
+
+	-- Which store model each gun wears (WeaponLooks). Remove a line to go back
+	-- to the block gun.
+	WeaponSkins = {
+		SixShooter = "Revolver",
+		Rifle = "Repeater",
+		Shotgun = "Shotgun",
+		DoubleBarrel = "DoubleBarrelShotgun",
+	},
+
+	-- Scattered scenery (MapBuilder). Spots is how many random spots are tried
+	-- (times the map scale); each spot rolls once on its biome's list below and
+	-- whatever chance is left over leaves the spot empty.
+	Scenery = {
+		Spots = 1000,
+		Biomes = {
+			Desert = {
+				{ Name = "DesertCactus", Chance = 0.38 },
+				{ Name = "SpikeCactus", Chance = 0.10 }, -- 56 pieces each, so not too many
+				{ Name = "Cactuses", Chance = 0.10 },
+				{ Name = "Tumbleweed", Chance = 0.16 },
+				{ Name = "DesertRock", Chance = 0.04 }, -- sparingly, more rock models will come later
+			},
+			Badlands = {
+				{ Name = "DesertCactus", Chance = 0.15 },
+				{ Name = "SpikeCactus", Chance = 0.05 },
+				{ Name = "Cactuses", Chance = 0.06 },
+				{ Name = "Tumbleweed", Chance = 0.16 },
+				{ Name = "DesertRock", Chance = 0.06 },
+			},
+			Scrub = { -- sagebrush flats
+				{ Name = "Tumbleweed", Chance = 0.16 },
+				{ Name = "Wheat", Chance = 0.10, Patch = { 4, 8 }, Radius = 5 },
+			},
+			Prairie = {
+				{ Name = "Wheat", Chance = 0.16, Patch = { 4, 9 }, Radius = 6 },
+				{ Name = "Tumbleweed", Chance = 0.03 }, -- only now and then
+			},
+			-- Forest and Mountains: nothing scattered (the trees there are placed by hand)
+		},
+		-- Per model: size range (times its Config.Assets.Models size), how far it
+		-- may lean (degrees), whether it blocks players and bullets, and shadows.
+		Props = {
+			DesertCactus = { MinScale = 0.85, MaxScale = 1.2, Solid = true },
+			SpikeCactus = { MinScale = 0.85, MaxScale = 1.2, Solid = true },
+			Cactuses = { MinScale = 0.9, MaxScale = 1.1, Solid = true },
+			DesertRock = { MinScale = 0.7, MaxScale = 1.4, Tilt = 8, Solid = true },
+			Tumbleweed = { MinScale = 0.8, MaxScale = 1.2, Tilt = 20, Shadow = false },
+			Wheat = { MinScale = 0.85, MaxScale = 1.15, Tilt = 6, Shadow = false },
+		},
+	},
 }
 
 ---------------------------------------------------------------------------
@@ -376,6 +491,21 @@ Config.Weapons = {
 		CraftCost = { Gold = 25, Meat = 13, Hide = 13, Gunpowder = 25 },
 		RequiresTier = 1,
 	},
+	DoubleBarrel = {
+		DisplayName = "Double-barrel",
+		Kind = "Ranged",
+		Damage = 10, -- per pellet
+		Pellets = 7, -- hits harder than the pump shotgun, up close
+		Range = 40,
+		MagazineSize = 2, -- both barrels, then break it open and reload
+		ReloadSeconds = 2.4,
+		Cooldown = 0.45, -- the second barrel follows quickly
+		SpreadDegrees = 7,
+		TracerColor = Color3.fromRGB(255, 210, 120),
+		CraftableBy = { "Settlers", "Outlaws" },
+		CraftCost = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
+		RequiresTier = 2,
+	},
 	Rifle = {
 		DisplayName = "Rifle",
 		Kind = "Ranged",
@@ -396,7 +526,7 @@ Config.Weapons = {
 }
 
 -- Order weapons are listed in the Weapons menu
-Config.CraftableWeaponOrder = { "Tomahawk", "Spear", "Axe", "Shotgun", "Rifle" }
+Config.CraftableWeaponOrder = { "Tomahawk", "Spear", "Axe", "Shotgun", "DoubleBarrel", "Rifle" }
 
 -- Upgrading your base to tier 2 gives you your faction's signature weapon for free
 Config.TierRewards = {

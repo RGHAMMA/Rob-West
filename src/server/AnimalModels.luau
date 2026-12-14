@@ -1,6 +1,7 @@
 --[[
-	AnimalModels: deer and buffalo built from parts, shaped like the real
-	animals (no uploaded meshes needed).
+	AnimalModels: deer and buffalo. When Roy's store models are in
+	ReplicatedStorage > Assets (Deer, Buffalo) those are used (see meshAnimal);
+	otherwise they're built from parts, shaped like the real animals:
 
 	  Deer:    slim tan body with a pale belly and white tail, long thin legs,
 	           neck held up, big ears; about half are bucks with antlers.
@@ -16,8 +17,10 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Parts = require(script.Parent.Parts)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 
 local AnimalModels = {}
 
@@ -127,9 +130,49 @@ local function finish(model: Model)
 	CollectionService:AddTag(model, AnimalModels.GaitTag)
 end
 
+-- The store model (ReplicatedStorage > Assets), if it's there: an invisible
+-- Body box carries the game logic (it's what gets moved, anchored and
+-- collides), and the model is welded on with its feet on the ground. If the
+-- model is rigged (Config.Assets.Models[name].Rig), every player's screen
+-- animates its legs like the horses' (client HorseAnimation).
+local function meshAnimal(name: string, assetName: string, cf: CFrame, scale: number?, strideScale: number): Model?
+	local visual = Assets.Clone(assetName, scale)
+	if not visual then
+		return nil
+	end
+	local size = Assets.Size(visual)
+	local model = Instance.new("Model")
+	model.Name = name
+	local bodyHeight = size.Y * 0.5
+	local body = Parts.Block({
+		Name = "Body",
+		Size = Vector3.new(size.X * 0.8, size.Y * 0.45, size.Z * 0.75),
+		CFrame = cf * CFrame.new(0, bodyHeight, 0),
+		Color = Color3.new(1, 1, 1),
+		Parent = model,
+	})
+	body.Transparency = 1
+	body.Anchored = true
+	body.CanCollide = true
+	visual:PivotTo(cf)
+	Assets.WeldTo(visual, body)
+	visual.Name = "Visual"
+	visual.Parent = model
+	model.PrimaryPart = body
+	model:SetAttribute("BodyHeight", bodyHeight)
+	model:SetAttribute("StrideScale", strideScale)
+	model:SetAttribute("AssetName", assetName)
+	CollectionService:AddTag(model, AnimalModels.GaitTag)
+	return model
+end
+
 ---------------------------------------------------------------------------
 
 function AnimalModels.Deer(cf: CFrame, rng: Random): Model
+	local mesh = meshAnimal("Deer", "Deer", cf, rng:NextNumber(0.92, 1.05), 1.8)
+	if mesh then
+		return mesh
+	end
 	local coat = rgb(160, 108, 64):Lerp(rgb(130, 90, 58), rng:NextNumber(0, 1))
 	local pale = rgb(236, 226, 206)
 	local spec: Spec = {
@@ -180,6 +223,10 @@ function AnimalModels.Deer(cf: CFrame, rng: Random): Model
 end
 
 function AnimalModels.Buffalo(cf: CFrame, rng: Random, scale: number?): Model
+	local mesh = meshAnimal("Buffalo", "Buffalo", cf, rng:NextNumber(0.92, 1.08), 1.6)
+	if mesh then
+		return mesh
+	end
 	local s = scale or 1
 	local coat = rgb(84, 60, 40):Lerp(rgb(70, 50, 34), rng:NextNumber(0, 1))
 	local shag = rgb(52, 38, 28)

@@ -834,18 +834,7 @@ local function plantDynamite(site: Site, player: Player)
 		Notify.Send(p.Owner, `Someone planted dynamite on your {what}!`, "error")
 	end
 	Notify.Send(player, `Dynamite planted! Get back, it blows in {Config.Dynamite.FuseSeconds} seconds.`)
-	local stick = Parts.Block({
-		Name = "Dynamite",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1.4, 0.5, 0.5),
-		CFrame = site.Sign.CFrame * CFrame.new(0, 0, -0.6),
-		Color = Color3.fromRGB(200, 40, 40),
-		CanCollide = false,
-		Parent = site.Sign,
-	})
-	local sparks = Instance.new("Sparkles")
-	sparks.SparkleColor = Color3.fromRGB(255, 200, 80)
-	sparks.Parent = stick
+	local stick = Parts.PlantedDynamite(site.Sign.CFrame * CFrame.new(0, 0, -0.6), site.Sign)
 	task.delay(Config.Dynamite.FuseSeconds, function()
 		stick:Destroy()
 		if site.Prop ~= p then

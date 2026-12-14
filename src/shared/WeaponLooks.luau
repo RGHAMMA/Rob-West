@@ -7,6 +7,9 @@
 	your fingertips, so blades and barrels point the way your forearm points.
 ]]
 
+local Config = require(script.Parent.Config)
+local Assets = require(script.Parent.Assets)
+
 local WeaponLooks = {}
 
 export type Look = {
@@ -34,6 +37,7 @@ WeaponLooks.Looks = {
 	-- wooden haft; the steel head and edge are extras (blade faces down when held)
 	Axe = { Size = Vector3.new(0.24, 0.26, 3), Color = Color3.fromRGB(128, 92, 58), Material = Enum.Material.Wood, GripForward = 0.8 },
 	Shotgun = { Size = Vector3.new(0.32, 0.36, 1.6), Color = Color3.fromRGB(96, 66, 42), Material = Enum.Material.Wood, GripAt = Vector3.new(0, -0.05, 0.55) },
+	DoubleBarrel = { Size = Vector3.new(0.34, 0.36, 1.4), Color = Color3.fromRGB(96, 66, 42), Material = Enum.Material.Wood, GripAt = Vector3.new(0, -0.05, 0.5) },
 	Rifle = { Size = Vector3.new(0.24, 0.34, 3), Color = Color3.fromRGB(122, 88, 56), Material = Enum.Material.Wood, GripAt = Vector3.new(0, -0.05, 0.75) },
 	-- not a weapon you hold: the arrow the bow shoots
 	Arrow = { Size = Vector3.new(0.1, 0.1, 2.6), Color = Color3.fromRGB(150, 115, 75), Material = Enum.Material.Wood },
@@ -109,6 +113,18 @@ local EXTRAS: { [string]: { Extra } } = {
 		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(-0.045, 0.34, -0.25), Color = SIGHT, Material = M.Metal },
 		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(0.045, 0.34, -0.25), Color = SIGHT, Material = M.Metal },
 	},
+	-- Break-action double-barrel: two barrels side by side, wooden fore-end, no pump
+	DoubleBarrel = {
+		{ Name = "Stock", Size = Vector3.new(0.32, 0.66, 1), Offset = CFrame.new(0, -0.14, 1.15), Color = SHOTGUN_WOOD, Material = M.Wood },
+		{ Name = "Receiver", Size = Vector3.new(0.36, 0.36, 0.7), Offset = CFrame.new(0, 0.1, 0.1), Color = GUNMETAL, Material = M.Metal },
+		{ Name = "BarrelL", Size = Vector3.new(2.2, 0.17, 0.17), Offset = CFrame.new(-0.085, 0.2, -1.3) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "BarrelR", Size = Vector3.new(2.2, 0.17, 0.17), Offset = CFrame.new(0.085, 0.2, -1.3) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+		{ Name = "ForeEnd", Size = Vector3.new(0.3, 0.2, 0.8), Offset = CFrame.new(0, 0.04, -0.8), Color = SHOTGUN_WOOD, Material = M.Wood },
+		{ Name = "TriggerGuard", Size = Vector3.new(0.05, 0.16, 0.34), Offset = CFrame.new(0, -0.24, 0.35), Color = DARK_GUNMETAL, Material = M.Metal },
+		{ Name = "FrontSight", Size = Vector3.new(0.08, 0.08, 0.08), Offset = CFrame.new(0, 0.33, -2.33), Color = BRASS, Material = M.Metal, Shape = Enum.PartType.Ball },
+		{ Name = "RearSightL", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(-0.045, 0.32, -0.2), Color = SIGHT, Material = M.Metal },
+		{ Name = "RearSightR", Size = Vector3.new(0.04, 0.06, 0.05), Offset = CFrame.new(0.045, 0.32, -0.2), Color = SIGHT, Material = M.Metal },
+	},
 	-- Blades face down (-Y) when you hold the weapon, so you chop with the edge
 	Axe = {
 		{ Name = "Wrap", Size = Vector3.new(0.28, 0.3, 0.55), Offset = CFrame.new(0, 0, 0.95), Color = Color3.fromRGB(70, 45, 30), Material = M.Fabric },
@@ -183,6 +199,8 @@ function WeaponLooks.MakeHandle(weaponName: string, name: string?): Part
 	return newPart(name or "Handle", look.Size, look.Color, look.Material)
 end
 
+local applySkin: (string, BasePart, Instance) -> () -- below
+
 -- Adds the extra pieces to a handle. welded = true for a Tool someone holds;
 -- false for an anchored copy (the extras are then placed once and moved with
 -- the model by PivotTo).
@@ -217,7 +235,65 @@ function WeaponLooks.AddExtras(weaponName: string, handle: BasePart, parent: Ins
 		made[extra.Name] = part
 		part.Parent = parent
 	end
+	if welded then
+		applySkin(weaponName, handle, parent)
+	end
 end
+
+-- Store-model skin (Config.Assets.WeaponSkins): the block gun stays as an
+-- invisible frame, so the grip, sights (aiming) and moving parts keep working,
+-- and the model is stretched over it, muzzle to butt, and welded on.
+function applySkin(weaponName: string, handle: BasePart, parent: Instance)
+	local skinName = Config.Assets.WeaponSkins[weaponName]
+	local skin = skinName and Assets.Clone(skinName)
+	if not skin then
+		return
+	end
+	-- how far the block gun reaches, in the handle's space
+	local lo, hi = -handle.Size / 2, handle.Size / 2
+	for _, extra in EXTRAS[weaponName] or {} do
+		local at = extra.Offset * (extra.PartFromJoint or CFrame.new())
+		local c, h = at.Position, extra.Size / 2
+		local function abs(v: Vector3): Vector3
+			return Vector3.new(math.abs(v.X), math.abs(v.Y), math.abs(v.Z))
+		end
+		local half = abs(at.XVector) * h.X + abs(at.YVector) * h.Y + abs(at.ZVector) * h.Z
+		lo = lo:Min(c - half)
+		hi = hi:Max(c + half)
+	end
+	local size = Assets.Size(skin)
+	local length = hi.Z - lo.Z
+	if size.Z > 0 and math.abs(length / size.Z - 1) > 1e-3 then
+		skin:ScaleTo(skin:GetScale() * length / size.Z)
+		size = Assets.Size(skin)
+	end
+	-- butt and muzzle line up with the block gun's; the top lines up with its sights
+	local spec = Config.Assets.Models[skinName :: string] or {}
+	local nudge = spec.Offset or Vector3.zero
+	local centre = Vector3.new(0, hi.Y - size.Y / 2, (lo.Z + hi.Z) / 2) + nudge
+	local box = skin:GetBoundingBox() -- lined up with the world axes (Assets.Clone)
+	skin:PivotTo(handle.CFrame * CFrame.new(centre) * CFrame.new(skin:GetPivot().Position - box.Position))
+
+	-- hide the block gun (it still does the work)
+	handle.Transparency = 1
+	for _, child in parent:GetChildren() do
+		if child:IsA("BasePart") and child ~= handle then
+			child.Transparency = 1
+		end
+	end
+	for _, d in skin:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.CastShadow = false
+		end
+	end
+	Assets.WeldTo(skin, handle)
+	skin.Name = "Skin"
+	skin.Parent = parent
+end
+WeaponLooks.ApplySkin = applySkin
 
 -- An anchored copy of the weapon to fly through the air (each screen builds its own)
 function WeaponLooks.BuildProjectile(weaponName: string): Model?

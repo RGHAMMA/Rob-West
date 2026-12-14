@@ -23,6 +23,7 @@ local CollectionService = game:GetService("CollectionService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Town = require(ReplicatedStorage.Shared.Town)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
 
 local TownBuilder = {}
@@ -50,6 +51,29 @@ local FACE_PLUS_X, FACE_MINUS_X, FACE_BACK = Town.FacePlusX, Town.FaceMinusX, To
 local ALONG_Z = CFrame.Angles(0, -math.pi / 2, 0) -- turns a part's X axis to run along the building's Z
 
 local rng = Random.new(1876)
+
+-- A copy of one of Roy's store models standing at cf (nil if it isn't in the place).
+local function asset(parent: Instance, name: string, cf: CFrame): Model?
+	local copy = Assets.Clone(name)
+	if not copy then
+		return nil
+	end
+	copy:PivotTo(cf)
+	Assets.SetFlags(copy, { Anchored = true, CanTouch = false })
+	copy.Parent = parent
+	return copy
+end
+
+-- A hitching post with its rail along cf's X (Roy's model, or posts and a rail).
+local function hitchingPost(parent: Instance, cf: CFrame, width: number)
+	if asset(parent, "HitchingPost", cf) then
+		return
+	end
+	for _, dx in { -width / 2, width / 2 } do
+		Parts.Block({ Name = "HitchPost", Size = Vector3.new(0.5, 3.6, 0.5), CFrame = cf * CFrame.new(dx, 1.8, 0), Color = WOOD, Material = Enum.Material.Wood, Parent = parent })
+	end
+	Parts.Block({ Name = "HitchRail", Size = Vector3.new(width + 1, 0.35, 0.35), CFrame = cf * CFrame.new(0, 3.2, 0), Color = WOOD, Material = Enum.Material.Wood, CanCollide = false, Parent = parent })
+end
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -663,11 +687,7 @@ local function buildSaloon(parent: Instance, b: Town.Building)
 	-- hitching rail out front
 	for _, x in { -W / 2 + 4, W / 2 - 4 } do
 		local railCf = L * CFrame.new(x, 0, -(Town.BoardwalkWidth + 2))
-		local ground = railCf * CFrame.new(0, -Town.FloorOf(b), 0)
-		for _, dx in { -2.5, 2.5 } do
-			solid(m, "HitchPost", Vector3.new(0.5, 3.6, 0.5), ground * CFrame.new(dx, 1.8, 0), WOOD, Enum.Material.Wood)
-		end
-		deco(m, "HitchRail", Vector3.new(6, 0.35, 0.35), ground * CFrame.new(0, 3.2, 0), WOOD)
+		hitchingPost(m, railCf * CFrame.new(0, -Town.FloorOf(b), 0), 5)
 	end
 
 	traderSpot(s)
@@ -880,10 +900,7 @@ local function buildStable(parent: Instance, b: Town.Building)
 
 	-- hitching rail and water trough out front (sell your horse here)
 	local rail = Town.Spot("StableHitchRail")
-	for _, dx in { -3, 3 } do
-		solid(m, "HitchPost", Vector3.new(0.5, 3.6, 0.5), rail * CFrame.new(dx, 1.8, 0), WOOD, Enum.Material.Wood)
-	end
-	deco(m, "HitchRail", Vector3.new(6.6, 0.35, 0.35), rail * CFrame.new(0, 3.2, 0), WOOD)
+	hitchingPost(m, rail, 6)
 	solid(m, "WaterTrough", Vector3.new(5, 1.6, 1.8), rail * CFrame.new(0, 0.8, -2), DARK_WOOD, Enum.Material.Wood)
 	local water = deco(m, "Water", Vector3.new(4.6, 0.1, 1.4), rail * CFrame.new(0, 1.5, -2), Color3.fromRGB(70, 110, 120), Enum.Material.Glass)
 	water.Transparency = 0.3
@@ -1256,6 +1273,24 @@ function TownBuilder.Build(map: Instance): Folder
 	buildArch(extras, -Town.EntranceX)
 	buildArch(extras, Town.EntranceX)
 	buildWaterTower(extras, Vector3.new(118, 0, -36))
+	-- hitching posts along the street in front of the shops (Roy's model)
+	for _, key in { "GeneralStore", "Bank", "SheriffOffice", "PostOffice", "Hotel", "AssayOffice", "AuctionHouse", "Gunsmith", "TradingCompany" } do
+		local b = Town.Get(key)
+		if b then
+			local side = if b.Side == "North" then -1 else 1
+			hitchingPost(extras, CFrame.new(b.X, 0, side * (Town.StreetWidth / 2 - 2.5)), 5)
+		end
+	end
+	-- stacks of crates by the blacksmith, the water tower and both ends of the street
+	for _, spot in {
+		CFrame.new(-55, 0, -18) * CFrame.Angles(0, math.rad(8), 0),
+		CFrame.new(-40, 0, -18.5) * CFrame.Angles(0, math.rad(-80), 0),
+		CFrame.new(111, 0, -25) * CFrame.Angles(0, math.rad(30), 0),
+		CFrame.new(-124, 0, 20) * CFrame.Angles(0, math.rad(95), 0),
+		CFrame.new(122, 0, 22) * CFrame.Angles(0, math.rad(-15), 0),
+	} do
+		asset(extras, "Crates", spot)
+	end
 	-- a few barrels and a water trough along the street
 	for _, p in { Vector3.new(-30, 0, -13), Vector3.new(36, 0, 13), Vector3.new(-62, 0, 13) } do
 		solid(extras, "StreetTrough", Vector3.new(5, 1.6, 1.8), CFrame.new(p + Vector3.new(0, 0.8, 0)), DARK_WOOD, Enum.Material.Wood)

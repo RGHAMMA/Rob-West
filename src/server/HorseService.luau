@@ -32,6 +32,7 @@ local Town = require(ReplicatedStorage.Shared.Town)
 local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local Movement = require(script.Parent.Movement)
@@ -84,6 +85,31 @@ local RIDER_HEIGHT = 2.15
 -- can animate the walk, trot and gallop (see client HorseAnimation). The
 -- server never moves the joints, so the horse looks still to it.
 local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
+	-- Roy's store horse (ReplicatedStorage > Assets > Horse), the same for every
+	-- breed for now. An invisible Body box does the work (riding, collisions,
+	-- prompts) and the rigged model is welded under it; HorseAnimation moves
+	-- its legs, neck and tail (Config.Assets.Models.Horse.Rig).
+	local visual = Assets.Clone("Horse")
+	if visual then
+		local model = Instance.new("Model")
+		model.Name = breed
+		local body = Parts.Block({
+			Name = "Body",
+			Size = Vector3.new(2.1, 2.6, 6),
+			CFrame = cf * CFrame.new(0, BODY_HEIGHT, 0),
+			Color = H.Breeds[breed].Color,
+			Parent = model,
+		})
+		body.Transparency = 1
+		visual:PivotTo(cf)
+		Assets.WeldTo(visual, body)
+		visual.Name = "Visual"
+		visual.Parent = model
+		model:SetAttribute("AssetName", "Horse")
+		model.PrimaryPart = body
+		return model, body
+	end
+
 	local info = H.Breeds[breed]
 	local color = info.Color
 	local dark = color:Lerp(Color3.new(0, 0, 0), 0.45)

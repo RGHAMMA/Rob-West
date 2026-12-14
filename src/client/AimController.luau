@@ -30,7 +30,7 @@ local player = Players.LocalPlayer
 local AimController = {}
 
 local AIM_ACTION = "RobWestAim"
-local ZOOM_FOV = { SixShooter = 50, Rifle = 30, Shotgun = 55, Bow = 42 } -- default view is 70
+local ZOOM_FOV = { SixShooter = 50, Rifle = 30, Shotgun = 55, DoubleBarrel = 55, Bow = 42 } -- default view is 70
 -- Gun: how far behind the rear sight your eye is, and how far above its centre
 local EYE_BEHIND_SIGHT = 0.9
 local EYE_ABOVE_SIGHT = 0.05

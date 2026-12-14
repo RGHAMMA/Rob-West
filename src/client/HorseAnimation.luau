@@ -24,6 +24,9 @@ local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local HorseAnimation = {}
 
@@ -46,8 +49,17 @@ local TIMING = {
 }
 local LEGS = { "FrontLeft", "FrontRight", "HindLeft", "HindRight" }
 
+-- One joint the gaits move: a Motor6D (block horses, the store horse) or a
+-- Bone (skinned store models such as the bison). Pitch and Roll are the axes,
+-- in the joint's own space, that swing it forwards/back and side to side.
+type Joint = {
+	Instance: Instance,
+	Pitch: Vector3,
+	Roll: Vector3,
+}
+
 type HorseState = {
-	Joints: { [string]: Motor6D },
+	Joints: { [string]: Joint },
 	LastPos: Vector3?,
 	Speed: number,
 	Phase: number,
@@ -61,26 +73,89 @@ local function rad(d: number): number
 	return math.rad(d)
 end
 
-local function setupHorse(model: Model): HorseState?
-	local body = model:FindFirstChild("Body")
-	if not body then
+-- The space a joint's Transform turns in, at rest.
+local function jointFrame(joint: Instance): CFrame?
+	if joint:IsA("Motor6D") then
+		local part0 = joint.Part0
+		return part0 and part0.CFrame * joint.C0
+	elseif joint:IsA("Bone") then
+		return joint.WorldCFrame
+	end
+	return nil
+end
+
+local function makeJoint(joint: Instance, body: BasePart): Joint?
+	local frame = jointFrame(joint)
+	if not frame then
 		return nil
 	end
-	local joints = {}
-	for _, d in body:GetChildren() do
-		if d:IsA("Motor6D") then
-			joints[d.Name] = d
+	return {
+		Instance = joint,
+		-- the animal's right (its sideways axis) and its front-to-back axis
+		Pitch = frame:VectorToObjectSpace(body.CFrame.RightVector),
+		Roll = frame:VectorToObjectSpace(body.CFrame.ZVector),
+	}
+end
+
+local function pose(joint: Joint?, pitch: number, roll: number?)
+	if not joint then
+		return
+	end
+	local cf = CFrame.fromAxisAngle(joint.Pitch, pitch)
+	if roll and roll ~= 0 then
+		cf *= CFrame.fromAxisAngle(joint.Roll, roll)
+	end
+	(joint.Instance :: any).Transform = cf
+end
+
+local function setupHorse(model: Model): HorseState?
+	local body = model:FindFirstChild("Body")
+	if not body or not body:IsA("BasePart") then
+		return nil
+	end
+	local joints: { [string]: Joint } = {}
+
+	local assetName = model:GetAttribute("AssetName")
+	local spec = assetName and Config.Assets.Models[assetName]
+	if spec then
+		-- a store model: its Rig says which Bone or Motor6D is which
+		if not spec.Rig then
+			return nil -- not rigged (the deer for now)
+		end
+		local byName: { [string]: Instance } = {}
+		for _, d in model:GetDescendants() do
+			if d:IsA("Bone") then
+				byName[d.Name] = d
+			elseif d:IsA("Motor6D") and d.Part1 then
+				byName[d.Part1.Name] = d
+			end
+		end
+		for role, name in spec.Rig do
+			local found = byName[name]
+			local joint = found and makeJoint(found, body)
+			if joint then
+				joints[role] = joint
+			end
+		end
+	else
+		-- the block-built horses, deer and buffalo
+		for _, d in body:GetChildren() do
+			if d:IsA("Motor6D") then
+				joints[d.Name] = makeJoint(d, body) :: Joint
+			end
+		end
+		for _, leg in LEGS do
+			local upper = model:FindFirstChild(leg .. "Leg")
+			local knee = upper and upper:FindFirstChild(leg .. "Knee")
+			if knee and knee:IsA("Motor6D") then
+				joints[leg .. "Knee"] = makeJoint(knee, body) :: Joint
+			end
 		end
 	end
 	for _, leg in LEGS do
-		local upper = model:FindFirstChild(leg .. "Leg")
-		local knee = upper and upper:FindFirstChild(leg .. "Knee")
-		if knee and knee:IsA("Motor6D") then
-			joints[leg .. "Knee"] = knee
+		if not joints[leg .. "Hip"] then
+			return nil -- an older horse without joints
 		end
-	end
-	if not joints.FrontLeftHip then
-		return nil -- an older horse without joints
 	end
 	return {
 		Joints = joints,
@@ -127,19 +202,13 @@ local function animateHorse(model: Model, state: HorseState, dt: number)
 	if not gait then
 		state.Phase = 0
 		for _, leg in LEGS do
-			j[leg .. "Hip"].Transform = CFrame.identity
-			if j[leg .. "Knee"] then
-				j[leg .. "Knee"].Transform = CFrame.identity
-			end
+			pose(j[leg .. "Hip"], 0)
+			pose(j[leg .. "Knee"], 0)
 		end
-		if j.NeckJoint then
-			-- a slow graze every few seconds (negative pitch lowers the head)
-			local graze = math.max(0, math.sin(state.Clock * 0.5)) ^ 4
-			j.NeckJoint.Transform = CFrame.Angles(rad(-40 * graze), 0, 0)
-		end
-		if j.TailJoint then
-			j.TailJoint.Transform = CFrame.Angles(0, 0, rad(12 * math.sin(state.Clock * 1.7)))
-		end
+		-- a slow graze every few seconds (negative pitch lowers the head)
+		local graze = math.max(0, math.sin(state.Clock * 0.5)) ^ 4
+		pose(j.NeckJoint, rad(-40 * graze))
+		pose(j.TailJoint, 0, rad(12 * math.sin(state.Clock * 1.7)))
 		return
 	end
 
@@ -148,24 +217,17 @@ local function animateHorse(model: Model, state: HorseState, dt: number)
 	for _, leg in LEGS do
 		local t = (state.Phase + TIMING[gait][leg]) * math.pi * 2
 		-- positive pitch swings the hoof forward (the horse faces -Z)
-		j[leg .. "Hip"].Transform = CFrame.Angles(rad(swing * math.sin(t)), 0, 0)
-		local knee = j[leg .. "Knee"]
-		if knee then
-			-- fold the lower leg back and up while the leg swings forward
-			local lift = math.max(0, math.cos(t))
-			local front = string.sub(leg, 1, 5) == "Front"
-			knee.Transform = CFrame.Angles(rad(-swing * (if front then 1.6 else 1.1) * lift), 0, 0)
-		end
+		pose(j[leg .. "Hip"], rad(swing * math.sin(t)))
+		-- fold the lower leg back and up while the leg swings forward
+		local lift = math.max(0, math.cos(t))
+		local front = string.sub(leg, 1, 5) == "Front"
+		pose(j[leg .. "Knee"], rad(-swing * (if front then 1.6 else 1.1) * lift))
 	end
-	if j.NeckJoint then
-		local nodPerStride = if gait == "Walk" then 2 else 1
-		local nod = if gait == "Gallop" then 10 else 4
-		j.NeckJoint.Transform = CFrame.Angles(rad(nod * math.sin(state.Phase * math.pi * 2 * nodPerStride)), 0, 0)
-	end
-	if j.TailJoint then
-		local lift = if gait == "Gallop" then -30 elseif gait == "Trot" then -15 else 0
-		j.TailJoint.Transform = CFrame.Angles(rad(lift), 0, rad(8 * math.sin(state.Phase * math.pi * 4)))
-	end
+	local nodPerStride = if gait == "Walk" then 2 else 1
+	local nod = if gait == "Gallop" then 10 else 4
+	pose(j.NeckJoint, rad(nod * math.sin(state.Phase * math.pi * 2 * nodPerStride)))
+	local tailLift = if gait == "Gallop" then -30 elseif gait == "Trot" then -15 else 0
+	pose(j.TailJoint, rad(tailLift), rad(8 * math.sin(state.Phase * math.pi * 4)))
 end
 
 ---------------------------------------------------------------------------

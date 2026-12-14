@@ -58,13 +58,13 @@ local DURATIONS = {
 -- The server waits THROW_RELEASE_SECONDS before launching it (see CombatService).
 CombatAnimation.THROW_RELEASE = 0.42
 
-local HEAVY_GUNS = { Rifle = true, Shotgun = true }
+local HEAVY_GUNS = { Rifle = true, Shotgun = true, DoubleBarrel = true }
 -- Rifle and shotgun: recoil, then you work the bolt / pump before the next shot
 local HEAVY_KICK_SECONDS = 0.45
-local CYCLE_SECONDS = { Rifle = 0.6, Shotgun = 0.5 }
-local CAMERA_KICK = { SixShooter = 2, Rifle = 3.5, Shotgun = 7, Bow = 0.8 } -- degrees
+local CYCLE_SECONDS = { Rifle = 0.6, Shotgun = 0.5, DoubleBarrel = 0 } -- the double-barrel has nothing to work
+local CAMERA_KICK = { SixShooter = 2, Rifle = 3.5, Shotgun = 7, DoubleBarrel = 8, Bow = 0.8 } -- degrees
 -- How hard each gun kicks the arms (shotgun is the heaviest)
-local BODY_KICK = { SixShooter = 0.7, Rifle = 0.7, Shotgun = 1.3 }
+local BODY_KICK = { SixShooter = 0.7, Rifle = 0.7, Shotgun = 1.3, DoubleBarrel = 1.4 }
 local BOW_SHOT_SECONDS = 0.5
 CombatAnimation.BOW_RELEASE = 0.45 -- server waits 0.5 * 0.45 = 0.22 s (CombatService)
 
@@ -689,7 +689,7 @@ function CombatAnimation.Play(character: Model, weaponName: string, style: strin
 			end
 			if weaponName == "Rifle" then
 				playSound(character, WeaponSounds.Bolt, d * 0.86, move)
-			else
+			elseif weaponName == "Shotgun" then
 				playSound(character, WeaponSounds.Pump, d * 0.82, move)
 			end
 		end

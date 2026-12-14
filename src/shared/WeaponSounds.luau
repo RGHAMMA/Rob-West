@@ -33,6 +33,7 @@ WeaponSounds.Fire = {
 	SixShooter = { Id = REVOLVER, Volume = 1.2, Speed = 1, Range = 350 },
 	Rifle = { Id = RIFLE, Volume = 1.8, Speed = 0.85, Range = 550 },
 	Shotgun = { Id = SHOTGUN, Volume = 2.5, Speed = 0.95, Range = 650, Cut = 0.55 }, -- loud, echo trimmed
+	DoubleBarrel = { Id = SHOTGUN, Volume = 2.7, Speed = 0.88, Range = 650, Cut = 0.6 }, -- a touch deeper
 	Bow = { Id = SWISH_WOOD, Volume = 1.1, Speed = 1.35, Range = 120 }, -- string snap and arrow whoosh
 } :: { [string]: SoundSpec }
 
@@ -57,6 +58,7 @@ WeaponSounds.Reload = {
 	SixShooter = { Id = REVOLVER_RELOAD, Volume = 0.9, Speed = 1, Range = 70 },
 	Rifle = { Id = SHELL, Volume = 0.8, Speed = 1, Range = 70 }, -- each round pushed in
 	Shotgun = { Id = SHELL, Volume = 0.9, Speed = 0.85, Range = 70 }, -- each shell pushed in
+	DoubleBarrel = { Id = SHELL, Volume = 0.9, Speed = 0.8, Range = 70 }, -- two shells into the open breech
 } :: { [string]: SoundSpec }
 
 -- Dynamite and nitroglycerin blowing up

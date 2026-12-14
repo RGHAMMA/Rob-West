@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
 local LootService = require(script.Parent.LootService)
 local NpcGun = require(script.Parent.NpcGun)
@@ -62,7 +63,13 @@ local rng = Random.new()
 
 local function buildScenery(spec: CampSpec, parent: Instance)
 	local center = spec.Position
-	local fire = Parts.Block({
+	local camp = Assets.Clone("Campfire")
+	if camp then
+		camp:PivotTo(CFrame.new(center))
+		Assets.SetFlags(camp, { Anchored = true, CanTouch = false })
+		camp.Parent = parent
+	end
+	local fire = if camp then nil else Parts.Block({
 		Name = "Campfire",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.6, 3, 3),
@@ -70,9 +77,11 @@ local function buildScenery(spec: CampSpec, parent: Instance)
 		Color = Color3.fromRGB(60, 55, 50),
 		Parent = parent,
 	})
-	local flame = Instance.new("Fire")
-	flame.Size = 4
-	flame.Parent = fire
+	if fire then
+		local flame = Instance.new("Fire")
+		flame.Size = 4
+		flame.Parent = fire
+	end
 	for i = 1, 2 do
 		local a = math.rad(i * 140)
 		local p = center + Vector3.new(math.cos(a), 0, math.sin(a)) * 12

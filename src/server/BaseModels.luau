@@ -1,6 +1,10 @@
 --[[
 	BaseModels: the look of a player's base at each tier (placeholder blocks).
 
+	Warriors use Roy's teepee models instead of the block tipis: a small
+	teepee at tier 2, the medium teepee at tier 4, the open teepee at tier 6 and
+	the large lodge at tier 8 (Config.Assets.Models sets their sizes).
+
 	Tier 1  shelter, bedroll, campfire and a small strongbox (the stash)
 	Tier 2  lean-to roof with a storage chest under it, cooking rack
 	Tier 3+ a dwelling behind the camp that grows with each tier
@@ -20,6 +24,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
 
 local B = Config.Bases
@@ -90,7 +95,23 @@ local function aFrame(model: Instance, origin: CFrame, halfWidth: number, height
 	end
 end
 
+-- A copy of one of Roy's store models standing at cf (nil if it isn't in the place).
+local function asset(model: Instance, name: string, cf: CFrame): Model?
+	local copy = Assets.Clone(name)
+	if not copy then
+		return nil
+	end
+	copy:PivotTo(cf)
+	Assets.SetFlags(copy, { Anchored = true, CanTouch = false })
+	copy.Parent = model
+	return copy
+end
+BaseModels.Asset = asset
+
 local function campfire(model: Instance, cf: CFrame)
+	if asset(model, "Campfire", cf) then
+		return
+	end
 	local pit = Parts.Block({
 		Name = "Campfire",
 		Shape = Enum.PartType.Cylinder,
@@ -216,8 +237,14 @@ end
 function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: number, ownerName: string): Built
 	local look = LOOKS[faction] or LOOKS.Settlers
 
+	-- Warriors' teepees (Roy's models): small at tier 2, the medium one joins
+	-- at tier 4, the open one at tier 6 and the big lodge at tier 8.
+	local teepees = faction == "Warriors" and Assets.Has("SmallTeepee")
+
 	-- Tier 1: shelter, bedroll, campfire
-	if faction == "Outlaws" then
+	if teepees and tier >= 2 then
+		asset(model, "SmallTeepee", origin * CFrame.new(0, 0, 1.5))
+	elseif faction == "Outlaws" then
 		block(model, "Tarp", Vector3.new(6, 0.25, 7), origin * CFrame.new(0, 2.2, 0) * CFrame.Angles(0, 0, math.rad(35)), look.Color, look.Material)
 	else
 		aFrame(model, origin, if faction == "Warriors" then 2.6 else 3, if faction == "Warriors" then 3.6 else 4.2, 7, look.Color, look.Material)
@@ -253,8 +280,20 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 		stash = block(model, "Strongbox", Vector3.new(1.8, 1.2, 1.2), origin * CFrame.new(7, 0.6, 0), Color3.fromRGB(110, 75, 40), Enum.Material.WoodPlanks)
 	end
 
+	if teepees then
+		if tier >= 4 then
+			asset(model, "Teepee", origin * CFrame.new(15.5, 0, 8))
+		end
+		if tier >= 6 then
+			asset(model, "OpenTeepee", origin * CFrame.new(-15.5, 0, 8))
+		end
+		if tier >= 8 then
+			asset(model, "LargeTeepee", origin * CFrame.new(0, 0, 15))
+		end
+	end
+
 	-- Tier 3 up: a dwelling behind the camp that grows with each tier
-	if tier >= 3 then
+	if tier >= 3 and not teepees then
 		local size = ({ [3] = 8, [4] = 10, [5] = 12, [6] = 12, [7] = 14, [8] = 14 })[tier] or 14
 		local height = ({ [3] = 8, [4] = 8, [5] = 9, [6] = 9, [7] = 10, [8] = 11 })[tier] or 10
 		local at = origin * CFrame.new(0, 0, 4 + size / 2 + 1)
@@ -272,7 +311,7 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 	end
 
 	-- Tier 6 up: a barn (Settlers), a second lodge (Warriors), a stable shed (Outlaws)
-	if tier >= 6 then
+	if tier >= 6 and not teepees then
 		local at = origin * CFrame.new(13, 0, 11)
 		if faction == "Warriors" then
 			tipi(model, at, 4, 9, look)
@@ -283,7 +322,7 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 
 	-- Tier 7 up: fence (Settlers) or palisade (Warriors, Outlaws) with the front open
 	if tier >= 7 then
-		fenceRing(model, origin, 21, faction)
+		fenceRing(model, origin, if teepees then 26 else 21, faction)
 	end
 
 	-- Tier 8: the faction's banner
