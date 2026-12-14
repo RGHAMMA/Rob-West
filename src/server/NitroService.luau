@@ -18,13 +18,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local WeaponSounds = require(ReplicatedStorage.Shared.WeaponSounds)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
+local Movement = require(script.Parent.Movement)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local N = Config.Nitro
 
 local NitroService = {}
 
-local DEFAULT_WALK_SPEED = Config.WalkSpeed
 
 function NitroService.Get(player: Player): number
 	return player:GetAttribute("Nitro") or 0
@@ -72,20 +72,6 @@ function NitroService.Detonate(player: Player, cause: Player?)
 	end
 end
 
--- Base walk speed before nitro slows you down (horse speed while riding).
--- (AdminSpeed is a multiplier set from the admin console.)
-local function baseSpeed(player: Player): number
-	local multiplier = player:GetAttribute("AdminSpeed") or 1
-	if player:GetAttribute("Riding") then
-		local breed = player:GetAttribute("HorseBreed")
-		local info = breed and Config.Horses.Breeds[breed]
-		if info then
-			return info.Speed * multiplier
-		end
-	end
-	return DEFAULT_WALK_SPEED * multiplier
-end
-
 local wasFalling: { [Player]: boolean } = {}
 
 function NitroService.Init()
@@ -114,13 +100,12 @@ function NitroService.Init()
 				local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if humanoid and root and humanoid.Health > 0 then
 					local carrying = NitroService.Get(player) > 0
-					local speed = baseSpeed(player)
-					if carrying then
-						speed = math.min(speed, if player:GetAttribute("Riding") then N.MountedSpeed else N.FootSpeed)
-					end
-					if humanoid.WalkSpeed ~= speed then
-						humanoid.WalkSpeed = speed
-					end
+					-- nitro slows you down (Movement works out the actual speed)
+					Movement.SetCap(
+						player,
+						"Nitro",
+						if not carrying then nil elseif player:GetAttribute("Riding") then N.MountedSpeed else N.FootSpeed
+					)
 
 					local vy = root.AssemblyLinearVelocity.Y
 					if carrying then

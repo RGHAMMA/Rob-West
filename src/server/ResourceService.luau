@@ -42,6 +42,7 @@ local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
 local GearService = require(script.Parent.GearService)
 local Progress = require(script.Parent.Progress)
+local Movement = require(script.Parent.Movement)
 
 local G = Config.Gathering
 
@@ -1040,23 +1041,46 @@ local function createGoldPiece(spot: Vector3, respawns: boolean): BasePart
 		if not root or not humanoid or busy[player] or player.Character:GetAttribute("Mounted") or player.Character:GetAttribute("GatherAction") then
 			return
 		end
-		-- Press once: kneel down and pick it up (GatherAnimation shows it). The
-		-- piece is kept for you meanwhile; you can't walk off mid-pickup.
+		-- Press once: kneel down and pick it up (GatherAnimation shows it).
+		-- You're rooted to the spot for the whole pickup; pressing a move or
+		-- jump key cancels it and you don't get the gold. Only a finished
+		-- pickup pays out. The piece is kept for you meanwhile.
 		prompt.Enabled = false
 		local character = player.Character
-		local walkSpeed, jumpPower, jumpHeight = humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight
-		humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight = 0, 0, 0
+		local cancelled = false
+		local release = Movement.Root(player, "GoldPickup", function()
+			cancelled = true
+		end)
 		startAction(player, "PickUp", G.GoldPiecePickupSeconds, nugget.Position)
 		Progress.Start(player, "Picking up gold", G.GoldPiecePickupSeconds)
-		task.wait(G.GoldPiecePickupSeconds)
-		local stillThere = player.Parent ~= nil and player.Character == character and humanoid.Health > 0
-		if humanoid.Parent and humanoid.WalkSpeed == 0 then
-			humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight = walkSpeed, jumpPower, jumpHeight
+		local startPos = root.Position
+		local started = os.clock()
+		local finished, moved = false, false
+		while true do
+			task.wait(0.1)
+			local alive = player.Parent ~= nil
+				and player.Character == character
+				and humanoid.Parent ~= nil
+				and humanoid.Health > 0
+				and nugget.Parent ~= nil
+			-- shoved or knocked off the spot counts as moving too
+			moved = root.Parent ~= nil and ((root.Position - startPos) * Vector3.new(1, 0, 1)).Magnitude > 2
+			if cancelled or moved or not alive then
+				break
+			end
+			if os.clock() - started >= G.GoldPiecePickupSeconds then
+				finished = true
+				break
+			end
 		end
+		release()
 		stopAction(player)
-		if not stillThere or not nugget.Parent then
+		if not finished then
 			if nugget.Parent then
-				prompt.Enabled = true -- knocked out mid-pickup: it's still there for someone else
+				prompt.Enabled = true -- still there for you or anyone else
+			end
+			if (cancelled or moved) and player.Parent and humanoid.Health > 0 then
+				Notify.Send(player, "You moved, so you didn't pick up the gold.", "info")
 			end
 			return
 		end
