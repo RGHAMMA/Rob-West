@@ -1,5 +1,5 @@
 --[[
-	AnimalModels: deer and buffalo. When Roy's store models are in
+	AnimalModels: deer and buffalo. When the place owner's store models are in
 	ReplicatedStorage > Assets (Deer, Buffalo) those are used (see meshAnimal);
 	otherwise they're built from parts, shaped like the real animals:
 

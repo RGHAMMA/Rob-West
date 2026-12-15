@@ -510,7 +510,7 @@ local function makeChoppable(model: Model)
 	CollectionService:AddTag(model, Config.Lumber.TreeTag)
 end
 
--- One of Roy's store models (Shared/Assets) standing on the ground at pos,
+-- One of the place owner's store models (Shared/Assets) standing on the ground at pos,
 -- turned a random way. Returns nil if the model isn't in the place.
 local function placeAsset(parent: Instance, name: string, pos: Vector3, scale: number?): Model?
 	local info = Config.Assets.Scenery.Props[name] or {}
@@ -535,7 +535,7 @@ local function placeAsset(parent: Instance, name: string, pos: Vector3, scale: n
 	return model
 end
 
--- Hay bales (Roy's, from the hay wagon): one, a pair or a stack.
+-- Hay bales (the place owner's, from the hay wagon): one, a pair or a stack.
 local function buildHayBale(parent: Instance, pos: Vector3, count: number?)
 	pos = onGround(pos)
 	occupy(pos, 5)
@@ -551,7 +551,7 @@ local function buildFenceRun(parent: Instance, name: string, start: Vector3, pie
 	Props.FenceRun(parent, name, start, finish, groundYAt)
 end
 
--- Roy's hay wagon on the ground at pos, turned `yaw` (random if nil).
+-- The place owner's hay wagon on the ground at pos, turned `yaw` (random if nil).
 local function buildHayWagon(parent: Instance, pos: Vector3, yaw: number?)
 	pos = onGround(pos)
 	occupy(pos, 9)
@@ -817,7 +817,7 @@ local function buildDecor(area: Instance, name: string)
 	local center = faction.Center
 	local decor = folder("Decor", area)
 	if name == "Warriors" then
-		-- Roy's medium teepee (sized so a player fits through the door), in a
+		-- The place owner's medium teepee (sized so a player fits through the door), in a
 		-- loose ring round the camp with the doors turned towards the fire
 		for i = 1, 6 do
 			local a = (i / 6) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
@@ -1085,7 +1085,7 @@ local function randomScenerySpot(margin: number, biomeWanted: string?): Vector3?
 	return nil
 end
 
--- The pine forest: Roy's grey and red pines on a jittered grid over the
+-- The pine forest: the place owner's grey and red pines on a jittered grid over the
 -- Forest biome, with clearings here and there and the trails kept clear.
 -- (The coastal map's spruce stands use the same code: F.Biome names the biome.)
 local function buildForest(parent: Instance, F)
@@ -1715,7 +1715,7 @@ local function layoutChangedSinceLoad(): boolean
 end
 
 function MapBuilder.Build()
-	Assets.EnsureCollected() -- the store models Roy dropped into Workspace
+	Assets.EnsureCollected() -- the store models the place owner dropped into Workspace
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then
 		local version = existing:GetAttribute("LayoutVersion")

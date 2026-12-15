@@ -272,7 +272,7 @@ function applySkin(weaponName: string, handle: BasePart, parent: Instance)
 		size = Assets.Size(skin)
 	end
 	-- butt and muzzle line up with the block gun's. Its barrel top (SightLine,
-	-- measured on Roy's model) goes where the block gun's barrel meets its
+	-- measured on the place owner's model) goes where the block gun's barrel meets its
 	-- front sight, so the sights you aim with sit on the model's barrel;
 	-- without a SightLine the model's top lines up with the sights instead.
 	local spec = Config.Assets.Models[skinName :: string] or {}

@@ -1,5 +1,5 @@
 --[[
-	Props: Roy's fences, hay wagon and hay bales (store models in
+	Props: the place owner's fences, hay wagon and hay bales (store models in
 	ReplicatedStorage > Assets, see Shared/Assets), used by the map's scenery
 	(MapBuilder) and the player bases (BaseModels).
 
@@ -130,7 +130,7 @@ function Props.FenceRing(parent: Instance, name: string, origin: CFrame, radius:
 	end
 end
 
--- One hay bale (the one from Roy's wagon), sitting with its base at cf.
+-- One hay bale (the one from the place owner's wagon), sitting with its base at cf.
 local function bale(parent: Instance, cf: CFrame)
 	local copy = Assets.Clone("HayBale")
 	if copy then
@@ -182,7 +182,7 @@ function Props.HayStack(parent: Instance, pos: Vector3, rng: Random, count: numb
 	return stack
 end
 
--- Roy's wagon with its hay bales, standing at cf. Nil if it isn't in the place.
+-- The place owner's wagon with its hay bales, standing at cf. Nil if it isn't in the place.
 function Props.HayWagon(parent: Instance, cf: CFrame): Model?
 	local copy = Assets.Clone("HayWagon")
 	if not copy then

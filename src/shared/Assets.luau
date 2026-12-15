@@ -1,5 +1,5 @@
 --[[
-	Assets: the store models Roy added in Studio (cactus, rocks, teepees, gun
+	Assets: the store models the place owner added in Studio (cactus, rocks, teepees, gun
 	skins, animals...). One copy of each lives in ReplicatedStorage > Assets and
 	the game clones it wherever it's needed. The folder belongs to the place
 	file, not to Rojo, so Rojo never touches it.
@@ -10,7 +10,7 @@
 	How each model sits (which way it faces, how big it is) is in Config.Assets.
 	The names below are the ones the game looks for. Assets.Collect() (run from
 	the Command Bar in edit mode) finds the models in Workspace under the names
-	Roy gave them, strips any scripts and moves them into the folder.
+	the place owner gave them, strips any scripts and moves them into the folder.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -53,7 +53,7 @@ Assets.Aliases = {
 	StickFence = { "StickFence", "stick fence" },
 	HayWagon = { "HayWagon", "wagon with hay bales", "Hay Wagon", "Wagon With Hay" },
 	HayBale = { "HayBale", "Hay Bale", "Bale" }, -- also taken out of the hay wagon (see below)
-	-- trees (Roy keeps the originals in Workspace > ChoppableTrees)
+	-- trees (the place owner keeps the originals in Workspace > ChoppableTrees)
 	PrairieOak = { "PrairieOak", "Oak Tree Prairie", "OakTreePrairie", "Prairie Oak" },
 	HugeOak = { "HugeOak", "Huge Oak Tree", "HugeOakTree" },
 	BgTree = { "BgTree", "BG Tree" },
@@ -256,7 +256,7 @@ function Assets.Collect(quiet: boolean?)
 		end
 	end
 
-	-- Roy's fences and hay wagon may sit in a folder in Workspace: look one
+	-- The place owner's fences and hay wagon may sit in a folder in Workspace: look one
 	-- folder down for those (only those, so nothing else in a folder moves)
 	local FOLDER_OK = { PicketFence = true, DarkFence = true, StickFence = true, HayWagon = true }
 	for _, f in Workspace:GetChildren() do
@@ -287,7 +287,7 @@ function Assets.Collect(quiet: boolean?)
 			print(`[Assets] {name} <- moved in ({removed} scripts removed)`)
 		end
 	end
-	-- One hay bale out of Roy's hay wagon (its bales are separate pieces), so
+	-- One hay bale out of the place owner's hay wagon (its bales are separate pieces), so
 	-- the game can use bales on their own and stack them.
 	local wagon = target:FindFirstChild("HayWagon")
 	if wagon and not target:FindFirstChild("HayBale") then

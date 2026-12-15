@@ -2,7 +2,7 @@
 	CoastalShapes: the shape of the coastal map (Workspace attribute MapLayout = Coastal).
 
 	Landscape uses this instead of its own classic shapes when the coastal map is
-	picked. Everything is in plain studs, the same numbers tpmap and Roy's draft 3
+	picked. Everything is in plain studs, the same numbers tpmap and the place owner's draft 3
 	map use (X runs east, Z runs south, the town is at 0, 0). The map is
 	5,040 studs wide (X -2,520 to 2,520) and 5,760 north to south
 	(Z -2,520 to 3,240): the southern part is sea.

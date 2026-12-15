@@ -7,7 +7,7 @@
 	keep things off hills and out of the water) and the client (the area label
 	shows which biome you're in).
 
-	Layout (north is up, -Z), traced from Roy's sketch:
+	Layout (north is up, -Z), traced from the place owner's sketch:
 	  - Mountains along the north edge, with a spur running down the north-east
 	    between the river and the desert.
 	  - A big forest in the north-west (the Warriors' home is at its far corner)
@@ -187,7 +187,7 @@ Landscape.SteepSlope = 1.1 -- coastal map: ground steeper than this (studs up pe
 Landscape.BankMaterial = Enum.Material.Mud
 Landscape.BankColor = Color3.fromRGB(112, 92, 66)
 
--- Each spot takes the biome of the nearest seed (with wavy edges). Traced from Roy's sketch.
+-- Each spot takes the biome of the nearest seed (with wavy edges). Traced from the place owner's sketch.
 Landscape.BiomeSeeds = {
 	-- big forest, north-west
 	{ "Forest", -840, -630 },
