@@ -62,14 +62,17 @@ return function(H: Helpers)
 	-----------------------------------------------------------------------
 
 	local FOREST_GREEN = Color3.fromRGB(78, 112, 58)
+	local PRAIRIE_GREEN = Color3.fromRGB(150, 160, 86)
 	local SAND = Color3.fromRGB(222, 196, 140)
 	C.Biomes = {
-		-- the forest floor is leafy grass; the prairie has the grass that grows
-		-- blades (Roblox only grows them on Grass, and each material has one colour)
-		Forest = { DisplayName = "Cedar Woods", Material = Enum.Material.LeafyGrass, Color = FOREST_GREEN },
-		Spruce = { DisplayName = "Spruce Point", Material = Enum.Material.LeafyGrass, Color = FOREST_GREEN, MapColor = Color3.fromRGB(80, 132, 96) },
-		Prairie = { DisplayName = "Sweetwater Prairie", Material = Enum.Material.Grass, Color = Color3.fromRGB(150, 160, 86) },
-		WheatSea = { DisplayName = "Wheat Sea", Material = Enum.Material.Salt, Color = Color3.fromRGB(204, 170, 82), MapColor = Color3.fromRGB(234, 200, 92) },
+		-- Grass (the one that grows blades) on the prairie and the forest floors;
+		-- golden-brown leafy grass under the Wheat Sea. Each terrain material
+		-- has one colour, so the woods share the prairie's green on the ground
+		-- (the map screen still draws them dark green).
+		Forest = { DisplayName = "Cedar Woods", Material = Enum.Material.Grass, Color = PRAIRIE_GREEN, MapColor = FOREST_GREEN },
+		Spruce = { DisplayName = "Spruce Point", Material = Enum.Material.Grass, Color = PRAIRIE_GREEN, MapColor = Color3.fromRGB(80, 132, 96) },
+		Prairie = { DisplayName = "Sweetwater Prairie", Material = Enum.Material.Grass, Color = PRAIRIE_GREEN },
+		WheatSea = { DisplayName = "Wheat Sea", Material = Enum.Material.LeafyGrass, Color = Color3.fromRGB(176, 138, 66), MapColor = Color3.fromRGB(234, 200, 92) },
 		Hills = { DisplayName = "Hill Country", Material = Enum.Material.Limestone, Color = Color3.fromRGB(150, 138, 92), MapColor = Color3.fromRGB(178, 166, 108) },
 		Swamp = { DisplayName = "Swamp", Material = Enum.Material.Mud, Color = Color3.fromRGB(86, 90, 56), MapColor = Color3.fromRGB(98, 112, 72) },
 		Scrub = { DisplayName = "Sagebrush Flats", Material = Enum.Material.Ground, Color = Color3.fromRGB(176, 160, 104) },
@@ -479,8 +482,10 @@ return function(H: Helpers)
 			{ -1700, -1380 }, { -1960, -1420 }, { -2100, -1450 },
 		}),
 		WheatSea = region({
-			{ 150, -1290 }, { 500, -1300 }, { 850, -1260 }, { 960, -1000 }, { 860, -740 }, { 500, -670 }, { 200, -760 },
-			{ 110, -1010 },
+			-- on the high ground only: its north and west edges stop at the top of
+			-- the slopes down to the lake and the river
+			{ 330, -1110 }, { 520, -1130 }, { 780, -1120 }, { 930, -990 }, { 860, -720 }, { 520, -630 }, { 260, -720 },
+			{ 240, -950 },
 		}),
 	}
 	local R = C.Regions
@@ -1006,6 +1011,26 @@ return function(H: Helpers)
 		Roads = { Smooth = 110, Grade = 0.08 },
 	}
 
+	-- Rope bridges over the gulches on the Red Rock Plateau (MapBuilder).
+	-- Each runs from A to B across a narrow, deep gulch, found by scanning the
+	-- built heights for spots where the plateau top is 24-85 studs apart with a
+	-- drop of 14+ studs between (and no water, road or camp at either end).
+	C.RopeBridges = {
+		Sag = 0.06, -- how far the middle hangs, as a share of the span
+		Width = 4.5, -- studs between the ropes (the planks' length)
+		RailHeight = 3, -- studs from the planks up to the hand ropes
+		Spans = {
+			{ A = p(1112, 1192), B = p(1129, 1151) },
+			{ A = p(2424, 1400), B = p(2458, 1366) },
+			{ A = p(2216, 728), B = p(2248, 728) },
+			{ A = p(776, 1832), B = p(816, 1832) },
+			{ A = p(184, 1000), B = p(232, 1000) }, -- by Coyote Canyon
+			{ A = p(744, 1320), B = p(707, 1283) },
+			{ A = p(968, 808), B = p(931, 845) },
+			{ A = p(1960, 1240), B = p(1997, 1277) },
+		},
+	}
+
 	-- Smoke Island's crater (MapBuilder digs it out of the volcano's top).
 	C.Crater = { X = 550, Z = 2900, Radius = 52, Floor = 64 }
 	-- The lighthouse on Lantern Rock.
@@ -1045,7 +1070,7 @@ return function(H: Helpers)
 		{ Name = "Painted Desert", Position = p(1800, -450), Region = true },
 		{ Name = "Mountains", Position = p(300, -2280), Region = true, OnTop = true },
 		{ Name = "Hill Country", Position = p(-1800, -150), Region = true },
-		{ Name = "Wheat Sea", Position = p(560, -1100), Region = true },
+		{ Name = "Wheat Sea", Position = p(560, -950), Region = true },
 		{ Name = "Estuary Swamp", Position = p(-500, 1950), Region = true },
 		{ Name = "Cedar Marsh", Position = p(-2150, -1750), Region = true },
 		{ Name = "Spruce Point", Position = p(-2050, 1250), Region = true },

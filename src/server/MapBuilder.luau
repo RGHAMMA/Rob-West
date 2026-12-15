@@ -96,7 +96,7 @@ local function setTerrainLook(terrain: Terrain)
 	terrain.WaterWaveSize = 0.08
 	terrain.WaterWaveSpeed = 6
 	pcall(function()
-		terrain.Decoration = true -- grass blades on Grass ground (the prairie on the coastal map, the forest floor on Classic)
+		terrain.Decoration = true -- grass blades on Grass ground (the prairie and the woods on the coastal map, the forest floor on Classic)
 	end)
 end
 
@@ -1040,6 +1040,15 @@ local function isClear(p: Vector3, room: number): boolean
 		and Landscape.TrailDistance(p.X, p.Z) > Landscape.TrailWidth / 2 + room
 end
 
+-- Room for soft plants (wheat): like isClear, but buffalo grazing ground and
+-- stampede lanes are fine.
+local function isPlantable(p: Vector3, room: number): boolean
+	return Landscape.PlantClearance(p.X, p.Z) >= room
+		and not isOccupied(p, room)
+		and not Landscape.IsOnFeature(p, 2, true)
+		and Landscape.WaterDistance(p.X, p.Z) > room + 2
+end
+
 -- One random piece of scenery for a biome (Config.Assets.Scenery.Biomes says
 -- how often each prop turns up; the rest of the rolls leave the spot empty).
 local function buildBiomeScenery(parent: Instance, biome: string, p: Vector3)
@@ -1187,7 +1196,8 @@ local function buildWheatSea(parent: Instance)
 				for _ = 1, rng:NextInteger(W.Patch[1], W.Patch[2]) do
 					local a = rng:NextNumber(0, math.pi * 2)
 					local t = p + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, W.Radius)
-					if isClear(t, 1) then
+					-- wheat grows over the herds' grazing ground and the stampede lanes too
+					if isPlantable(t, 1) then
 						placeAsset(sea, "Wheat", t)
 						count += 1
 					end
@@ -1559,6 +1569,92 @@ local function buildWreck(parent: Instance, wreck)
 	Parts.Block({ Name = "BrokenMast", Size = Vector3.new(1, 14, 1), CFrame = cf * CFrame.new(5, 3, 10) * CFrame.Angles(math.rad(80), math.rad(30), 0), Color = DARK_WOOD, Material = Enum.Material.Wood, Parent = model })
 end
 
+-- A rope bridge over a gulch (coastal map, CoastalShapes C.RopeBridges): a
+-- post either side at each end, plank treads hanging in a shallow curve, hand
+-- ropes along both sides and hangers tying them to the planks.
+local ROPE = Color3.fromRGB(176, 150, 104)
+local function buildRopeBridge(parent: Instance, index: number, span, R)
+	local a, b = onGround(span.A), onGround(span.B)
+	local model = Instance.new("Model")
+	model.Name = `RopeBridge{index}`
+	local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+	local dir = flat.Unit
+	local side = Vector3.new(-dir.Z, 0, dir.X)
+	-- start and end a little back on the rim so the planks rest on the ground
+	a -= dir * 2
+	b += dir * 2
+	local length = (Vector3.new(b.X, 0, b.Z) - Vector3.new(a.X, 0, a.Z)).Magnitude
+	local sag = length * R.Sag
+	local function deck(t: number): Vector3
+		local p = a:Lerp(b, t)
+		return p - Vector3.new(0, sag * 4 * t * (1 - t), 0)
+	end
+	local half = R.Width / 2
+	-- planks
+	local count = math.max(4, math.floor(length / 1.25))
+	for i = 0, count - 1 do
+		local t0, t1 = i / count, (i + 1) / count
+		local p0, p1 = deck(t0), deck(t1)
+		local mid = (p0 + p1) / 2
+		Parts.Block({
+			Name = "Plank",
+			Size = Vector3.new(R.Width + 0.6, 0.3, (p1 - p0).Magnitude * 0.82),
+			CFrame = CFrame.lookAt(mid, mid + (p1 - p0)) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2, 2))) * CFrame.new(0, 0.15, 0),
+			Color = if i % 3 == 0 then DARK_WOOD else WOOD,
+			Material = Enum.Material.WoodPlanks,
+			Parent = model,
+		})
+	end
+	-- the two runner ropes under the planks and the hand ropes, in pieces
+	local pieces = math.max(4, math.floor(count / 2))
+	for _, s in { -1, 1 } do
+		for i = 0, pieces - 1 do
+			local t0, t1 = i / pieces, (i + 1) / pieces
+			for _, up in { 0, R.RailHeight } do
+				local p0 = deck(t0) + side * s * half + Vector3.new(0, up, 0)
+				local p1 = deck(t1) + side * s * half + Vector3.new(0, up, 0)
+				local mid = (p0 + p1) / 2
+				local rope = Parts.Block({
+					Name = if up > 0 then "HandRope" else "Runner",
+					Shape = Enum.PartType.Cylinder,
+					Size = Vector3.new((p1 - p0).Magnitude + 0.2, 0.25, 0.25),
+					CFrame = CFrame.lookAt(mid, mid + (p1 - p0)) * CFrame.Angles(0, math.rad(90), 0),
+					Color = ROPE,
+					Material = Enum.Material.Fabric,
+					CanCollide = up > 0, -- the hand ropes stop you walking off the side
+					Parent = model,
+				})
+				rope.CastShadow = false
+			end
+			-- a hanger from the hand rope down to the deck
+			local p = deck(t0) + side * s * half
+			Parts.Block({
+				Name = "Hanger",
+				Size = Vector3.new(0.15, R.RailHeight, 0.15),
+				CFrame = CFrame.new(p + Vector3.new(0, R.RailHeight / 2, 0)),
+				Color = ROPE,
+				Material = Enum.Material.Fabric,
+				CanCollide = false,
+				Parent = model,
+			}).CastShadow = false
+		end
+	end
+	-- posts at both ends
+	for _, e in { { a, -dir }, { b, dir } } do
+		for _, s in { -1, 1 } do
+			local base = onGround(e[1] + e[2] * 0.6 + side * s * (half + 0.4))
+			Parts.Post(base - Vector3.new(0, 1, 0), 0.45, R.RailHeight + 2.5, {
+				Name = "Post",
+				Color = DARK_WOOD,
+				Material = Enum.Material.Wood,
+				Parent = model,
+			})
+		end
+		occupy(e[1], half + 4)
+	end
+	model.Parent = parent
+end
+
 local function buildCoast(map: Folder)
 	local coast = Landscape.Coast
 	if not coast then
@@ -1574,6 +1670,13 @@ local function buildCoast(map: Folder)
 	end
 	if coast.Wreck then
 		buildWreck(parent, coast.Wreck)
+	end
+	local R = coast.RopeBridges
+	if R then
+		local bridges = folder("RopeBridges", parent)
+		for i, span in R.Spans do
+			buildRopeBridge(bridges, i, span, R)
+		end
 	end
 end
 

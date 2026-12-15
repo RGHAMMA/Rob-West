@@ -244,8 +244,13 @@ What's on the coastal map:
   Valley and the estuary stay low. The railway and roads climb gently (rail no
   steeper than 2.5 in 100, roads 8 in 100) with cuttings and embankments, and
   every camp, mine, depot, herd and town sits on a flat pad at its own height.
-  Steep slopes turn to rock. Ground textures: grass with blades on the prairie,
-  leafy grass in the forests. New Travel places: `tp sweetwaterbluffs`,
+  Steep slopes turn to rock. Ground textures: grass with blades on the prairie
+  and in the woods, golden-brown leafy grass under the **Wheat Sea** (which
+  sits up on the high ground, ending at the top of the slopes down to the lake
+  and the river; the wheat grows right over the buffalo's grazing ground and
+  the stampede path). **Rope bridges** (8) hang across narrow gulches on the
+  Red Rock Plateau (`tp ropebridge1` to `tp ropebridge8`; spans and sag in
+  `C.RopeBridges` in `CoastalShapes.luau`). New Travel places: `tp sweetwaterbluffs`,
   `tp coyotecanyon`, `tp redrockplateau`. All the numbers are in `C.Relief` in
   `CoastalShapes.luau`.
 - **Fences, hay wagon and hay bales** (both maps): the place owner's models (`fence 3-post

@@ -336,6 +336,13 @@ local function buildPlaces()
 			return mark.Position
 		end)
 	end
+	-- the rope bridges over the badlands gulches (coastal map), at one end
+	local bridges = Landscape.Coast and Landscape.Coast.RopeBridges
+	for i, span in if bridges then bridges.Spans else {} do
+		addPlace(`RopeBridge{i}`, function()
+			return span.A - (span.B - span.A).Unit * 6
+		end)
+	end
 	addPlace("Train", function()
 		local running, carPositions = TrainService.GetHeistInfo()
 		-- into the nitro car in the middle, beside the safe
