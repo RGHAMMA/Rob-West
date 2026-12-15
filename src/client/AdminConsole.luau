@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Ui = require(script.Parent.Ui)
 local MapScreen = require(script.Parent.MapScreen)
 local InventoryMenu = require(script.Parent.InventoryMenu)
@@ -602,8 +603,9 @@ local function build()
 	-- World
 	addButton(worldPage, "Train now", "train")
 	addButton(worldPage, "Train ladder", "trainladder")
-	addButton(worldPage, "Wagon (east trail)", "wagon east")
-	addButton(worldPage, "Wagon (west trail)", "wagon west")
+	for _, route in Config.Wagons.Routes do
+		addButton(worldPage, `Wagon ({string.lower(route.Name)} trail)`, "wagon " .. string.lower(route.Name))
+	end
 	addButton(worldPage, "Break nearest wagon", "wagonbreak")
 	addButton(worldPage, "Trade with nearest wagon", "wagontrade")
 	addButton(worldPage, "Refill nearest wagon", "wagonfill")
@@ -637,6 +639,7 @@ local function build()
 	addButton(worldPage, "Daytime", "time 13")
 	addButton(worldPage, "Night", "time 22")
 	addButton(worldPage, "Animal count", "animals")
+	addButton(worldPage, "Which map?", "mapinfo")
 	addButton(worldPage, "Command list", "help")
 
 	-- Output log

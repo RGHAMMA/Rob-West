@@ -68,8 +68,24 @@ function Zones.GetZone(position: Vector3): string
 	return Landscape.FactionAt(position.X, position.Z) or "NoMansLand"
 end
 
+-- The no-fighting zone `position` is in: "Trading Post", another one from
+-- Config.Map.SafeZones (the coastal map's Port Landing), or nil.
+function Zones.SafeZoneAt(position: Vector3): string?
+	if flatDistance(position, Vector3.zero) <= Config.Map.TownRadius then
+		return "Trading Post"
+	end
+	for _, zone in Config.Map.SafeZones do
+		if flatDistance(position, zone.Center) <= zone.Radius then
+			return zone.Name
+		end
+	end
+	return nil
+end
+
+-- True inside the Trading Post, or any other no-fighting zone (Port Landing on
+-- the coastal map): no fighting, raiding or lawmen there.
 function Zones.IsInTown(position: Vector3): boolean
-	return flatDistance(position, Vector3.zero) <= Config.Map.TownRadius
+	return Zones.SafeZoneAt(position) ~= nil
 end
 
 function Zones.IsInFactionCamp(position: Vector3, factionName: string): boolean
@@ -124,8 +140,9 @@ end
 
 -- Display text for the on-screen area label.
 function Zones.Describe(position: Vector3, myFaction: string?): string
-	if Zones.IsInTown(position) then
-		return "Trading Post (no fighting)"
+	local safe = Zones.SafeZoneAt(position)
+	if safe then
+		return `{safe} (no fighting)`
 	end
 	local zone = Zones.GetZone(position)
 	if zone == "NoMansLand" then

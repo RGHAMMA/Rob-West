@@ -466,10 +466,9 @@ end
 local createLog: (pos: Vector3, respawns: boolean) -> Model
 
 local function logSpot(): Vector3?
-	local half = Config.Map.GroundSize / 2 - 60
 	for _ = 1, 80 do
-		local x, z = rng:NextNumber(-half, half), rng:NextNumber(-half, half)
-		local p = Vector3.new(x, 0, z)
+		local p = Landscape.RandomPoint(rng, 60)
+		local x, z = p.X, p.Z
 		if
 			table.find(L.FallenTreeBiomes, Landscape.BiomeAt(x, z))
 			and not Landscape.IsNearGameplay(p, 8)

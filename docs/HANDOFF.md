@@ -4,7 +4,7 @@ Read this first. It's the short version of everything a fresh Claude thread
 needs to pick up Rob West without rereading old threads. The full player-facing
 feature list and setup steps are in the [README](../README.md).
 
-Last updated after the map-resize batch (PR 28, December 2026).
+Last updated after the coastal map batch (December 2026).
 
 ## The game in one minute
 
@@ -36,12 +36,15 @@ board. Wanted level brings lawmen.
    `buildPlaces()` if it's somewhere on the map, and a line in the README's
    admin section.
 2. **All tunable numbers live in `src/shared/Config.luau`.** Map shapes live in
-   `src/shared/Landscape.luau`.
+   `src/shared/Landscape.luau` (Classic) and `src/shared/CoastalShapes.luau`
+   (Coastal). There are **two maps**: check that a map change goes into the
+   right one, and that new features work on both (see Two maps below).
 3. **The server checks everything.** Clients only ask; services validate.
 4. **Keep the README current.** Update the feature table and the admin command
    list in the same PR as the feature.
 5. **Bump `Config.Map.LayoutVersion`** whenever the map layout changes, so old
-   saved maps get rebuilt. Bump `Config.Map.SceneryVersion` when only the
+   saved maps get rebuilt. Each map has its own: Classic's is in `Config.Map`,
+   Coastal's in the `if COASTAL then` block at the end of Config. Bump `Config.Map.SceneryVersion` when only the
    scenery, town or faction decorations change: kept maps then swap just those.
 6. Write to Roy in plain, non-technical language. He tests in Studio, not code.
 
@@ -109,6 +112,7 @@ The README's "How the code is laid out" section has one line per file.
 | 24 | Map grown to 4,080 studs, Lumber: chop trees with an axe (stumps, regrow), fallen trees in desert and sagebrush, progress bar for actions over 2 s |
 | (town batch) | Trading Post rebuilt as a western main street: 17 enterable buildings (saloon, general store, auction house, stable with horse buying and selling are furnished; the rest are placeholder shops), boardwalks, arches; safe zone 140 studs; pickaxe counter, horse trader and bounty board moved inside/beside the buildings; `town` and `traderspots` admin commands |
 | 25, 26 | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
+| (coastal batch) | Second map, **Coastal**, from Roy's draft 3: sea west and south, islands, wharves (Port Landing is a safe zone), creeks, swamp pools, Hill Country, Wheat Sea, new faction homes, North wagon trail, no Eagle Rock Mine; switch with the Workspace attribute `MapLayout`; `mapinfo` admin command; saved bases re-placed on the other map |
 | 28 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
@@ -181,6 +185,41 @@ retrying a model until its rig has streamed in, and animal/horse models stream A
   (stub `game`, `script` and `Random`), dumping positions to JSON and drawing
   them with Python/PIL. Roy marks it up and sends it back; positions read off
   it are converted to the ±1200 layout grid (divide studs by the map scale).
+
+## Two maps (Classic and Coastal)
+
+The Workspace attribute **`MapLayout`** picks the map: missing or `Classic` is the
+original 4,500-stud map, `Coastal` is the map from Roy's draft 3 coastal picture
+(5,040 x 5,760 studs, sea on the west and south). Config reads it once when it's
+first required, so after changing it Studio must reopen the place before
+`Rebuild()`. Admin `mapinfo` says which map is running.
+
+- **Config:** everything shared sits in the normal tables; the `if COASTAL then`
+  block at the end overrides what differs (bounds, faction centres and `Extend`
+  outlines, mines, gold rocks, depots, herds, bandit camps, wagon routes, safe
+  zones, wharves, scenery mixes).
+- **Shapes:** `CoastalShapes.luau` returns the coastal coast, islands, reefs,
+  biomes, river, lake, creeks, swamp pools, hills, mountains, rocks, railway and
+  landmarks. `Landscape` swaps those in when coastal, so every service keeps
+  calling `Landscape` as before.
+- **Map-wide code must not assume a square map centred on 0.** Use
+  `Config.Map.Bounds`, `Landscape.InBounds(x, z, margin)` and
+  `Landscape.RandomPoint(rng, margin)` instead of `GroundSize`. Use
+  `Landscape.WaterDistance` (includes sea, creeks and pools) and
+  `Landscape.SeaDistance` to keep things out of water; `Landscape.HasSea` is
+  true on the coastal map.
+- **Safe zones:** `Config.Map.SafeZones` (Port Landing on the coast) count as
+  town for `Zones.IsInTown`.
+- **Wagon routes** can have a `Via` list of waypoints (the coastal North trail);
+  `Landscape.RoutePath(route)` gives the legs.
+- **Saved bases** remember their map (`Layout` in the save); joining the other map
+  asks the player to place their base again and keeps everything else.
+- **Not built yet on the coast:** boats, fishing, a rail spur to Port Landing,
+  anything to do on the islands besides walking about.
+- **Checking it:** a Lune harness (run the shared modules with stubbed `game`,
+  `script` and `Workspace`) can load either layout, check every fixed spot is on
+  dry land and off the roads, and dump terrain columns to compare the Classic
+  map before and after a change. The Classic map was unchanged by this batch.
 
 ## Tips for keeping usage down
 

@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Notify = require(script.Parent.Notify)
 local BaseService = require(script.Parent.BaseService)
 local NitroService = require(script.Parent.NitroService)
@@ -98,7 +99,6 @@ local function spawnPointNear(player: Player): Vector3?
 	if not root then
 		return nil
 	end
-	local half = Config.Map.GroundSize / 2 - 20
 	-- Prefer behind the player at full distance; near the map edge, try any
 	-- direction, then a little closer (never closer than 60% of the distance).
 	for attempt = 1, 36 do
@@ -108,7 +108,7 @@ local function spawnPointNear(player: Player): Vector3?
 		local a = rng:NextNumber(-spread, spread)
 		local dir = (CFrame.Angles(0, a, 0) * (if back.Magnitude > 0.1 then back.Unit else Vector3.new(0, 0, 1)))
 		local p = root.Position * Vector3.new(1, 0, 1) + dir * distance
-		if math.abs(p.X) < half and math.abs(p.Z) < half and not Zones.IsInTown(p) and Zones.IsFlatGround(p, 6) then
+		if Landscape.InBounds(p.X, p.Z, 20) and not Zones.IsInTown(p) and Zones.IsFlatGround(p, 6) then
 			return Vector3.new(p.X, Zones.GroundY(p.X, p.Z), p.Z)
 		end
 	end

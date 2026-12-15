@@ -27,6 +27,11 @@
 
 	Gameplay spots (town, roads, railway, camps, nodes, stampede lanes) are kept
 	flat automatically: hills and mountains are smoothed away around them.
+
+	The coastal map (Workspace attribute MapLayout = Coastal) uses the shapes in
+	Shared/CoastalShapes instead of the classic ones written here: the sea,
+	islands, creeks, swamp pools and its own biomes. Everything else (how the
+	ground is shaped, faction areas, gameplay spots, bridges) works the same.
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -77,6 +82,51 @@ local function smoothPath(points: { Vector3 }, steps: number): { Vector3 }
 	end
 	table.insert(out, points[n])
 	return out
+end
+
+-- True if (x, z) is inside the polygon (a list of points, flat).
+local function insidePolygon(points: { Vector3 }, x: number, z: number): boolean
+	local inside = false
+	local j = #points
+	for i = 1, #points do
+		local a, b = points[i], points[j]
+		if (a.Z > z) ~= (b.Z > z) and x < (b.X - a.X) * (z - a.Z) / (b.Z - a.Z) + a.X then
+			inside = not inside
+		end
+		j = i
+	end
+	return inside
+end
+
+Landscape.WaterLevel = -4 -- top of the water (the banks are at 0)
+
+-- The coastal map's shapes (nil on the classic map).
+local Coast = if Config.Map.Layout == "Coastal"
+	then require(script.Parent.CoastalShapes)({
+		SmoothPath = smoothPath,
+		SegmentDistance = segmentDistance,
+		InsidePolygon = insidePolygon,
+		WaterLevel = Landscape.WaterLevel,
+	})
+	else nil
+Landscape.Coast = Coast
+Landscape.HasSea = Coast ~= nil
+
+-- The map's edges (Config.Map.Bounds).
+local Bounds = Config.Map.Bounds
+Landscape.Bounds = Bounds
+
+-- True if (x, z) is on the map, at least `margin` studs in from the edge
+-- (a negative margin allows that far outside it).
+function Landscape.InBounds(x: number, z: number, margin: number?): boolean
+	local m = margin or 0
+	return x > Bounds.MinX + m and x < Bounds.MaxX - m and z > Bounds.MinZ + m and z < Bounds.MaxZ - m
+end
+
+-- A random spot on the map, at least `margin` studs in from the edge.
+function Landscape.RandomPoint(rng: Random, margin: number?): Vector3
+	local m = margin or 0
+	return Vector3.new(rng:NextNumber(Bounds.MinX + m, Bounds.MaxX - m), 0, rng:NextNumber(Bounds.MinZ + m, Bounds.MaxZ - m))
 end
 
 local function polylineDistance(points: { Vector3 }, x: number, z: number): (number, number)
@@ -195,6 +245,10 @@ for _, seed in Landscape.BiomeSeeds do
 	seed[2] *= S
 	seed[3] *= S
 end
+if Coast then
+	Landscape.Biomes = Coast.Biomes
+	Landscape.BankColor = Coast.BankColor
+end
 
 local function warp(x: number, z: number): (number, number)
 	local u, v = x / S, z / S
@@ -205,6 +259,9 @@ end
 
 -- A key of Landscape.Biomes.
 function Landscape.BiomeAt(x: number, z: number): string
+	if Coast then
+		return Coast.BiomeAt(x, z)
+	end
 	local wx, wz = warp(x, z)
 	local best, bestDistance = "Prairie", math.huge
 	for _, seed in Landscape.BiomeSeeds do
@@ -217,15 +274,20 @@ function Landscape.BiomeAt(x: number, z: number): string
 end
 
 function Landscape.BiomeName(position: Vector3): string
-	local biome = Landscape.Biomes[Landscape.BiomeAt(position.X, position.Z)]
+	local key = Landscape.BiomeAt(position.X, position.Z)
+	if Coast then
+		local name = Coast.PlaceName(key, position.X, position.Z, key == "Prairie" and Landscape.IsFarSideOfRiver(position.X, position.Z))
+		if name then
+			return name
+		end
+	end
+	local biome = Landscape.Biomes[key]
 	return if biome then biome.DisplayName else "No-Man's-Land"
 end
 
 ---------------------------------------------------------------------------
 -- Water
 ---------------------------------------------------------------------------
-
-Landscape.WaterLevel = -4 -- top of the water (the banks are at 0)
 
 -- Starts at a spring by the mountains and runs south-west off the west edge.
 Landscape.River = {
@@ -265,6 +327,24 @@ Landscape.Lake = {
 		{ X = 420 * S, Z = -960 * S, Radius = 44 * S },
 	},
 }
+
+if Coast then
+	Landscape.River = Coast.River
+	Landscape.Lake = Coast.Lake
+end
+
+-- Creeks (narrow streams) and swamp pools: coastal map only.
+Landscape.Creeks = if Coast then Coast.Creeks else {}
+Landscape.Pools = if Coast then Coast.Pools else {}
+for _, creek in Landscape.Creeks do
+	local pad = creek.Width / 2 + 2
+	local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+	for _, q in creek.Points do
+		minX, maxX = math.min(minX, q.X - pad), math.max(maxX, q.X + pad)
+		minZ, maxZ = math.min(minZ, q.Z - pad), math.max(maxZ, q.Z + pad)
+	end
+	creek.MinX, creek.MaxX, creek.MinZ, creek.MaxZ = minX, maxX, minZ, maxZ
+end
 
 -- Cumulative length along the river, for working out how wide it is where
 Landscape.River.Lengths = {}
@@ -320,24 +400,123 @@ function Landscape.LakeDistance(x: number, z: number): number
 	return best
 end
 
--- Negative when (x, z) is in the water; otherwise how far it is from the water's edge.
+-- Water distances are only worked out this far; anything further reads as this.
+local FAR = 400
+
+-- How far outside the nearest creek (x, z) is (negative = in it), and that creek.
+function Landscape.CreekDistance(x: number, z: number): (number, any)
+	local best, which = FAR, nil
+	for _, creek in Landscape.Creeks do
+		if x > creek.MinX - best and x < creek.MaxX + best and z > creek.MinZ - best and z < creek.MaxZ + best then
+			local d = polylineDistance(creek.Points, x, z) - creek.Width / 2
+			if d < best then
+				best, which = d, creek
+			end
+		end
+	end
+	return best, which
+end
+
+-- How far outside the nearest swamp pool (x, z) is (negative = in it).
+function Landscape.PoolDistance(x: number, z: number): number
+	local best = FAR
+	for _, pool in Landscape.Pools do
+		local dx, dz = x - pool.X, z - pool.Z
+		if math.abs(dx) < pool.Radius + best and math.abs(dz) < pool.Radius + best then
+			best = math.min(best, math.sqrt(dx * dx + dz * dz) - pool.Radius)
+		end
+	end
+	return best
+end
+
+-- How far (x, z) is from the sea: positive on land, negative at sea (none on
+-- the classic map, so always far). Worked out up to `cap` studs (default 400).
+function Landscape.SeaDistance(x: number, z: number, cap: number?): number
+	if Coast then
+		return Coast.LandDistance(x, z, cap)
+	end
+	return cap or 400
+end
+
+-- Negative when (x, z) is in the water (river, lake, creek, pool or sea);
+-- otherwise how far it is from the water's edge.
+local riverBox = { MinX = math.huge, MaxX = -math.huge, MinZ = math.huge, MaxZ = -math.huge }
+for _, q in Landscape.River.Points do
+	local pad = Landscape.River.EndWidth / 2
+	riverBox.MinX, riverBox.MaxX = math.min(riverBox.MinX, q.X - pad), math.max(riverBox.MaxX, q.X + pad)
+	riverBox.MinZ, riverBox.MaxZ = math.min(riverBox.MinZ, q.Z - pad), math.max(riverBox.MaxZ, q.Z + pad)
+end
+
 function Landscape.WaterDistance(x: number, z: number): number
-	local d, width = Landscape.RiverInfo(x, z)
-	return math.min(d - width / 2, Landscape.LakeDistance(x, z))
+	local best = Landscape.LakeDistance(x, z)
+	if Coast then
+		best = math.min(best, Landscape.CreekDistance(x, z), Landscape.PoolDistance(x, z))
+	end
+	-- the river (skipped when even its bounding box is further than water already found)
+	local outX = math.max(riverBox.MinX - x, 0, x - riverBox.MaxX)
+	local outZ = math.max(riverBox.MinZ - z, 0, z - riverBox.MaxZ)
+	if math.max(outX, outZ) < best then
+		local d, width = Landscape.RiverInfo(x, z)
+		best = math.min(best, d - width / 2)
+	end
+	if Coast then
+		best = math.min(best, Coast.LandDistance(x, z, math.clamp(best, 2, FAR)))
+	end
+	return best
 end
 
 --[[
-	True on the river's north (forest) side. The river runs south-west, so in
-	its upper reaches this is the west bank. Settlers live on the south side;
-	Mustangs, Appaloosas and buffalo only on the north side.
+	True on the river's far side from Settler Valley. On the classic map that's
+	the north (forest) side: the river runs south-west, so in its upper reaches
+	this is the west bank. On the coastal map it's the east bank (the High
+	Prairie). Settlers live on the near side; Mustangs, Appaloosas and the river
+	gold rocks go by this too.
 ]]
-function Landscape.IsNorthOfRiver(x: number, z: number): boolean
+local farSideSign = if Coast then Coast.FarSideSign else 1
+function Landscape.IsFarSideOfRiver(x: number, z: number): boolean
 	local points = Landscape.River.Points
 	local _, i = polylineDistance(points, x, z)
 	local a, b = points[i], points[i + 1]
 	local dx, dz = b.X - a.X, b.Z - a.Z
 	local px, pz = x - a.X, z - a.Z
-	return dx * pz - dz * px > 0
+	return (dx * pz - dz * px) * farSideSign > 0
+end
+
+---------------------------------------------------------------------------
+-- Wharves (coastal map): each one stands on the shore nearest its spot in
+-- Config.Map.Wharves, with its pier pointing straight out to sea.
+---------------------------------------------------------------------------
+
+Landscape.Wharves = {} -- { Key, Name, Size, Road, Position (on the shore), Out (towards the sea) }
+if Coast then
+	for _, w in Config.Map.Wharves do
+		local from = w.Position
+		local bestR, bestDir = math.huge, Vector3.new(0, 0, 1)
+		for k = 0, 47 do
+			local a = k / 48 * math.pi * 2
+			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+			for r = 0, 500, 4 do
+				if r >= bestR then
+					break
+				end
+				local q = from + dir * r
+				if Coast.LandDistance(q.X, q.Z, 8) < 0 then
+					bestR, bestDir = r, dir
+					break
+				end
+			end
+		end
+		local shore = if bestR < math.huge then from + bestDir * math.max(0, bestR - 8) else from
+		table.insert(Landscape.Wharves, {
+			Key = w.Key,
+			Name = w.Name,
+			Size = w.Size,
+			Road = w.Road,
+			Anchor = from,
+			Position = Vector3.new(shore.X, 0, shore.Z),
+			Out = bestDir,
+		})
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -345,7 +524,7 @@ end
 ---------------------------------------------------------------------------
 
 -- The Nitro Express route, from the north edge to the east edge (both ends off the map).
-Landscape.Railway = smoothPath({
+Landscape.Railway = if Coast then Coast.Railway else smoothPath({
 	at(300, -1330),
 	at(262, -1150),
 	at(180, -987),
@@ -428,8 +607,25 @@ for _, name in Config.FactionOrder do
 	local camp = Config.Factions[name].Center
 	table.insert(Landscape.Roads, { Name = "Road", A = Town.GateToward(camp), B = camp, Width = 14 })
 end
+-- A wagon route's whole path: its start, any bends (Via) and its end in town.
+function Landscape.RoutePath(route): { Vector3 }
+	local path = { route.Start }
+	for _, q in route.Via or {} do
+		table.insert(path, q)
+	end
+	table.insert(path, route.End)
+	return path
+end
 for _, route in Config.Wagons.Routes do
-	table.insert(Landscape.Roads, { Name = "WagonTrail", A = route.Start, B = route.End, Width = 12 })
+	local path = Landscape.RoutePath(route)
+	for i = 1, #path - 1 do
+		table.insert(Landscape.Roads, { Name = "WagonTrail", A = path[i], B = path[i + 1], Width = 12 })
+	end
+end
+for _, wharf in Config.Map.Wharves do
+	if wharf.Road then
+		table.insert(Landscape.Roads, { Name = "Road", A = Town.GateToward(wharf.Position), B = wharf.Position, Width = 14 })
+	end
 end
 
 -- Toll booth sites: spots for sale beside each wagon trail (see PropertyService).
@@ -442,7 +638,8 @@ do
 		if T.Routes and not T.Routes[route.Name] then
 			continue
 		end
-		local a, b = route.Start, route.End
+		local path = Landscape.RoutePath(route)
+		local a, b = path[1], path[2] -- along the first stretch in from the edge
 		local along = (b - a) * Vector3.new(1, 0, 1)
 		local dir = along.Unit
 		local side = Vector3.new(-dir.Z, 0, dir.X)
@@ -494,20 +691,6 @@ function Landscape.FactionEdgeRadius(name: string, angle: number): number
 	return f.AreaRadius * wobble
 end
 
--- True if (x, z) is inside the polygon (a list of points, flat).
-local function insidePolygon(points: { Vector3 }, x: number, z: number): boolean
-	local inside = false
-	local j = #points
-	for i = 1, #points do
-		local a, b = points[i], points[j]
-		if (a.Z > z) ~= (b.Z > z) and x < (b.X - a.X) * (z - a.Z) / (b.Z - a.Z) + a.X then
-			inside = not inside
-		end
-		j = i
-	end
-	return inside
-end
-
 -- How far from its centre a faction's home area can reach (the round part
 -- plus any Extend land). Handy for searching the whole area.
 local reachCache = {}
@@ -533,7 +716,10 @@ function Landscape.FactionAt(x: number, z: number): string?
 		local d = math.sqrt(dx * dx + dz * dz)
 		local inRound = d <= f.AreaRadius * 1.3 and d <= Landscape.FactionEdgeRadius(name, math.atan2(dz, dx))
 		if inRound or (f.Extend and d <= Landscape.FactionReach(name) and insidePolygon(f.Extend, x, z)) then
-			if not (f.SouthOfRiverOnly and (Landscape.IsNorthOfRiver(x, z) or Landscape.WaterDistance(x, z) < 0)) then
+			local offSide = f.SouthOfRiverOnly and (Landscape.IsFarSideOfRiver(x, z) or Landscape.WaterDistance(x, z) < 0)
+			-- the sea is never anyone's home ground
+			local atSea = Coast ~= nil and Coast.LandDistance(x, z, 2) < 0
+			if not offSide and not atSea then
 				return name
 			end
 		end
@@ -600,6 +786,25 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 	for _, lane in Config.Events.StampedeLanes do
 		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22 })
 	end
+	-- no-fighting zones (the coastal map's wharf) and the wharves themselves
+	for _, zone in Config.Map.SafeZones do
+		addSpot(s, zone.Center, math.min(zone.Radius, 60))
+	end
+	for _, wharf in Landscape.Wharves do
+		addSpot(s, wharf.Position, if wharf.Size == "Large" then 50 else 30)
+	end
+	-- valleys for the creeks where they come down out of the mountains
+	if Coast then
+		for _, creek in Landscape.Creeks do
+			local points = creek.Points
+			for i = 1, #points - 1, 2 do
+				local a, b = points[i], points[math.min(#points, i + 2)]
+				if math.min(a.Z, b.Z) < Coast.MountainFootZ((a.X + b.X) / 2) + 350 then
+					table.insert(l, { A = a, B = b, HalfWidth = creek.Width / 2 + 8 })
+				end
+			end
+		end
+	end
 	spots, lanes = s, l
 	return s, l
 end
@@ -641,7 +846,7 @@ end
 ---------------------------------------------------------------------------
 
 Landscape.TrailWidth = 10
-Landscape.ForestTrails = {
+Landscape.ForestTrails = if Coast then Coast.ForestTrails else {
 	-- east, towards the prairie north of the river
 	smoothPath({ at(-900, -760), at(-780, -725), at(-650, -690), at(-520, -705), at(-390, -660), at(-250, -600) }, 6),
 	-- south, past the hills to the forest's southern edge
@@ -675,7 +880,7 @@ local function hill(x: number, z: number, radius: number, height: number, name: 
 end
 
 -- Smooth rounded hills. Radius is the footprint, Height the top.
-Landscape.Hills = {
+Landscape.Hills = if Coast then table.clone(Coast.Hills) else {
 	-- Prairie, north of the river
 	hill(-120, -560, 70, 20, "Buffalo Hills"),
 	hill(-40, -700, 55, 16),
@@ -760,7 +965,9 @@ end
 -- The Granite Mountains: a high range along the north edge and a spur down the
 -- north-east between the river and the desert. The railway goes through a pass.
 Landscape.Mountains = {}
-do
+if Coast then
+	Landscape.Mountains = Coast.Mountains
+else
 	local rng = Random.new(91)
 	local function range(points: { Vector3 }, spacing: number, radius: { number }, height: { number })
 		for i = 1, #points - 1 do
@@ -785,7 +992,9 @@ end
 
 -- Rolling hills around the rest of the map edge, so the world ends in high ground.
 Landscape.EdgeHills = {}
-do
+if Coast then
+	Landscape.EdgeHills = Coast.EdgeHills
+else
 	local rng = Random.new(77)
 	local half = Config.Map.GroundSize / 2
 	local function tryAdd(x: number, z: number)
@@ -813,7 +1022,7 @@ local function rock(kind: string, x: number, z: number, radius: number, height: 
 	return { Kind = kind, X = x * S, Z = z * S, Radius = radius * S, Height = height * math.min(S, 1.25), Name = name }
 end
 
-Landscape.Rocks = {
+Landscape.Rocks = if Coast then Coast.Rocks else {
 	rock("Tower", 430, -470, 30, 120, "Devil's Tower"),
 	rock("Butte", 500, 420, 20, 62, "Twin Buttes"),
 	rock("Butte", 560, 470, 17, 52),
@@ -843,7 +1052,7 @@ function Landscape.AllBumps(): { { X: number, Z: number, R: number, H: number, M
 	local list = {}
 	for _, group in { Landscape.Hills, Landscape.Mountains, Landscape.EdgeHills } do
 		for _, b in group do
-			table.insert(list, { X = b.X, Z = b.Z, R = b.Radius, H = b.Height })
+			table.insert(list, { X = b.X, Z = b.Z, R = b.Radius, H = b.Height, Material = b.Material })
 		end
 	end
 	for _, r in Landscape.Rocks do
@@ -884,6 +1093,42 @@ function Landscape.HeightAt(x: number, z: number): number
 	if h > 0 then
 		h *= Landscape.FlatMask(Landscape.GameplayClearance(x, z))
 	end
+	return Landscape.CarveWater(h, x, z)
+end
+
+--[[
+	Takes the height of the dry ground at (x, z) (hills and all) and cuts the
+	water in: the river and lake beds, and on the coastal map the creeks, the
+	swamp pools, the sea floor and the slope of the shore down to the water.
+	`seaDistance` (Landscape.SeaDistance) can be passed in if it's known.
+]]
+function Landscape.CarveWater(h: number, x: number, z: number, seaDistance: number?): number
+	if Coast then
+		local land = seaDistance or Coast.LandDistance(x, z)
+		if land < 0 then
+			h = Coast.SeaFloor(x, z, land)
+		elseif land < Coast.ShoreWidth then
+			-- the ground runs down to the water's edge
+			local t = land / Coast.ShoreWidth
+			t = t * t * (3 - 2 * t)
+			h = (Landscape.WaterLevel + 0.4) * (1 - t) + h * t
+		end
+		local cd, creek = Landscape.CreekDistance(x, z)
+		if creek and cd < 0 then
+			local half = creek.Width / 2
+			local t = (cd + half) / half
+			h = math.min(h, -creek.Depth * (1 - t * t))
+		end
+		for _, pool in Landscape.Pools do
+			local dx, dz = x - pool.X, z - pool.Z
+			if math.abs(dx) < pool.Radius and math.abs(dz) < pool.Radius then
+				local t = math.sqrt(dx * dx + dz * dz) / pool.Radius
+				if t < 1 then
+					h = math.min(h, -pool.Depth * (1 - t * t))
+				end
+			end
+		end
+	end
 	local rd, width, depth = Landscape.RiverInfo(x, z)
 	local halfWidth = width / 2
 	if rd < halfWidth then
@@ -896,6 +1141,150 @@ function Landscape.HeightAt(x: number, z: number): number
 		h = math.min(h, -math.min(depth, (-ld) / 18 * depth))
 	end
 	return h
+end
+
+--[[
+	For MapBuilder, which works out the ground in square chunks: the water near
+	the chunk from (x0, z0) to (x1, z1), as a function that takes a column's dry
+	height and gives back its height with the water cut in, how far it is from
+	the water (negative = under water) and whether that water is the sea. Looking only at the water close to
+	the chunk keeps the big coastal map quick to build. nil if there's no water
+	anywhere near the chunk.
+]]
+function Landscape.LocalWater(x0: number, z0: number, x1: number, z1: number): ((number, number, number) -> (number, number, boolean))?
+	local pad = 24
+	local function overlaps(minX: number, maxX: number, minZ: number, maxZ: number): boolean
+		return maxX > x0 - pad and minX < x1 + pad and maxZ > z0 - pad and minZ < z1 + pad
+	end
+	-- river stretches near the chunk
+	local river = Landscape.River
+	local points = river.Points
+	local riverSegs = {}
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local half = widthAtFraction(river.Lengths[i + 1] / river.Length) / 2
+		if overlaps(math.min(a.X, b.X) - half, math.max(a.X, b.X) + half, math.min(a.Z, b.Z) - half, math.max(a.Z, b.Z) + half) then
+			table.insert(riverSegs, i)
+		end
+	end
+	local circles = {}
+	for _, c in Landscape.Lake.Circles do
+		if overlaps(c.X - c.Radius, c.X + c.Radius, c.Z - c.Radius, c.Z + c.Radius) then
+			table.insert(circles, c)
+		end
+	end
+	local creekSegs = {}
+	for _, creek in Landscape.Creeks do
+		local cp = creek.Points
+		local half = creek.Width / 2
+		for i = 1, #cp - 1 do
+			local a, b = cp[i], cp[i + 1]
+			if overlaps(math.min(a.X, b.X) - half, math.max(a.X, b.X) + half, math.min(a.Z, b.Z) - half, math.max(a.Z, b.Z) + half) then
+				table.insert(creekSegs, { a.X, a.Z, b.X, b.Z, half, creek.Depth })
+			end
+		end
+	end
+	local pools = {}
+	for _, pool in Landscape.Pools do
+		if overlaps(pool.X - pool.Radius, pool.X + pool.Radius, pool.Z - pool.Radius, pool.Z + pool.Radius) then
+			table.insert(pools, pool)
+		end
+	end
+	-- the sea: none near, the shore runs through, or the whole chunk is out at sea
+	local seaMode = "none"
+	if Coast then
+		local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+		local halfDiag = math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2) / 2
+		local reach = halfDiag + 230
+		local land = Coast.LandDistance(cx, cz, reach + 1)
+		if land < -reach then
+			seaMode = "deep"
+		elseif land < halfDiag + Coast.ShoreWidth + 4 then
+			seaMode = "near"
+		end
+	end
+	if #riverSegs == 0 and #circles == 0 and #creekSegs == 0 and #pools == 0 and seaMode == "none" then
+		return nil
+	end
+
+	local segmentDistance_ = segmentDistance
+	local lakeDepth = Landscape.Lake.Depth
+	return function(h: number, x: number, z: number): (number, number)
+		local wd = FAR
+		local seaWd = math.huge
+		if seaMode == "deep" then
+			h = Coast.SeaFloor(x, z, -FAR)
+			wd = -FAR
+		elseif seaMode == "near" then
+			local land = Coast.LandDistance(x, z, Coast.ShoreWidth + 1)
+			if land < 0 then
+				land = Coast.LandDistance(x, z, 230)
+				h = Coast.SeaFloor(x, z, land)
+			elseif land < Coast.ShoreWidth then
+				local t = land / Coast.ShoreWidth
+				t = t * t * (3 - 2 * t)
+				h = (Landscape.WaterLevel + 0.4) * (1 - t) + h * t
+			end
+			wd = land
+		end
+		if seaMode ~= "none" then
+			seaWd = wd
+		end
+		for _, seg in creekSegs do
+			local d = segmentDistance_(x, z, seg[1], seg[2], seg[3], seg[4]) - seg[5]
+			if d < wd then
+				wd = d
+			end
+			if d < 0 then
+				local t = (d + seg[5]) / seg[5]
+				h = math.min(h, -seg[6] * (1 - t * t))
+			end
+		end
+		for _, pool in pools do
+			local dx, dz = x - pool.X, z - pool.Z
+			local d = math.sqrt(dx * dx + dz * dz)
+			if d - pool.Radius < wd then
+				wd = d - pool.Radius
+			end
+			if d < pool.Radius then
+				local t = d / pool.Radius
+				h = math.min(h, -pool.Depth * (1 - t * t))
+			end
+		end
+		if #riverSegs > 0 then
+			local best, bestI = math.huge, riverSegs[1]
+			for _, i in riverSegs do
+				local a, b = points[i], points[i + 1]
+				local d = segmentDistance_(x, z, a.X, a.Z, b.X, b.Z)
+				if d < best then
+					best, bestI = d, i
+				end
+			end
+			local f = riverFraction(points, bestI, x, z)
+			local halfWidth = widthAtFraction(f) / 2
+			if best - halfWidth < wd then
+				wd = best - halfWidth
+			end
+			if best < halfWidth then
+				local t = best / halfWidth
+				h = math.min(h, -(river.Depth + (river.EndDepth - river.Depth) * f) * (1 - t * t))
+			end
+		end
+		if #circles > 0 then
+			local ld = math.huge
+			for _, c in circles do
+				local dx, dz = x - c.X, z - c.Z
+				ld = math.min(ld, math.sqrt(dx * dx + dz * dz) - c.Radius)
+			end
+			if ld < wd then
+				wd = ld
+			end
+			if ld < 0 then
+				h = math.min(h, -math.min(lakeDepth, (-ld) / 18 * lakeDepth))
+			end
+		end
+		return h, wd, wd == seaWd
+	end
 end
 
 --[[
@@ -950,9 +1339,8 @@ end
 
 -- A random spot on flat open ground that passes `accept` (or nil if none is found).
 function Landscape.RandomFlatPoint(rng: Random, accept: (Vector3) -> boolean, clearance: number?, tries: number?): Vector3?
-	local half = Config.Map.GroundSize / 2 - 80
 	for _ = 1, tries or 400 do
-		local p = Vector3.new(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
+		local p = Landscape.RandomPoint(rng, 80)
 		if accept(p) and not Landscape.IsOnFeature(p, clearance or 10) and not Landscape.IsNearGameplay(p, 6) then
 			return p
 		end
@@ -978,7 +1366,7 @@ function Landscape.IsHorseRange(breed: string, p: Vector3): boolean
 		local d = Landscape.WaterDistance(p.X, p.Z)
 		return d > 8 and d < Config.Horses.QuarterHorseWaterDistance * S
 	end
-	if not Landscape.IsNorthOfRiver(p.X, p.Z) then
+	if not Landscape.IsFarSideOfRiver(p.X, p.Z) then
 		return false
 	end
 	if breed == "Mustang" then
@@ -997,26 +1385,36 @@ end
 -- Where the river crosses the railway and the roads (for bridges)
 ---------------------------------------------------------------------------
 
-type Crossing = { Position: Vector3, Along: Vector3, Width: number, Span: number }
+type Crossing = { Position: Vector3, Along: Vector3, Width: number, Span: number, Water: string }
+-- The river and (coastal map) the creeks: everything a road or the railway needs a bridge over.
+local function waterLines(): { { Name: string, Points: { Vector3 }, Width: number? } }
+	local lines = { { Name = Landscape.River.Name, Points = Landscape.River.Points } }
+	for _, creek in Landscape.Creeks do
+		table.insert(lines, { Name = creek.Name, Points = creek.Points, Width = creek.Width })
+	end
+	return lines
+end
 local function crossings(path: { Vector3 }): { Crossing }
 	local result = {}
-	local river = Landscape.River.Points
-	for i = 1, #path - 1 do
-		local a, b = path[i], path[i + 1]
-		for j = 1, #river - 1 do
-			local c, d = river[j], river[j + 1]
-			local r = b - a
-			local s = d - c
-			local denom = r.X * s.Z - r.Z * s.X
-			if math.abs(denom) > 1e-6 then
-				local t = ((c.X - a.X) * s.Z - (c.Z - a.Z) * s.X) / denom
-				local u = ((c.X - a.X) * r.Z - (c.Z - a.Z) * r.X) / denom
-				if t >= 0 and t <= 1 and u >= 0 and u <= 1 then
-					local p = a + r * t
-					-- how long a bridge has to be: the river's width here, more if it crosses at a slant
-					local sine = math.abs(r.Unit.X * s.Unit.Z - r.Unit.Z * s.Unit.X)
-					local width = Landscape.RiverWidthAt(p.X, p.Z)
-					table.insert(result, { Position = p, Along = r.Unit, Width = width, Span = width / math.max(sine, 0.35) })
+	for _, water in waterLines() do
+		local river = water.Points
+		for i = 1, #path - 1 do
+			local a, b = path[i], path[i + 1]
+			for j = 1, #river - 1 do
+				local c, d = river[j], river[j + 1]
+				local r = b - a
+				local s = d - c
+				local denom = r.X * s.Z - r.Z * s.X
+				if math.abs(denom) > 1e-6 then
+					local t = ((c.X - a.X) * s.Z - (c.Z - a.Z) * s.X) / denom
+					local u = ((c.X - a.X) * r.Z - (c.Z - a.Z) * r.X) / denom
+					if t >= 0 and t <= 1 and u >= 0 and u <= 1 then
+						local p = a + r * t
+						-- how long a bridge has to be: the river's width here, more if it crosses at a slant
+						local sine = math.abs(r.Unit.X * s.Unit.Z - r.Unit.Z * s.Unit.X)
+						local width = water.Width or Landscape.RiverWidthAt(p.X, p.Z)
+						table.insert(result, { Position = p, Along = r.Unit, Width = width, Span = width / math.max(sine, 0.35), Water = water.Name })
+					end
 				end
 			end
 		end
@@ -1049,8 +1447,15 @@ end
 
 Landscape.Landmarks = {}
 do
-	local function add(name: string, position: Vector3, onTop: boolean?)
-		table.insert(Landscape.Landmarks, { Key = keyOf(name), Name = name, Position = position, OnTop = onTop == true })
+	-- region = a whole area (the map screen shows a big faint label instead of a pin)
+	local seen = {}
+	local function add(name: string, position: Vector3, onTop: boolean?, region: boolean?)
+		-- one place per name (the coastal Twin Sisters are both a rock and an island: the rock wins)
+		if seen[keyOf(name)] then
+			return
+		end
+		seen[keyOf(name)] = true
+		table.insert(Landscape.Landmarks, { Key = keyOf(name), Name = name, Position = position, OnTop = onTop == true, Region = region == true })
 	end
 	for _, r in Landscape.Rocks do
 		if r.Name then
@@ -1062,9 +1467,11 @@ do
 			add(h.Name, Vector3.new(h.X, 0, h.Z), true)
 		end
 	end
-	local crossing = Landscape.RiverTrackCrossings()[1]
-	if crossing then
-		add("River Bridge", crossing.Position)
+	for _, crossing in Landscape.RiverTrackCrossings() do
+		if crossing.Water == Landscape.River.Name then
+			add("River Bridge", crossing.Position)
+			break
+		end
 	end
 	-- the lake's south-east shore, a little back from the water
 	local lake = Landscape.Lake.Circles[1]
@@ -1075,16 +1482,25 @@ do
 			break
 		end
 	end
-	add("River Mouth", at(-1120, 230))
-	add("Mountain Pass", at(240, -1100))
-	-- one spot in the middle of each biome
-	add("Forest", at(-820, -620))
-	add("Prairie North", at(-260, -380))
-	add("Prairie South", at(-520, 640))
-	add("Sagebrush Flats", at(220, -150))
-	add("Badlands", at(380, 760))
-	add("Painted Desert", at(980, 40))
-	add("Mountains", at(200, -1080), true)
+	if Coast then
+		for _, mark in Coast.Landmarks do
+			add(mark.Name, mark.Position, mark.OnTop, mark.Region)
+		end
+		for _, wharf in Landscape.Wharves do
+			add(wharf.Name, wharf.Position)
+		end
+	else
+		add("River Mouth", at(-1120, 230))
+		add("Mountain Pass", at(240, -1100))
+		-- one spot in the middle of each biome
+		add("Forest", at(-820, -620), false, true)
+		add("Prairie North", at(-260, -380), false, true)
+		add("Prairie South", at(-520, 640), false, true)
+		add("Sagebrush Flats", at(220, -150), false, true)
+		add("Badlands", at(380, 760), false, true)
+		add("Painted Desert", at(980, 40), false, true)
+		add("Mountains", at(200, -1080), true, true)
+	end
 	-- the mine plots at the gold diggings (named hills above put you on top)
 	for _, plot in Landscape.MinePlots do
 		add(if plot.Lone then plot.AreaName else `{plot.AreaName} Mine {plot.Index}`, plot.Position - plot.Facing * 8)
