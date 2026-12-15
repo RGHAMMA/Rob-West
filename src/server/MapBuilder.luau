@@ -95,7 +95,7 @@ local function setTerrainLook(terrain: Terrain)
 	terrain.WaterWaveSize = 0.08
 	terrain.WaterWaveSpeed = 6
 	pcall(function()
-		terrain.Decoration = true -- grass blades on the forest floor
+		terrain.Decoration = true -- grass blades on Grass ground (the prairie on the coastal map, the forest floor on Classic)
 	end)
 end
 
@@ -124,7 +124,15 @@ local function buildGroundTerrain(terrain: Terrain)
 	local startX = math.floor(bounds.MinX / CHUNK) * CHUNK
 	local startZ = math.floor(bounds.MinZ / CHUNK) * CHUNK
 	local bumps: { Bump } = Landscape.AllBumps()
-	local keepCircles, keepSegments = Landscape.Keepouts()
+	-- the coastal map's land has its own heights (Shared/Relief) and everything is
+	-- levelled to its own height; the classic map's flat spots are all at 0
+	local relief = Landscape.Relief
+	local keepCircles, keepSegments
+	if relief then
+		keepCircles, keepSegments = Landscape.FlatTargets()
+	else
+		keepCircles, keepSegments = Landscape.Keepouts()
+	end
 	local blend = Landscape.FlatBlend * Config.Map.Scale
 
 	local n = CHUNK // RES
@@ -145,13 +153,13 @@ local function buildGroundTerrain(terrain: Terrain)
 			local reach = blend + 4
 			local nearCircles, nearSegments = {}, {}
 			for _, c in keepCircles do
-				local r = c.Radius + reach
+				local r = c.Radius + (if relief then blend / (c.Scale or 1) + 4 else reach)
 				if c.X + r > x0 and c.X - r < x0 + CHUNK and c.Z + r > z0 and c.Z - r < z0 + CHUNK then
 					table.insert(nearCircles, c)
 				end
 			end
 			for _, seg in keepSegments do
-				local r = seg.HalfWidth + reach
+				local r = seg.HalfWidth + (if relief then blend / (seg.Scale or 1) + 4 else reach)
 				local minX, maxX = math.min(seg.A.X, seg.B.X) - r, math.max(seg.A.X, seg.B.X) + r
 				local minZ, maxZ = math.min(seg.A.Z, seg.B.Z) - r, math.max(seg.A.Z, seg.B.Z) + r
 				if maxX > x0 and minX < x0 + CHUNK and maxZ > z0 and minZ < z0 + CHUNK then
@@ -188,7 +196,12 @@ local function buildGroundTerrain(terrain: Terrain)
 							end
 						end
 					end
-					if h > 0 and hasKeepouts then
+					local lift = 0
+					if relief then
+						local base
+						lift, base = relief.Lift(x, z)
+						h = Landscape.Level(h + lift, base, x, z, nearCircles, nearSegments)
+					elseif h > 0 and hasKeepouts then
 						local clearance = math.huge
 						for _, c in nearCircles do
 							local dx, dz = x - c.X, z - c.Z
@@ -199,7 +212,7 @@ local function buildGroundTerrain(terrain: Terrain)
 						end
 						h *= Landscape.FlatMask(clearance)
 					end
-					if h > 55 then
+					if h - lift > 55 then
 						material = Landscape.RockMaterial -- bare rock up high
 					end
 					-- Bare dirt under and beside the railway, so no grass grows over the rails
@@ -229,6 +242,26 @@ local function buildGroundTerrain(terrain: Terrain)
 					end
 					if h < minH then
 						minH = h
+					end
+				end
+			end
+
+			-- Coastal map: steep ground (bluffs, canyon walls, cliffs, cuttings) is bare
+			-- rock (red rock in the badlands), not grass or sand
+			if relief then
+				local steep = Landscape.SteepSlope
+				for i = 1, n do
+					local mRow = materials[i]
+					for k = 1, n do
+						local h = heights[i][k]
+						local m = mRow[k]
+						if h > 1 and not wet[i][k] and m ~= Landscape.BankMaterial and m ~= Landscape.RockMaterial then
+							local hx = (heights[math.min(n, i + 1)][k] - heights[math.max(1, i - 1)][k]) / ((math.min(n, i + 1) - math.max(1, i - 1)) * RES)
+							local hz = (heights[i][math.min(n, k + 1)] - heights[i][math.max(1, k - 1)]) / ((math.min(n, k + 1) - math.max(1, k - 1)) * RES)
+							if hx * hx + hz * hz > steep * steep then
+								mRow[k] = if m == Landscape.ButteMaterial then m else Landscape.RockMaterial
+							end
+						end
 					end
 				end
 			end
@@ -274,10 +307,20 @@ end
 local function buildRocks(terrain: Terrain)
 	local rockRng = Random.new(24)
 	for _, rock in Landscape.Rocks do
-		local base = Vector3.new(rock.X, 0, rock.Z)
 		local r, height = rock.Radius, rock.Height
+		-- On the coastal map the land under a rock can be raised: it stands on the
+		-- lowest ground round its foot, so it never floats over a dip
+		local ground = 0
+		if Landscape.Relief then
+			ground = math.huge
+			for k = 0, 7 do
+				local a = k / 8 * math.pi * 2
+				ground = math.min(ground, (Landscape.Relief.Lift(rock.X + math.cos(a) * r * 1.15, rock.Z + math.sin(a) * r * 1.15)))
+			end
+		end
+		local base = Vector3.new(rock.X, ground, rock.Z)
 		-- rocks out at sea stand on the sea floor
-		local low = math.min(-4, Landscape.HeightAt(rock.X, rock.Z) - 4)
+		local low = math.min(-4, Landscape.HeightAt(rock.X, rock.Z) - ground - 4)
 		local function column(offset: Vector3, radius: number, fromY: number, toY: number, material: Enum.Material)
 			if fromY == -4 then
 				fromY = low
@@ -791,7 +834,7 @@ end
 local function buildFactionArea(map: Folder, name: string)
 	local faction = Config.Factions[name]
 	local area = folder(name .. "Area", map)
-	local center = faction.Center
+	local center = Landscape.SurfaceAt(faction.Center) -- (its level ground, which on the coastal map can be up high)
 
 	-- The ground is the biome the area sits in. Its edge is marked with the
 	-- faction's own border markers.
@@ -837,12 +880,63 @@ local function buildFactionArea(map: Folder, name: string)
 	buildDecor(area, name)
 end
 
+-- Coastal map: the roads follow the land (Landscape.RoadLines), so each is a
+-- chain of straight pieces, each as long as the road stays straight and level.
+local function buildRoadLines(parent: Instance)
+	local function inside(p: Vector3): boolean
+		return Landscape.InBounds(p.X, p.Z) and (p * Vector3.new(1, 0, 1)).Magnitude > Config.Map.TownRadius
+	end
+	local lift = Vector3.new(0, 0.25, 0)
+	for _, line in Landscape.RoadLines() do
+		local points = line.Points
+		local i = 1
+		while i < #points do
+			-- stretch the piece while every point in between stays on its line
+			local j = i + 1
+			while j < #points and (points[j + 1] - points[i]).Magnitude < 220 do
+				local a, b = points[i], points[j + 1]
+				local ok = true
+				for k = i + 1, j do
+					local q = points[k]
+					local t = (q - a):Dot(b - a) / (b - a):Dot(b - a)
+					if (a:Lerp(b, t) - q).Magnitude > 0.12 then
+						ok = false
+						break
+					end
+				end
+				if not ok then
+					break
+				end
+				j += 1
+			end
+			local a, b = points[i], points[j]
+			if inside(a) and inside(b) and (b - a).Magnitude > 1 then
+				local mid = (a + b) / 2
+				Parts.Block({
+					Name = line.Name,
+					Size = Vector3.new(line.Width, 0.2, (b - a).Magnitude + 0.5),
+					CFrame = CFrame.lookAt(mid + lift, b + lift),
+					Color = Color3.fromRGB(150, 115, 80),
+					Material = Enum.Material.Ground,
+					CanCollide = false,
+					Parent = parent,
+				})
+			end
+			i = j
+		end
+	end
+end
+
 -- The Trading Post: a western main street (see TownBuilder and Shared/Town),
 -- plus the dirt roads out of town.
 local function buildTown(map: Folder)
 	local town = TownBuilder.Build(map)
 
 	-- Dirt roads from town to each faction's camp (and the wharf), and the wagon trails
+	if Landscape.Relief then
+		buildRoadLines(town)
+		return
+	end
 	for _, road in Landscape.Roads do
 		local a, b = road.A, road.B
 		local dir = (b - a).Unit
@@ -1090,11 +1184,13 @@ local function buildBridge(parent: Instance, name: string, center: Vector3, dir:
 				Parent = parent,
 			})
 		end
+		-- (down to the river bed, however high the deck is)
+		local piling = math.max(20, center.Y + 16)
 		for z = -length / 2 + 2, length / 2 - 2, 8 do
 			Parts.Block({
 				Name = "Piling",
-				Size = Vector3.new(0.8, 20, 0.8),
-				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), -10, z),
+				Size = Vector3.new(0.8, piling, 0.8),
+				CFrame = cf * CFrame.new(side * (width / 2 - 0.2), -piling / 2, z),
 				Color = DARK_WOOD,
 				Material = Enum.Material.Wood,
 				Parent = parent,

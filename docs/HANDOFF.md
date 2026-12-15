@@ -117,6 +117,7 @@ The README's "How the code is laid out" section has one line per file.
 | (horizon) | Backdrop past the coastal map's edges: endless sea, forest past the north mountains, desert past the east edge, blended corners |
 | (coastal fixes 2) | North wagon trail runs beside the railway through a wider mountain pass (`FollowRailway` on the route); creeks meander; Estuary Diggings moved north onto the prairie (touching the badlands and the swamp); no wheat in the swamp; Smuggler's Cove rebuilt as a rock-ringed bay with a narrow channel to the sea and a slot through the rocks from the land (`CoastalShapes` `C.Cove`) |
 | (edges, fly, creek, Braves) | Edge walls fixed on both maps: Roblox caps a part at 2,048 studs, so the old one-part-per-side walls left the corners open. Now a row of pieces per side running past the corners, in a Persistent `EdgeWalls` model (`Config.Map.EdgeWalls`, kept maps swap them by themselves when its Version changes), plus server `EdgeGuard` that puts anyone past the edge or under the map back inside (`Config.Map.EdgeGuard`). Admin `fly` closes the console (it kept the command bar focused, which swallowed WASD/Space/Shift). Coastal Cedar Creek now starts in Cedar Inlet (upper reach built separately so the lower creek is unchanged); coastal LayoutVersion 3. Warriors renamed **Braves** for players (DisplayName, AreaName "Braves' Lands", team names, admin commands take `braves`); the id in code and saves is still `Warriors` |
+| (terrain elevation) | Coastal hills and valleys (Roy's 12 ideas): new `Relief.luau` adds a lift per biome (heights blurred on a 32-stud grid, Red Rock Plateau, north/east tilt, valleys cut down to water, foothills, ridges, swells, washes, dunes, gulches; numbers in `C.Relief`). `Landscape.Level` / `FlatTargets` flatten spots, lanes, roads and rail to their own heights (each spot pad at the local height, `Follow` lanes keep the ground). Railway is graded (`Landscape.RailwayY`, `Railway3D`, max 2.5%); roads are graded lines (`Landscape.RoadLines`, max 8%) built as road parts. `Landscape.SurfaceAt` for anything placed at a spot. Steep slopes paint rock. Biome materials: prairie Grass (blades), forest/spruce LeafyGrass. Landmarks Sweetwater Bluffs, Coyote Canyon, Red Rock Plateau. Classic unchanged (Relief is nil there). Coastal LayoutVersion 4 |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
@@ -225,6 +226,13 @@ first required, so after changing it Studio must reopen the place before
   touch, raycasts or shadows). It reads what's past each edge from the terrain
   itself, so it follows coast changes. Kept maps get it by themselves when
   `Horizon.Version` changes; admin `horizon` / `horizon off`.
+- **Hills and valleys** (`Relief.luau`, coastal only, `Landscape.Relief` is nil
+  on Classic): `Relief.Lift(x, z)` gives the lift and the base height before the
+  biome shapes. `Landscape.HeightAt` adds the lift, then `Landscape.Level` pulls
+  it to the flat targets (spots, lanes, graded roads and rail). Anything placed
+  at a fixed spot must use `Landscape.SurfaceAt(spot)` (or `HeightAt`), not
+  Y = 0. Water stays at one level, so valleys always come down to the banks.
+  Player bases aren't levelled; a base on a slope can sit a little uneven.
 - **Not built yet on the coast:** boats, fishing, a rail spur to Port Landing,
   anything to do on the islands besides walking about.
 - **Checking it:** a Lune harness (run the shared modules with stubbed `game`,

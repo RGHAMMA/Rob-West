@@ -92,7 +92,20 @@ end
 -- Hold-to-gather nodes (gold rocks, powder wagons, powder depots)
 ---------------------------------------------------------------------------
 
+-- Ground height at a spot (terrain only, so trees and roofs don't count).
+-- The rendered terrain surface sits a little above y=0, so anything placed
+-- with y=0 looks sunk (same fix as the wild horses).
+local function terrainY(x: number, z: number): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+	local hit = Workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -400, 0), params)
+	return if hit then hit.Position.Y else Landscape.HeightAt(x, z)
+end
+
 local function buildGoldRock(model: Model, pos: Vector3, rich: boolean): BasePart
+	pos = Vector3.new(pos.X, terrainY(pos.X, pos.Z), pos.Z) -- (spots come at y = 0; the land can be higher)
 	local size = if rich then 7 else 5
 	local rock = Parts.Block({
 		Name = "Rock",
@@ -117,17 +130,6 @@ local function buildGoldRock(model: Model, pos: Vector3, rich: boolean): BasePar
 	return rock
 end
 
--- Ground height at a spot (terrain only, so trees and roofs don't count).
--- The rendered terrain surface sits a little above y=0, so anything placed
--- with y=0 looks sunk (same fix as the wild horses).
-local function terrainY(x: number, z: number): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { Workspace.Terrain }
-	params.IgnoreWater = true
-	local hit = Workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -400, 0), params)
-	return if hit then hit.Position.Y else Landscape.HeightAt(x, z)
-end
 
 -- A stack of powder-keg barrels on a pallet
 local function buildPowderKegs(model: Model, pos: Vector3): BasePart
@@ -397,6 +399,7 @@ end
 ---------------------------------------------------------------------------
 
 local function createGameTrail(pos: Vector3, rich: boolean)
+	pos = Vector3.new(pos.X, terrainY(pos.X, pos.Z), pos.Z) -- (spots come at y = 0; the land can be higher)
 	local model = Instance.new("Model")
 	model.Name = "GameTrail"
 	local patch = Parts.Disc(pos, if rich then 6 else 4.5, 0.3, 0.3, {

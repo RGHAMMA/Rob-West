@@ -1184,6 +1184,14 @@ function BaseService.Restore(player: Player, data)
 		pending[player] = data
 		return
 	end
+	if Landscape.Relief then
+		-- coastal map: the land can have been reshaped since it was saved, so it
+		-- goes back on the ground where it stands
+		local ground = Landscape.HeightAt(x, z)
+		if math.abs(y - ground) > 2 then
+			y = ground
+		end
+	end
 	local origin = CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)
 	local claimTier = math.clamp(math.floor(tonumber(data.ClaimTier) or LC.StartTier), 1, #LC.Tiers)
 	-- If someone else claimed the spot while you were away, you'll need to place it again

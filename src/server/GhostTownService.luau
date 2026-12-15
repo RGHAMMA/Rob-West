@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local Inventory = require(script.Parent.Inventory)
 local Notify = require(script.Parent.Notify)
@@ -26,7 +27,7 @@ local GhostTownService = {}
 local rng = Random.new()
 
 local function center(): Vector3
-	return GT.Position
+	return Landscape.SurfaceAt(GT.Position) -- its level ground (up on the land on the coastal map)
 end
 
 local function buildTown(folder: Folder)
