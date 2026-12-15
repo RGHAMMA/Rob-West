@@ -81,16 +81,40 @@ local RIDER_HEIGHT = 2.15
 -- Model
 ---------------------------------------------------------------------------
 
+-- Dress the store horse in its breed's skin (Config.Horses.Breeds[breed].Skin).
+-- Every part of the store horse uses the same side-view photo layout, so one
+-- image covers the whole horse. A SurfaceAppearance can't be changed from a
+-- script, so any is removed in favour of the plain texture.
+local function applySkin(visual: Instance, breed: string)
+	local skin = H.Breeds[breed].Skin
+	if not skin or skin == "" then
+		return
+	end
+	for _, d in visual:GetDescendants() do
+		if d:IsA("SurfaceAppearance") then
+			d:Destroy()
+		end
+	end
+	for _, d in visual:GetDescendants() do
+		if d:IsA("MeshPart") then
+			d.TextureID = skin
+		elseif d:IsA("SpecialMesh") then
+			d.TextureId = skin
+		end
+	end
+end
+
 -- The legs, neck and tail hang off Motor6D joints so every player's computer
 -- can animate the walk, trot and gallop (see client HorseAnimation). The
 -- server never moves the joints, so the horse looks still to it.
 local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
-	-- The place owner's store horse (ReplicatedStorage > Assets > Horse), the same for every
-	-- breed for now. An invisible Body box does the work (riding, collisions,
+	-- The place owner's store horse (ReplicatedStorage > Assets > Horse), the same
+	-- model for every breed, wearing the breed's skin. An invisible Body box does the work (riding, collisions,
 	-- prompts) and the rigged model is welded under it; HorseAnimation moves
 	-- its legs, neck and tail (Config.Assets.Models.Horse.Rig).
 	local visual = Assets.Clone("Horse")
 	if visual then
+		applySkin(visual, breed)
 		local model = Instance.new("Model")
 		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- arrives whole, legs and all
 		model.Name = breed
