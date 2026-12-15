@@ -454,9 +454,20 @@ return function(H: Helpers)
 		{ -2800, 9999 }, { -560, 9999 }, { -480, 1850 }, { -300, 1500 }, { -100, 1150 }, { 100, 950 }, { 400, 700 },
 		{ 700, 520 }, { 1000, 420 }, { 1500, 280 }, { 2000, 200 }, { 2800, 160 },
 	}
-	-- Desert: east of this X for each Z ({ Z, X }), north of Z 600.
+	-- Desert: east of this X for each Z ({ Z, X }), north of Z 600 (the
+	-- olive line on the owner's Dec 15 markup).
 	local DESERT = {
-		{ -2800, 900 }, { -1700, 900 }, { -1200, 800 }, { -700, 750 }, { -300, 520 }, { 0, 330 }, { 300, 320 }, { 3500, 320 },
+		{ -2800, 1100 }, { -1500, 1100 }, { -1130, 1115 }, { -980, 1105 }, { -840, 1080 }, { -710, 1020 },
+		{ -590, 930 }, { -490, 850 }, { -390, 785 }, { -290, 748 }, { -200, 738 }, { -115, 718 }, { -40, 690 },
+		{ 40, 666 }, { 250, 663 }, { 320, 680 }, { 390, 712 }, { 470, 815 }, { 560, 935 }, { 3500, 935 },
+	}
+	-- Sagebrush flats: east of this X for each Z, up to the desert (the maroon
+	-- line on the same markup). West of it is prairie.
+	local SAGEBRUSH = {
+		{ -2800, 1080 }, { -1500, 1080 }, { -1290, 990 }, { -1130, 910 }, { -980, 805 }, { -850, 680 },
+		{ -730, 596 }, { -620, 490 }, { -520, 408 }, { -430, 336 }, { -350, 272 }, { -270, 236 }, { -200, 190 },
+		{ -130, 143 }, { -60, 102 }, { 0, 82 }, { 120, 50 }, { 220, 14 }, { 310, -24 }, { 440, -60 }, { 560, -80 },
+		{ 3500, -80 },
 	}
 	C.Regions = {
 		Forest = region({
@@ -482,10 +493,10 @@ return function(H: Helpers)
 			{ -1700, -1380 }, { -1960, -1420 }, { -2100, -1450 },
 		}),
 		WheatSea = region({
-			-- on the high ground only: its north and west edges stop at the top of
-			-- the slopes down to the lake and the river
-			{ 330, -1110 }, { 520, -1130 }, { 780, -1120 }, { 930, -990 }, { 860, -720 }, { 520, -630 }, { 260, -720 },
-			{ 240, -950 },
+			-- across the river below the lake (the river itself is unchanged),
+			-- with a strip of prairie between it and the lake shore
+			{ -700, -640 }, { -600, -890 }, { -480, -1080 }, { -360, -1130 }, { -220, -1120 }, { -100, -1040 },
+			{ 80, -950 }, { 250, -720 }, { 120, -595 }, { 10, -505 }, { -135, -465 }, { -345, -500 }, { -540, -525 },
 		}),
 	}
 	local R = C.Regions
@@ -526,8 +537,7 @@ return function(H: Helpers)
 		elseif wz < 600 and wx > lerpList(DESERT, wz) then
 			return "Desert"
 		end
-		local u, v = (wx - 250) / 900, (wz - 350) / 850
-		if wx > -250 and u * u + v * v < 1 then
+		if wx > lerpList(SAGEBRUSH, wz) then
 			return "Scrub"
 		end
 		return "Prairie"
@@ -973,10 +983,11 @@ return function(H: Helpers)
 		-- How high each biome's land sits, before the valleys are cut in. The
 		-- edges between biomes are blended over Blend studs.
 		Table = {
-			Swamp = 1, Beach = 3, Prairie = 12, WheatSea = 30, Scrub = 16, Desert = 24,
+			Swamp = 1, Beach = 3, Prairie = 12, WheatSea = 18, Scrub = 16, Desert = 24,
 			Forest = 30, Spruce = 26, Hills = 24, Mountains = 42, Badlands = 0, Sea = 0,
 		},
 		HighPrairie = 32, -- the prairie east of the river: a bench above the Sweetwater Bluffs
+		HighPrairieMaxZ = -450, -- only north of here (south of it, round town, it's ordinary prairie)
 		Blend = 96,
 		-- The Red Rock Plateau: the badlands stand this much higher, behind a cliff edge
 		Plateau = { Height = 52, Blend = 40 },
@@ -1070,7 +1081,7 @@ return function(H: Helpers)
 		{ Name = "Painted Desert", Position = p(1800, -450), Region = true },
 		{ Name = "Mountains", Position = p(300, -2280), Region = true, OnTop = true },
 		{ Name = "Hill Country", Position = p(-1800, -150), Region = true },
-		{ Name = "Wheat Sea", Position = p(560, -950), Region = true },
+		{ Name = "Wheat Sea", Position = p(-420, -760), Region = true },
 		{ Name = "Estuary Swamp", Position = p(-500, 1950), Region = true },
 		{ Name = "Cedar Marsh", Position = p(-2150, -1750), Region = true },
 		{ Name = "Spruce Point", Position = p(-2050, 1250), Region = true },

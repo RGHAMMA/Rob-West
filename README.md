@@ -207,7 +207,7 @@ What's on the coastal map:
   **Settler Valley** along the south-west coast, Outlaws in the badlands in the
   south-east.
 - **New biomes:** **Hill Country** round the Northern Diggings, the **Wheat Sea**
-  south of Sweetwater Lake (tall wheat, with a buffalo herd), the **Estuary
+  across the river below Sweetwater Lake (tall wheat, with a buffalo herd), the **Estuary
   Swamp** and **Cedar Marsh** (mud and pools), spruce stands and beaches.
 - **Water:** the Sweetwater River runs from the lake south-west to an estuary on
   the south coast, with **Cedar Creek**, **Coyote Creek**, **Falls Creek** and
@@ -246,9 +246,11 @@ What's on the coastal map:
   every camp, mine, depot, herd and town sits on a flat pad at its own height.
   Steep slopes turn to rock. Ground textures: grass with blades on the prairie
   and in the woods, golden-brown leafy grass under the **Wheat Sea** (which
-  sits up on the high ground, ending at the top of the slopes down to the lake
-  and the river; the wheat grows right over the buffalo's grazing ground and
-  the stampede path). **Rope bridges** (8) hang across narrow gulches on the
+  spans the river below Sweetwater Lake, with a strip of prairie between it and
+  the lake; the wheat grows right over the buffalo's grazing ground and the
+  stampede path). The **Sagebrush Flats** are a band from the badlands up to the
+  mountains east of the lake, between the prairie (which now runs from the
+  river past town) and the desert. **Rope bridges** (8) hang across narrow gulches on the
   Red Rock Plateau (`tp ropebridge1` to `tp ropebridge8`; spans and sag in
   `C.RopeBridges` in `CoastalShapes.luau`). New Travel places: `tp sweetwaterbluffs`,
   `tp coyotecanyon`, `tp redrockplateau`. All the numbers are in `C.Relief` in

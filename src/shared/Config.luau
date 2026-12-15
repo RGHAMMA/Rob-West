@@ -1477,7 +1477,7 @@ if COASTAL then
 
 	local M = Config.Map
 	-- The coastal map's own layout number: bump it whenever the coastal layout changes.
-	M.LayoutVersion = 5
+	M.LayoutVersion = 6
 	M.Bounds = { MinX = -2520, MaxX = 2520, MinZ = -2520, MaxZ = 3240 } -- 5,040 x 5,760 studs (both divide by 180)
 	M.GroundSize = 5760 -- the longer side
 	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.
@@ -1605,7 +1605,7 @@ if COASTAL then
 	-- Gathering
 	local G = Config.Gathering
 	G.DeerSpawnShare = { Forest = 0.5, Prairie = 0.15, Scrub = 0.1, Hills = 0.1, Swamp = 0.1, Spruce = 0.05 }
-	G.BuffaloHerds = { p(-240, -900), p(454, -1000) } -- the High Prairie and the wheat sea
+	G.BuffaloHerds = { p(-240, -900), p(454, -1000) } -- in the wheat sea (by the river) and the High Prairie
 	G.BuffaloExtraHerds = {
 		{ Near = "Buffalo Hills", Within = 220, Count = 1, Size = 4 },
 		{ Biome = "WheatSea", Count = 1, Size = 4 },

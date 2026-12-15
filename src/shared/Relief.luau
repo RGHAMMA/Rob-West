@@ -251,7 +251,7 @@ return function(Landscape, C, Config)
 				local i = iz * T.NX + ix + 1
 				local b = C.InlandBiome(x, z)
 				local h = tableHeights[b] or 0
-				if b == "Prairie" and x > rx then
+				if b == "Prairie" and x > rx and z < (R.HighPrairieMaxZ or math.huge) then
 					h = R.HighPrairie
 				end
 				T.Data[i] = h
