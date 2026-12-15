@@ -9,6 +9,7 @@
 
 local Config = require(script.Parent.Config)
 local Assets = require(script.Parent.Assets)
+local GunModels = require(script.Parent.GunModels)
 
 local WeaponLooks = {}
 
@@ -31,7 +32,6 @@ WeaponLooks.Looks = {
 	Bow = { Size = Vector3.new(0.25, 4.2, 0.35), Color = Color3.fromRGB(120, 80, 45), Material = Enum.Material.Wood },
 	-- Default gun skins: dull gray metal, black pistol grip, dull wood-grain stocks.
 	-- The handle is the gun's frame; barrels, grips and sights are extras below.
-	SixShooter = { Size = Vector3.new(0.26, 0.42, 0.75), Color = Color3.fromRGB(105, 105, 110), Material = Enum.Material.Metal, GripAt = Vector3.new(0, -0.38, 0.3) },
 	Tomahawk = { Size = Vector3.new(0.3, 0.3, 2.2), Color = Color3.fromRGB(110, 80, 55), Material = Enum.Material.Wood, GripForward = 0.6 },
 	Spear = { Size = Vector3.new(0.3, 0.3, 7), Color = Color3.fromRGB(130, 95, 60), Material = Enum.Material.Wood, GripForward = 1.8 },
 	-- wooden haft; the steel head and edge are extras (blade faces down when held)
@@ -70,6 +70,8 @@ type Extra = {
 	PartFromJoint: CFrame?,
 	-- Welded to another extra instead of the handle (moves with it)
 	AttachTo: string?,
+	-- Never shown (joint pivots and mount points of the Blender guns)
+	Hidden: boolean?,
 }
 
 --[[
@@ -79,16 +81,7 @@ type Extra = {
 	up behind them when you aim down the sights.
 ]]
 local EXTRAS: { [string]: { Extra } } = {
-	SixShooter = {
-		{ Name = "Cylinder", Size = Vector3.new(0.42, 0.36, 0.36), Offset = CFrame.new(0, 0.03, -0.1) * ALONG, Color = DARK_GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
-		{ Name = "Barrel", Size = Vector3.new(1, 0.16, 0.16), Offset = CFrame.new(0, 0.1, -0.85) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
-		{ Name = "Grip", Size = Vector3.new(0.24, 0.62, 0.3), Offset = CFrame.new(0, -0.38, 0.3) * CFrame.Angles(math.rad(-15), 0, 0), Color = BLACK_GRIP, Material = M.SmoothPlastic },
-		{ Name = "TriggerGuard", Size = Vector3.new(0.05, 0.18, 0.3), Offset = CFrame.new(0, -0.24, 0.02), Color = DARK_GUNMETAL, Material = M.Metal },
-		{ Name = "Hammer", Size = Vector3.new(0.08, 0.14, 0.1), Offset = CFrame.new(0, 0.25, 0.34), Color = DARK_GUNMETAL, Material = M.Metal },
-		{ Name = "FrontSight", Size = Vector3.new(0.05, 0.1, 0.06), Offset = CFrame.new(0, 0.22, -1.3), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightL", Size = Vector3.new(0.05, 0.08, 0.06), Offset = CFrame.new(-0.055, 0.25, 0.24), Color = SIGHT, Material = M.Metal },
-		{ Name = "RearSightR", Size = Vector3.new(0.05, 0.08, 0.06), Offset = CFrame.new(0.055, 0.25, 0.24), Color = SIGHT, Material = M.Metal },
-	},
+	-- SixShooter (the Single Action) and the other Blender guns are built from GunModels below
 	-- Bolt-action rifle: long slim barrel, full-length wood stock, bolt handle on the right
 	Rifle = {
 		{ Name = "Stock", Size = Vector3.new(0.28, 0.62, 1.1), Offset = CFrame.new(0, -0.12, 1.95), Color = RIFLE_WOOD, Material = M.Wood },
@@ -159,6 +152,69 @@ local EXTRAS: { [string]: { Extra } } = {
 	},
 }
 
+--[[
+	The Blender guns (Config.Weapons[...].Model, measurements in GunModels).
+	Their frame is built from the model's own numbers: the handle sits where
+	the hand holds the gun, the sights are exactly where the model's sights
+	are, and each moving part (hammer, lever, bolt, cylinder, breech) gets an
+	invisible joint at its pivot that the store model's matching part is welded
+	to, so CombatAnimation can work it. Until the store model is in the place,
+	the frame shows as a simple block gun.
+]]
+local function gunModel(weaponName: string): GunModels.Gun?
+	local weapon = Config.Weapons[weaponName]
+	return weapon and weapon.Model and GunModels[weapon.Model] or nil
+end
+WeaponLooks.GunModel = gunModel
+
+local function blenderFrame(gun: GunModels.Gun): (Look, { Extra })
+	local box = gun.Box
+	local long = box.Size.Z > 3
+	local back = box.Centre.Z + box.Size.Z / 2 -- butt end
+	local muzzle = gun.Muzzle
+	-- the barrel runs back from the muzzle to the front of the action
+	local barrelBack = 0
+	for _, j in gun.Joints do
+		if j.Kind ~= "Spin" or not long then
+			barrelBack = math.min(barrelBack, j.Pivot.Z)
+		end
+	end
+	if gun.Joints.Cylinder then
+		barrelBack = gun.Joints.Cylinder.Pivot.Z - 0.12
+	end
+	local r = math.max(gun.BoreRadius, 0.04)
+	local extras: { Extra } = {
+		{ Name = "Barrel", Size = Vector3.new(barrelBack - muzzle.Z, r * 2, r * 2), Offset = CFrame.new(0, muzzle.Y, (muzzle.Z + barrelBack) / 2) * ALONG, Color = GUNMETAL, Material = M.Metal, Shape = Enum.PartType.Cylinder },
+	}
+	-- the action: from the barrel back to just behind the hand
+	local top = muzzle.Y + r
+	local bottom = if long then -0.05 else 0.15
+	table.insert(extras, { Name = "Receiver", Size = Vector3.new(r * 3, top - bottom, 0.08 - barrelBack), Offset = CFrame.new(0, (top + bottom) / 2, (barrelBack + 0.08) / 2), Color = DARK_GUNMETAL, Material = M.Metal })
+	if long then
+		table.insert(extras, { Name = "Stock", Size = Vector3.new(0.2, 0.55, back - 0.05), Offset = CFrame.new(0, -0.22, (back + 0.05) / 2), Color = RIFLE_WOOD, Material = M.Wood })
+	end
+	for name, sight in gun.Sights do
+		table.insert(extras, { Name = name, Size = sight.Size, Offset = CFrame.new(sight.Centre), Color = SIGHT, Material = M.Metal })
+	end
+	for name, j in gun.Joints do
+		table.insert(extras, { Name = name, Size = Vector3.new(0.05, 0.05, 0.05), Offset = CFrame.new(j.Pivot), Joint = true, Hidden = true, Color = SIGHT, Material = M.Metal })
+	end
+	if gun.ScopeMount then
+		table.insert(extras, { Name = "ScopeMount", Size = Vector3.new(0.05, 0.05, 0.05), Offset = CFrame.new(gun.ScopeMount), Hidden = true, Color = SIGHT, Material = M.Metal })
+	end
+	local look: Look = if long
+		then { Size = Vector3.new(0.18, 0.3, 0.45), Color = RIFLE_WOOD, Material = M.Wood }
+		else { Size = Vector3.new(0.17, 0.4, 0.22), Color = BLACK_GRIP, Material = M.SmoothPlastic }
+	return look, extras
+end
+
+for weaponName in Config.Weapons do
+	local gun = gunModel(weaponName)
+	if gun then
+		WeaponLooks.Looks[weaponName], EXTRAS[weaponName] = blenderFrame(gun)
+	end
+end
+
 -- The arm move for a normal attack (the throw is always "Throw").
 --   Thrust: knife jab straight ahead. SpearThrust: two-handed spear lunge.
 --   Chop: tomahawk/axe overhead chop. Shoot: gun/bow recoil.
@@ -201,17 +257,20 @@ function WeaponLooks.MakeHandle(weaponName: string, name: string?): Part
 	return newPart(name or "Handle", look.Size, look.Color, look.Material)
 end
 
-local applySkin: (string, BasePart, Instance) -> () -- below
+local applySkin: (string, BasePart, Instance, number?) -> () -- below
 
 -- Adds the extra pieces to a handle. welded = true for a Tool someone holds;
 -- false for an anchored copy (the extras are then placed once and moved with
--- the model by PivotTo).
-function WeaponLooks.AddExtras(weaponName: string, handle: BasePart, parent: Instance, welded: boolean)
+-- the model by PivotTo). tier = which skin a Blender gun wears (1 to 3).
+function WeaponLooks.AddExtras(weaponName: string, handle: BasePart, parent: Instance, welded: boolean, tier: number?)
 	local made: { [string]: BasePart } = {}
 	for _, extra in EXTRAS[weaponName] or {} do
 		local part = newPart(extra.Name, extra.Size, extra.Color, extra.Material)
 		if extra.Shape then
 			part.Shape = extra.Shape
+		end
+		if extra.Hidden then
+			part.Transparency = 1
 		end
 		local fromJoint = extra.PartFromJoint or CFrame.new()
 		part.CFrame = handle.CFrame * extra.Offset * (if extra.Joint then fromJoint else CFrame.new())
@@ -238,17 +297,22 @@ function WeaponLooks.AddExtras(weaponName: string, handle: BasePart, parent: Ins
 		part.Parent = parent
 	end
 	if welded then
-		applySkin(weaponName, handle, parent)
+		applySkin(weaponName, handle, parent, tier)
 	end
 end
 
 -- Store-model skin (Config.Assets.WeaponSkins): the block gun stays as an
 -- invisible frame, so the grip, sights (aiming) and moving parts keep working,
 -- and the model is stretched over it, muzzle to butt, and welded on.
-function applySkin(weaponName: string, handle: BasePart, parent: Instance)
+function applySkin(weaponName: string, handle: BasePart, parent: Instance, tier: number?)
 	local skinName = Config.Assets.WeaponSkins[weaponName]
 	local skin = skinName and Assets.Clone(skinName)
 	if not skin then
+		return
+	end
+	local gun = gunModel(weaponName)
+	if gun then
+		WeaponLooks.FitGun(skin, gun, handle, parent, skinName :: string, tier or 1)
 		return
 	end
 	-- how far the block gun reaches, in the handle's space
@@ -315,6 +379,101 @@ function applySkin(weaponName: string, handle: BasePart, parent: Instance)
 	skin.Parent = parent
 end
 WeaponLooks.ApplySkin = applySkin
+
+-- The skin image for a Blender gun at a tier ("" = keep the model's own texture)
+function WeaponLooks.SkinImage(skinName: string, tier: number): string
+	local images = Config.Assets.GunSkins.Images[skinName]
+	local id = images and images[tier]
+	if (not id or id == "") and images then
+		id = images[1] -- a tier that isn't uploaded yet falls back to the standard skin
+	end
+	return id or ""
+end
+
+-- Puts a skin image on every mesh of a gun model (and drops any
+-- SurfaceAppearance the importer made, which would hide it).
+function WeaponLooks.PaintGun(model: Instance, image: string)
+	if image == "" then
+		return
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("MeshPart") then
+			d.TextureID = image
+			local appearance = d:FindFirstChildOfClass("SurfaceAppearance")
+			if appearance then
+				appearance:Destroy()
+			end
+		end
+	end
+end
+
+--[[
+	Fits a Blender gun's store model over its frame. The importer can leave a
+	model turned any way, so it's turned by its own shape: the longest side is
+	the barrel, the next is the height, and the hammer marks the back and the
+	top. Then it's scaled to the length the gun was built at and centred on
+	the frame's Box. Moving parts (named like the joints: Hammer, Lever, Bolt,
+	Cylinder, Breech, BreechBlock) are welded to their joints, the rest to the handle.
+]]
+function WeaponLooks.FitGun(skin: Model, gun: GunModels.Gun, handle: BasePart, parent: Instance, skinName: string, tier: number)
+	local function measure(): (CFrame, { Vector3 }, { number })
+		local cf, size = skin:GetBoundingBox()
+		return cf, { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }, { size.X, size.Y, size.Z }
+	end
+	local _, _, dims = measure()
+	local longest = math.max(dims[1], dims[2], dims[3])
+	if longest > 0 then
+		skin:ScaleTo(skin:GetScale() * gun.Box.Size.Z / longest)
+	end
+	local cf, axes, sizes = measure()
+	local order = { 1, 2, 3 }
+	table.sort(order, function(a, b)
+		return sizes[a] > sizes[b]
+	end)
+	local along, tall = axes[order[1]], axes[order[2]]
+	local hammer = skin:FindFirstChild("Hammer", true)
+	local rel = if hammer and hammer:IsA("BasePart") then hammer.Position - cf.Position else Vector3.new(1, 1, 1)
+	local back = if rel:Dot(along) >= 0 then along else -along
+	local up = if rel:Dot(tall) >= 0 then tall else -tall
+	local right = up:Cross(back)
+	local modelFrame = CFrame.fromMatrix(cf.Position, right, up, back)
+	local target = handle.CFrame * CFrame.new(gun.Box.Centre)
+	skin:PivotTo(target * modelFrame:ToObjectSpace(skin:GetPivot()))
+
+	WeaponLooks.PaintGun(skin, WeaponLooks.SkinImage(skinName, tier))
+
+	-- hide the frame (the model has its own sights)
+	handle.Transparency = 1
+	for _, child in parent:GetChildren() do
+		if child:IsA("BasePart") and child ~= handle then
+			child.Transparency = 1
+		end
+	end
+	for _, d in skin:GetDescendants() do
+		if d:IsA("JointInstance") or d:IsA("WeldConstraint") or d:IsA("Constraint") or d:IsA("Humanoid") or d:IsA("AnimationController") then
+			d:Destroy()
+		end
+	end
+	for _, d in skin:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.CastShadow = false
+			d.Massless = true
+			local jointPart = gun.Joints[d.Name] and parent:FindFirstChild(d.Name)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = if jointPart and jointPart:IsA("BasePart") then jointPart else handle
+			weld.Part1 = d
+			weld.Parent = d
+		end
+	end
+	skin.Name = "Skin"
+	skin:SetAttribute("Tier", tier)
+	skin.Parent = parent
+end
+
 
 -- An anchored copy of the weapon to fly through the air (each screen builds its own)
 function WeaponLooks.BuildProjectile(weaponName: string): Model?

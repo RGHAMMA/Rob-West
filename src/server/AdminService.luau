@@ -447,6 +447,43 @@ add("weapon", "weapon <name|all>", "Give yourself a weapon (" .. table.concat(ke
 	return false, `You already have a {name}.`
 end, { "gun", "w" })
 
+-- Skin tiers for the Blender guns (tier 2 and 3 will be bought in game later)
+local SKINNED_GUNS = {}
+for name, weapon in Config.Weapons do
+	if weapon.Model then
+		table.insert(SKINNED_GUNS, name)
+	end
+end
+table.sort(SKINNED_GUNS)
+local SKIN_CHOICES = table.clone(SKINNED_GUNS)
+table.insert(SKIN_CHOICES, "All")
+
+add("gunskin", "gunskin <weapon|all> <1-3>", "Swap a gun's skin: 1 Standard, 2 Nickel & Ivory, 3 Gilded (" .. table.concat(SKINNED_GUNS, ", ") .. ")", function(player, args)
+	local name = match(args[1] or "all", SKIN_CHOICES)
+	local tier = tonumber(args[2] or "")
+	if not name then
+		return false, "Which gun? " .. table.concat(SKIN_CHOICES, ", ")
+	end
+	if not tier or tier < 1 or tier > 3 then
+		return false, "Which tier? 1, 2 or 3."
+	end
+	local list = if name == "All" then SKINNED_GUNS else { name }
+	for _, weaponName in list do
+		WeaponService.SetSkinTier(player, weaponName, tier)
+	end
+	local tierName = Config.Assets.GunSkins.TierNames[tier]
+	local missing = {}
+	for _, weaponName in list do
+		local skin = Config.Assets.WeaponSkins[weaponName]
+		local images = skin and Config.Assets.GunSkins.Images[skin]
+		if tier > 1 and not (images and images[tier] ~= "") then
+			table.insert(missing, weaponName)
+		end
+	end
+	local note = if #missing > 0 then ` (no {tierName} image uploaded yet for {table.concat(missing, ", ")})` else ""
+	return true, `{if name == "All" then "Every gun" else name} now wears the {tierName} skin{note}.`
+end, { "skin" })
+
 local BREEDS = Config.Horses.BreedOrder
 
 add("horse", "horse [breed]", "Get your own horse, next to you (" .. table.concat(BREEDS, ", ") .. ")", function(player, args)

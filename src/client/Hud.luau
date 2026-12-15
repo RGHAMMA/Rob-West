@@ -478,7 +478,7 @@ local function buildWeaponHint(gui: ScreenGui)
 			lastHint = ""
 			return
 		end
-		local rangedName = if Config.Factions[faction].RangedWeapon == "Bow" then "Bow" else "Six-shooter"
+		local rangedName = if Config.Factions[faction].RangedWeapon == "Bow" then "Bow" else "Single Action"
 		local tool = character:FindFirstChildOfClass("Tool")
 		local weaponName = tool and tool:GetAttribute("Weapon")
 		local weapon = weaponName and Config.Weapons[weaponName]

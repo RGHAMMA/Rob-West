@@ -58,13 +58,34 @@ local DURATIONS = {
 -- The server waits THROW_RELEASE_SECONDS before launching it (see CombatService).
 CombatAnimation.THROW_RELEASE = 0.42
 
-local HEAVY_GUNS = { Rifle = true, Shotgun = true, DoubleBarrel = true }
+local HEAVY_GUNS = { Rifle = true, Shotgun = true, DoubleBarrel = true, Winchester = true, Sharps = true, RollingBlock = true }
 -- Rifle and shotgun: recoil, then you work the bolt / pump before the next shot
 local HEAVY_KICK_SECONDS = 0.45
-local CYCLE_SECONDS = { Rifle = 0.6, Shotgun = 0.5, DoubleBarrel = 0 } -- the double-barrel has nothing to work
-local CAMERA_KICK = { SixShooter = 2, Rifle = 3.5, Shotgun = 7, DoubleBarrel = 8, Bow = 0.8 } -- degrees
+-- (the snipers reload after every shot instead, so they have nothing to work here)
+local CYCLE_SECONDS = { Rifle = 0.6, Shotgun = 0.5, DoubleBarrel = 0, Winchester = 0.55, Sharps = 0, RollingBlock = 0 }
+local CAMERA_KICK = { SixShooter = 2, Rifle = 3.5, Shotgun = 7, DoubleBarrel = 8, Bow = 0.8, Winchester = 3, Sharps = 6, RollingBlock = 6, LeMat = 3.5, Dragoon = 4.5 } -- degrees
 -- How hard each gun kicks the arms (shotgun is the heaviest)
-local BODY_KICK = { SixShooter = 0.7, Rifle = 0.7, Shotgun = 1.3, DoubleBarrel = 1.4 }
+local BODY_KICK = { SixShooter = 0.7, Rifle = 0.7, Shotgun = 1.3, DoubleBarrel = 1.4, Winchester = 0.75, Sharps = 1.1, RollingBlock = 1.1, LeMat = 0.9, Dragoon = 1.15 }
+
+--[[
+	Moving parts of the Blender guns (GunModels joints; Config.Weapons Action).
+	Angles in degrees; slides in studs. Same moves as the Blender animations
+	(assets/guns: the Winchester's Fire and LeverReload).
+]]
+local HAMMER_COCK = 34 -- hammer pulled back, ready to fire (its resting pose)
+local LEVER_OPEN = 45 -- Winchester lever swung down
+local WINCHESTER_BOLT = 0.224 -- the bolt slides back this far as the lever opens
+local SHARPS_LEVER = 55 -- Sharps trigger-guard lever swung down
+local SHARPS_DROP = 0.11 -- the Sharps breech block drops this far
+local ROLLING_OPEN = 75 -- the rolling block rolls back this far
+local CHAMBERS = { SixShooter = 6, Dragoon = 6, LeMat = 9 } -- a revolver turns one chamber per shot
+-- gun joints live on the Tool, which comes and goes: always look them up again
+local GUN_JOINTS = { HammerJoint = true, LeverJoint = true, BoltJoint = true, PumpJoint = true, CylinderJoint = true, BreechJoint = true, BreechBlockJoint = true }
+
+local function action(weaponName: string): string?
+	local weapon = Config.Weapons[weaponName]
+	return weapon and weapon.Action
+end
 local BOW_SHOT_SECONDS = 0.5
 CombatAnimation.BOW_RELEASE = 0.45 -- server waits 0.5 * 0.45 = 0.22 s (CombatService)
 
@@ -144,7 +165,7 @@ local function joint(character: Model, name: string): Instance?
 		jointCache[character] = cache
 	end
 	local found = cache[name]
-	if found == false then
+	if found == false and not GUN_JOINTS[name] then
 		return nil -- this rig doesn't have it
 	end
 	if found and found:IsDescendantOf(character) then
@@ -360,9 +381,33 @@ local function boltTransform(lift: number, back: number): CFrame
 	return CFrame.new(0, 0, 0.35 * back) * CFrame.Angles(0, 0, math.rad(70 * lift))
 end
 
+local function turn(degrees: number): CFrame
+	return CFrame.Angles(rad(degrees), 0, 0)
+end
+
+-- Revolver: thumb the hammer back, which turns the cylinder one chamber.
+-- c: 0 = hammer down (just fired), 1 = cocked again.
+local function cockHammer(pose: Pose, weaponName: string, c: number)
+	pose.HammerJoint = turn(HAMMER_COCK * c)
+	pose.CylinderJoint = CFrame.Angles(0, 0, rad(360 / (CHAMBERS[weaponName] or 6) * c))
+end
+
+-- Winchester lever: down and back up (open 0 -> 1 -> 0)
+local function leverOpen(pose: Pose, open: number)
+	pose.LeverJoint = turn(LEVER_OPEN * open)
+	pose.BoltJoint = CFrame.new(0, 0, WINCHESTER_BOLT * open)
+	pose.HammerJoint = turn(HAMMER_COCK + 6 * open) -- the bolt pushes the hammer back
+end
+
 -- c: 0 -> 1 through working the action between shots
 local function poseCycle(pose: Pose, weaponName: string, c: number, a: number)
-	if weaponName == "Rifle" then
+	if weaponName == "Winchester" then
+		-- swing the lever down and back up with the shooting hand
+		local open = if c < 0.4 then ease(c / 0.4) elseif c < 0.5 then 1 else 1 - ease((c - 0.5) / 0.5)
+		leverOpen(pose, open)
+		pose.RightShoulder = limb(78 + a - 8 * open, -18)
+		pose.RightElbow = bend(28 + 22 * open)
+	elseif weaponName == "Rifle" then
 		local lift = if c < 0.2 then ease(c / 0.2) elseif c < 0.8 then 1 else 1 - ease((c - 0.8) / 0.2)
 		local back = if c < 0.2 then 0 elseif c < 0.5 then ease((c - 0.2) / 0.3) elseif c < 0.8 then 1 - ease((c - 0.5) / 0.3) else 0
 		pose.BoltJoint = boltTransform(lift, back)
@@ -387,7 +432,14 @@ local function poseReload(pose: Pose, weaponName: string, p: number, a: number)
 	local q = math.clamp((p - 0.15) / 0.65, 0, 1)
 	local push = if q > 0 and q < 1 then 0.5 - 0.5 * math.cos(q * rounds * math.pi * 2) else 0
 	pose.Neck = torso(0, -18 * w) -- look down at the gun
-	if weaponName == "SixShooter" then
+	local act = action(weaponName)
+	if act == "Hammer" then
+		-- the cylinder turns a chamber for each round pushed in
+		local chambers = CHAMBERS[weaponName] or 6
+		local loaded = math.floor(q * rounds)
+		pose.CylinderJoint = CFrame.Angles(0, 0, rad(360 / chambers * loaded))
+	end
+	if act == "Hammer" or weaponName == "SixShooter" then
 		-- gun up by the chest, muzzle up, other hand feeding the cylinder
 		pose.RightShoulder = limb(lerp(90, 50, w), lerp(-8, 15, w))
 		pose.RightElbow = bend(lerp(0, 80, w))
@@ -406,6 +458,34 @@ local function poseReload(pose: Pose, weaponName: string, p: number, a: number)
 		-- bolt open while loading
 		local open = if p < 0.12 then ease(p / 0.12) elseif p > 0.86 then 1 - ease((p - 0.86) / 0.1) else 1
 		pose.BoltJoint = boltTransform(math.min(open * 2, 1), math.max(open * 2 - 1, 0))
+	elseif weaponName == "Winchester" then
+		-- rounds pushed in through the loading gate on the right, then a lever stroke
+		pose.LeftShoulder = limb(lerp(86, 58, w), lerp(-48, -40, w))
+		pose.LeftElbow = bend(lerp(18, 95, w) + 14 * push * w)
+		pose.HammerJoint = turn(HAMMER_COCK)
+		if p > 0.82 then
+			local c = (p - 0.82) / 0.18
+			leverOpen(pose, if c < 0.45 then ease(c / 0.45) else 1 - ease((c - 0.45) / 0.55))
+		end
+	elseif act == "FallingBlock" then
+		-- Sharps: lever down (the breech block drops), one round in, lever up, thumb the hammer back
+		local open = if p < 0.18 then ease(p / 0.18) elseif p < 0.62 then 1 elseif p < 0.78 then 1 - ease((p - 0.62) / 0.16) else 0
+		pose.LeverJoint = turn(SHARPS_LEVER * open)
+		pose.BreechBlockJoint = CFrame.new(0, -SHARPS_DROP * open, 0)
+		pose.HammerJoint = turn(if p < 0.8 then 0 else HAMMER_COCK * ease((p - 0.8) / 0.15))
+		local load = if p > 0.25 and p < 0.6 then math.sin(math.pi * (p - 0.25) / 0.35) else 0
+		pose.LeftShoulder = limb(lerp(86, 60, w), lerp(-48, -62, w))
+		pose.LeftElbow = bend(lerp(18, 85, w) + 22 * load)
+		pose.RightElbow = bend(lerp(28, 60, w) + 10 * open)
+	elseif act == "RollingBlock" then
+		-- Remington: thumb the hammer back, roll the block open, one round in, roll it shut
+		local cock = if p < 0.15 then ease(p / 0.15) else 1
+		local open = if p < 0.15 then 0 elseif p < 0.3 then ease((p - 0.15) / 0.15) elseif p < 0.7 then 1 elseif p < 0.82 then 1 - ease((p - 0.7) / 0.12) else 0
+		pose.HammerJoint = turn(HAMMER_COCK * cock)
+		pose.BreechJoint = turn(ROLLING_OPEN * open)
+		local load = if p > 0.33 and p < 0.66 then math.sin(math.pi * (p - 0.33) / 0.33) else 0
+		pose.LeftShoulder = limb(lerp(86, 60, w), lerp(-48, -62, w))
+		pose.LeftElbow = bend(lerp(18, 85, w) + 22 * load)
 	else
 		pose.LeftShoulder = limb(lerp(86, 52, w), lerp(-48, -58, w))
 		pose.LeftElbow = bend(lerp(18, 82, w) + 14 * push * w)
@@ -437,6 +517,9 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 		end
 		return
 	end
+	if HEAVY_GUNS[weaponName] and action(weaponName) then
+		pose.HammerJoint = turn(0) -- the hammer falls; the lever or the reload cocks it again
+	end
 	if HEAVY_GUNS[weaponName] then
 		local k = if elapsed < HEAVY_KICK_SECONDS
 			then kickCurve(elapsed / HEAVY_KICK_SECONDS) * (BODY_KICK[weaponName] or 0.8)
@@ -453,7 +536,9 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 		end
 		return
 	end
-	local k = kickCurve(p) * (BODY_KICK[weaponName] or 0.8)
+	-- (a hammer revolver's move also covers cocking it, so its kick is timed on its own)
+	local kickP = if action(weaponName) == "Hammer" then math.min(elapsed / DURATIONS.Shoot, 1) else p
+	local k = kickCurve(kickP) * (BODY_KICK[weaponName] or 0.8)
 	-- pistol (and NPC guns): arm straight out, kicks up and settles
 	if aiming then
 		-- the view follows the sights, so the kick is smaller and the wrist stays straight
@@ -468,6 +553,14 @@ local function poseShoot(pose: Pose, p: number, weaponName: string, a: number, a
 	end
 	pose.Waist = torso(if aiming then 10 else 15, 8 * k)
 	pose.Neck = torso(if aiming then -10 else -15, -5 * k)
+	if action(weaponName) == "Hammer" then
+		-- the hammer falls, then the thumb hauls it back (that's the wait between shots)
+		local c = if p < 0.3 then 0 elseif p < 0.85 then smooth((p - 0.3) / 0.55) else 1
+		cockHammer(pose, weaponName, c)
+		if not aiming then
+			pose.RightWrist = bend(25 * k - 8 * math.sin(math.pi * math.clamp((p - 0.3) / 0.55, 0, 1)))
+		end
+	end
 end
 
 local function poseMove(pose: Pose, move: Move, now: number, a: number, aiming: boolean): boolean
@@ -552,6 +645,9 @@ local function animate(character: Model, now: number)
 	end
 	if aiming then
 		aimPose(pose, weaponName :: string, a)
+	end
+	if weaponName and action(weaponName) then
+		pose.HammerJoint = turn(HAMMER_COCK) -- ready to fire
 	end
 	local move = moves[character]
 	if move and not poseMove(pose, move, now, a, aiming) then
@@ -638,6 +734,9 @@ local function moveDuration(weaponName: string, style: string): number
 		return BOW_SHOT_SECONDS
 	elseif style == "Shoot" and HEAVY_GUNS[weaponName] then
 		return HEAVY_KICK_SECONDS + (CYCLE_SECONDS[weaponName] or 0.5)
+	elseif style == "Shoot" and action(weaponName) == "Hammer" then
+		-- the whole wait between shots: kick, then cock the hammer
+		return math.max(Config.Weapons[weaponName].Cooldown * 0.95, 0.35)
 	elseif style == "Reload" then
 		local weapon = Config.Weapons[weaponName]
 		return weapon and weapon.ReloadSeconds or 2
@@ -671,13 +770,23 @@ function CombatAnimation.Play(character: Model, weaponName: string, style: strin
 			playSound(character, WeaponSounds.Bolt, HEAVY_KICK_SECONDS + 0.05, move)
 		elseif weaponName == "Shotgun" then
 			playSound(character, WeaponSounds.Pump, HEAVY_KICK_SECONDS, move)
+		elseif weaponName == "Winchester" then
+			playSound(character, WeaponSounds.Lever, HEAVY_KICK_SECONDS, move)
+		elseif action(weaponName) == "Hammer" then
+			playSound(character, WeaponSounds.Hammer, move.Duration * 0.75, move)
 		end
 	elseif style == "Throw" then
 		playSound(character, WeaponSounds.Throw[weaponName], move.Duration * CombatAnimation.THROW_RELEASE, nil)
 	elseif style == "Reload" then
 		local d = move.Duration
-		if weaponName == "SixShooter" then
-			playSound(character, WeaponSounds.Reload.SixShooter, d * 0.15, move)
+		local act = action(weaponName)
+		if act == "Hammer" then
+			playSound(character, WeaponSounds.Reload[weaponName] or WeaponSounds.Reload.SixShooter, d * 0.15, move)
+		elseif act == "FallingBlock" or act == "RollingBlock" then
+			playSound(character, WeaponSounds.Lever, d * 0.05, move)
+			playSound(character, WeaponSounds.Reload[weaponName], d * 0.45, move)
+			playSound(character, WeaponSounds.Lever, d * 0.72, move)
+			playSound(character, WeaponSounds.Hammer, if act == "FallingBlock" then d * 0.88 else d * 0.08, move)
 		else
 			if weaponName == "Rifle" then
 				playSound(character, WeaponSounds.Bolt, d * 0.03, move)
@@ -691,6 +800,8 @@ function CombatAnimation.Play(character: Model, weaponName: string, style: strin
 				playSound(character, WeaponSounds.Bolt, d * 0.86, move)
 			elseif weaponName == "Shotgun" then
 				playSound(character, WeaponSounds.Pump, d * 0.82, move)
+			elseif weaponName == "Winchester" then
+				playSound(character, WeaponSounds.Lever, d * 0.84, move)
 			end
 		end
 	else

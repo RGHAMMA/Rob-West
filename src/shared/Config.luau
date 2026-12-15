@@ -296,10 +296,30 @@ Config.Assets = {
 	-- Which store model each gun wears (WeaponLooks). Remove a line to go back
 	-- to the block gun.
 	WeaponSkins = {
-		SixShooter = "Revolver",
+		SixShooter = "SingleAction", -- was the "Revolver" store model
 		Rifle = "Repeater",
 		Shotgun = "Shotgun",
 		DoubleBarrel = "DoubleBarrelShotgun",
+		Winchester = "Winchester",
+		Sharps = "Sharps",
+		RollingBlock = "RollingBlock",
+		LeMat = "LeMat",
+		Dragoon = "Dragoon",
+	},
+	-- Skins for the Blender guns (assets/guns). Tier 1 is the craftable gun
+	-- (the texture that comes inside its .fbx); tiers 2 and 3 are bought later.
+	-- Paste each uploaded image's id as "rbxassetid://<id>"; empty = not
+	-- uploaded yet (the gun keeps its tier 1 look). Admin: gunskin <weapon> <1-3>.
+	GunSkins = {
+		TierNames = { "Standard", "Nickel & Ivory", "Gilded" },
+		Images = {
+			SingleAction = { [1] = "", [2] = "", [3] = "" },
+			Winchester = { [1] = "", [2] = "", [3] = "" },
+			Sharps = { [1] = "", [2] = "", [3] = "" },
+			RollingBlock = { [1] = "", [2] = "", [3] = "" },
+			LeMat = { [1] = "", [2] = "", [3] = "" },
+			Dragoon = { [1] = "", [2] = "", [3] = "" },
+		},
 	},
 	-- Guns whose block iron sights stay visible over the store model.
 	ShowSights = { Rifle = true },
@@ -568,9 +588,13 @@ Config.Weapons = {
 		TracerColor = Color3.fromRGB(150, 110, 70),
 		TracerThickness = 0.15,
 	},
+	-- The Single Action (Colt-style revolver) is the base gun. Its id stays
+	-- "SixShooter" so saves, NPC guns and admin commands keep working.
 	SixShooter = {
-		DisplayName = "Six-shooter",
+		DisplayName = "Single Action",
 		Kind = "Ranged",
+		Model = "SingleAction", -- Blender model measurements (GunModels)
+		Action = "Hammer", -- thumb the hammer back between shots
 		Damage = 16,
 		Range = 160,
 		-- Damage falls off gradually: full damage up to FalloffStart studs, then
@@ -581,7 +605,7 @@ Config.Weapons = {
 		-- 6 shots, then a reload (no ammo to carry, just the wait)
 		MagazineSize = 6,
 		ReloadSeconds = 2,
-		Cooldown = 0.3,
+		Cooldown = 0.6, -- the wait while the hammer is cocked for the next shot
 		SpreadDegrees = 0.6, -- quick at mid range
 		TracerColor = Color3.fromRGB(255, 230, 140),
 	},
@@ -672,10 +696,122 @@ Config.Weapons = {
 		CraftCost = { Gold = 30, Meat = 15, Hide = 15, Gunpowder = 30 },
 		RequiresTier = 2,
 	},
+
+	-- The Blender guns (assets/guns). Model = their measurements in GunModels
+	-- (sights, moving parts); the look comes from the store model named in
+	-- Config.Assets.WeaponSkins, and its skin tier from Config.Assets.GunSkins.
+	-- Action = how it's worked between shots and on reload (CombatAnimation):
+	--   Hammer: revolver, thumb the hammer back.  Lever: lever-action repeater.
+	--   FallingBlock / RollingBlock: single-shot breech-loaders, reloaded after every shot.
+	Winchester = {
+		DisplayName = "Winchester",
+		Kind = "Ranged",
+		Model = "Winchester",
+		Action = "Lever",
+		Damage = 28,
+		Range = 350,
+		FalloffStart = 120,
+		FalloffEnd = 300,
+		MinDamageFraction = 0.5,
+		MagazineSize = 8, -- rounds pushed in through the side gate one at a time
+		ReloadSeconds = 3.4,
+		Cooldown = 0.75, -- working the lever
+		SpreadDegrees = 0.35,
+		TracerColor = Color3.fromRGB(255, 240, 180),
+		CraftableBy = { "Warriors", "Settlers", "Outlaws" },
+		CraftCost = { Gold = 40, Meat = 20, Hide = 20, Gunpowder = 40 },
+		RequiresTier = 3,
+	},
+	-- Snipers: one round at a time, hit very hard and very far. Scopes come later
+	-- (Attachments lists what can be fitted; GunModels has the ScopeMount spot).
+	Sharps = {
+		DisplayName = "Sharps Rifle",
+		Kind = "Ranged",
+		Model = "Sharps",
+		Action = "FallingBlock",
+		Sniper = true,
+		Attachments = { "Scope" },
+		Damage = 85,
+		Range = 700,
+		FalloffStart = 350,
+		FalloffEnd = 700,
+		MinDamageFraction = 0.7,
+		MagazineSize = 1, -- reload after every shot
+		ReloadSeconds = 2.4,
+		Cooldown = 0.5,
+		SpreadDegrees = 0.1,
+		TracerColor = Color3.fromRGB(255, 250, 220),
+		CraftableBy = { "Warriors", "Settlers" },
+		CraftCost = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60 },
+		RequiresTier = 4,
+	},
+	RollingBlock = {
+		DisplayName = "Rolling Block",
+		Kind = "Ranged",
+		Model = "RollingBlock",
+		Action = "RollingBlock",
+		Sniper = true,
+		Attachments = { "Scope" },
+		Damage = 80, -- a touch lighter than the Sharps, but quicker to reload
+		Range = 700,
+		FalloffStart = 350,
+		FalloffEnd = 700,
+		MinDamageFraction = 0.7,
+		MagazineSize = 1,
+		ReloadSeconds = 2.0,
+		Cooldown = 0.5,
+		SpreadDegrees = 0.12,
+		TracerColor = Color3.fromRGB(255, 250, 220),
+		CraftableBy = { "Warriors", "Outlaws" },
+		CraftCost = { Gold = 60, Meat = 30, Hide = 30, Gunpowder = 60 },
+		RequiresTier = 4,
+	},
+	LeMat = {
+		DisplayName = "LeMat Revolver",
+		Kind = "Ranged",
+		Model = "LeMat",
+		Action = "Hammer",
+		Damage = 5, -- per pellet
+		Pellets = 5, -- 25 if they all hit
+		Range = 120,
+		FalloffStart = 55, -- drops off a little sooner than the Single Action (70 / 120)
+		FalloffEnd = 105,
+		MinDamageFraction = 0.45,
+		MagazineSize = 9, -- the LeMat's big nine-shot cylinder
+		ReloadSeconds = 3,
+		Cooldown = 0.75,
+		SpreadDegrees = 1.8, -- a tight spread
+		TracerColor = Color3.fromRGB(255, 220, 130),
+		CraftableBy = { "Settlers", "Outlaws" },
+		CraftCost = { Gold = 35, Meat = 18, Hide = 18, Gunpowder = 35 },
+		RequiresTier = 3,
+	},
+	Dragoon = {
+		DisplayName = "Dragoon",
+		Kind = "Ranged",
+		Model = "Dragoon",
+		Action = "Hammer",
+		Damage = 34, -- heavy and powerful, about twice the Single Action
+		Range = 180,
+		FalloffStart = 80,
+		FalloffEnd = 150,
+		MinDamageFraction = 0.5,
+		MagazineSize = 6,
+		ReloadSeconds = 3,
+		Cooldown = 1.1, -- slow: a big hammer to haul back
+		SpreadDegrees = 0.8,
+		TracerColor = Color3.fromRGB(255, 225, 135),
+		CraftableBy = { "Settlers", "Outlaws" },
+		CraftCost = { Gold = 40, Meat = 20, Hide = 20, Gunpowder = 40 },
+		RequiresTier = 3,
+	},
 }
 
 -- Order weapons are listed in the Weapons menu
-Config.CraftableWeaponOrder = { "Tomahawk", "Spear", "Axe", "Shotgun", "DoubleBarrel", "Rifle" }
+Config.CraftableWeaponOrder = {
+	"Tomahawk", "Spear", "Axe", "Shotgun", "DoubleBarrel", "Rifle",
+	"LeMat", "Dragoon", "Winchester", "Sharps", "RollingBlock",
+}
 
 -- Upgrading your base to tier 2 gives you your faction's signature weapon for free
 Config.TierRewards = {
