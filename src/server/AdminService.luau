@@ -153,6 +153,20 @@ local function match(typed: string?, names: { string }): string?
 	return found
 end
 
+-- A faction typed by what players see ("braves") or by its id in the code
+-- ("warriors"): either way gives the id.
+local function matchFaction(typed: string?): string?
+	local byName = {}
+	local names = {}
+	for _, id in Config.FactionOrder do
+		local shown = Config.Factions[id].DisplayName
+		byName[shown] = id
+		table.insert(names, shown)
+	end
+	local shown = match(typed, names)
+	return if shown then byName[shown] else match(typed, Config.FactionOrder)
+end
+
 local function findPlayer(typed: string?): Player?
 	if not typed or typed == "" then
 		return nil
@@ -215,7 +229,7 @@ local function buildPlaces()
 	end)
 	for _, faction in Config.FactionOrder do
 		-- The middle of each faction's spawn area (its camp).
-		addPlace(faction, function()
+		addPlace(Config.Factions[faction].DisplayName, function() -- "Braves", "Settlers", "Outlaws"
 			return Config.Factions[faction].Center
 		end)
 	end
@@ -288,7 +302,7 @@ local function buildPlaces()
 		end)
 	end
 	addPlace("GameTrail", function()
-		return PropertyService.SitePosition("GameTrail", "Warrior")
+		return PropertyService.SitePosition("GameTrail", "Braves")
 	end)
 	addPlace("RichGameTrail", function()
 		return PropertyService.SitePosition("GameTrail", "buffalo")
@@ -463,10 +477,10 @@ add("wildhorse", "wildhorse [breed] [count]", "Spawn wild horses in front of you
 	return true, `Spawned {n} wild horse{if n == 1 then "" else "s"}.`
 end)
 
-add("bot", "bot <warriors|settlers|outlaws> [count]", "Spawn faction bots in front of you (they fight other factions)", function(player, args)
-	local faction = match(args[1], Config.FactionOrder)
+add("bot", "bot <braves|settlers|outlaws> [count]", "Spawn faction bots in front of you (they fight other factions)", function(player, args)
+	local faction = matchFaction(args[1])
 	if not faction then
-		return false, "Which faction? Warriors, Settlers or Outlaws."
+		return false, "Which faction? Braves, Settlers or Outlaws."
 	end
 	local n = count(args[2])
 	local root = rootOf(player)
@@ -476,13 +490,13 @@ add("bot", "bot <warriors|settlers|outlaws> [count]", "Spawn faction bots in fro
 	for i = 1, n do
 		BotService.AdminSpawn(faction, spotInFront(root, 16 + i * 3) + Vector3.new(0, 3, 0))
 	end
-	return true, `Spawned {n} {faction} bot{if n == 1 then "" else "s"}.`
+	return true, `Spawned {n} {Config.Factions[faction].DisplayName} bot{if n == 1 then "" else "s"}.`
 end, { "bots" })
 
-add("outfits", "outfits <warriors|settlers|outlaws>", "Spawn one bot in each of a faction's outfits, in a row in front of you", function(player, args)
-	local faction = match(args[1], Config.FactionOrder)
+add("outfits", "outfits <braves|settlers|outlaws>", "Spawn one bot in each of a faction's outfits, in a row in front of you", function(player, args)
+	local faction = matchFaction(args[1])
 	if not faction then
-		return false, "Which faction? Warriors, Settlers or Outlaws."
+		return false, "Which faction? Braves, Settlers or Outlaws."
 	end
 	local root = rootOf(player)
 	if not root then
@@ -1133,11 +1147,11 @@ local function nearestWagon(player: Player): (Model?, string?)
 	return wagon, nil
 end
 
-add("wagontrade", "wagontrade", "Jump next to the nearest supply wagon and open its trade window (Settlers and Warriors only)", function(player)
+add("wagontrade", "wagontrade", "Jump next to the nearest supply wagon and open its trade window (Settlers and Braves only)", function(player)
 	local faction = player:GetAttribute("Faction")
 	local trade = faction and Config.Wagons.Trade[faction]
 	if not trade then
-		return false, `{faction or "You"} can't trade with wagons. Try 'faction settlers' or 'faction warriors'.`
+		return false, `{faction or "You"} can't trade with wagons. Try 'faction settlers' or 'faction braves'.`
 	end
 	local wagon, problem = nearestWagon(player)
 	if not wagon then
@@ -1341,15 +1355,15 @@ add("heal", "heal", "Full health", function(player)
 	return true, "Healed."
 end)
 
-add("faction", "faction <warriors|settlers|outlaws>", "Switch faction (you respawn)", function(player, args)
-	local faction = match(args[1], Config.FactionOrder)
+add("faction", "faction <braves|settlers|outlaws>", "Switch faction (you respawn)", function(player, args)
+	local faction = matchFaction(args[1])
 	if not faction then
-		return false, "Which faction? Warriors, Settlers or Outlaws."
+		return false, "Which faction? Braves, Settlers or Outlaws."
 	end
 	LawService.ClearWanted(player)
 	FactionService.Join(player, faction)
 	player:LoadCharacter()
-	return true, `You're a {faction} now. (A base from your old faction stays where it was.)`
+	return true, `You're one of the {Config.Factions[faction].DisplayName} now. (A base from your old faction stays where it was.)`
 end)
 
 add("cosmetic", "cosmetic <name>", "Give yourself a cosmetic (" .. table.concat(keys(Config.Cosmetics), ", ") .. ")", function(player, args)

@@ -342,24 +342,56 @@ local function buildTerrain()
 	buildCrater(terrain)
 end
 
-local function buildEdgeWalls(map: Folder)
-	local b = Config.Map.Bounds
-	local width, depth = b.MaxX - b.MinX, b.MaxZ - b.MinZ
-	local midX, midZ = (b.MinX + b.MaxX) / 2, (b.MinZ + b.MaxZ) / 2
-	for _, wall in {
-		{ Vector3.new(2, 400, depth), Vector3.new(b.MinX, 150, midZ) },
-		{ Vector3.new(2, 400, depth), Vector3.new(b.MaxX, 150, midZ) },
-		{ Vector3.new(width, 400, 2), Vector3.new(midX, 150, b.MinZ) },
-		{ Vector3.new(width, 400, 2), Vector3.new(midX, 150, b.MaxZ) },
-	} do
-		Parts.Block({
-			Name = "EdgeWall",
-			Size = wall[1],
-			Position = wall[2],
-			Transparency = 1,
-			Parent = map,
-		})
+-- The invisible walls round the map's edge. Roblox caps a part at 2,048 studs
+-- long, so one part per side (as before) only covered the middle of each side
+-- and left the corners open. Each side is now a row of shorter pieces that run
+-- past the corners. They're one Persistent model, so every player always has
+-- them, however far away the nearest piece's centre is.
+local function buildEdgeWalls(map: Instance)
+	for _, child in map:GetChildren() do
+		if child.Name == "EdgeWall" or child.Name == "EdgeWalls" then
+			child:Destroy() -- old single-part walls, or an older version of these
+		end
 	end
+	local W = Config.Map.EdgeWalls
+	local b = Config.Map.Bounds
+	local model = Instance.new("Model")
+	model.Name = "EdgeWalls"
+	model:SetAttribute("Version", W.Version)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	local height = W.Top - W.Bottom
+	local midY = (W.Top + W.Bottom) / 2
+	local t = W.Thickness
+	-- one side: from `from` to `to` along it, at `fixed` across it (outside the edge)
+	local function side(alongX: boolean, from: number, to: number, fixed: number)
+		local length = to - from
+		local count = math.max(1, math.ceil(length / W.PieceLength))
+		local piece = length / count
+		for i = 0, count - 1 do
+			local centre = from + piece * (i + 0.5)
+			local size = piece + t -- a little overlap between pieces
+			Parts.Block({
+				Name = "EdgeWall",
+				Size = if alongX then Vector3.new(size, height, t) else Vector3.new(t, height, size),
+				Position = if alongX then Vector3.new(centre, midY, fixed) else Vector3.new(fixed, midY, centre),
+				Transparency = 1,
+				CastShadow = false,
+				Parent = model,
+			})
+		end
+	end
+	-- each wall stands just outside the edge and runs a wall's thickness past both corners
+	side(true, b.MinX - t, b.MaxX + t, b.MinZ - t / 2) -- north
+	side(true, b.MinX - t, b.MaxX + t, b.MaxZ + t / 2) -- south
+	side(false, b.MinZ - t, b.MaxZ + t, b.MinX - t / 2) -- west
+	side(false, b.MinZ - t, b.MaxZ + t, b.MaxX + t / 2) -- east
+	model.Parent = map
+end
+
+-- True if the saved map's edge walls are missing or older than Config.Map.EdgeWalls.Version.
+local function edgeWallsOutOfDate(map: Instance): boolean
+	local walls = map:FindFirstChild("EdgeWalls")
+	return walls == nil or walls:GetAttribute("Version") ~= Config.Map.EdgeWalls.Version
 end
 
 ---------------------------------------------------------------------------
@@ -1502,6 +1534,9 @@ function MapBuilder.Build()
 		local layout = existing:GetAttribute("MapLayout") or "Classic"
 		local sameLayout = layout == Config.Map.Layout
 		if sameLayout and (version == Config.Map.LayoutVersion or existing:GetAttribute("KeepCustomMap") == true) then
+			if edgeWallsOutOfDate(existing) then
+				buildEdgeWalls(existing) -- a kept map gets the latest edge walls by itself
+			end
 			if existing:GetAttribute("SceneryVersion") ~= Config.Map.SceneryVersion then
 				MapBuilder.RefreshScenery()
 			elseif MapBuilder.HorizonOutOfDate() then

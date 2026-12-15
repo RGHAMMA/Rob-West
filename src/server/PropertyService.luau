@@ -62,7 +62,7 @@ PropertyService.Destroyed = destroyedEvent.Event
 type Site = {
 	Kind: string,
 	Key: string,
-	Name: string, -- "East trail", "North Diggings", "Warrior Lands"
+	Name: string, -- "East trail", "North Diggings", "Braves' Lands"
 	CFrame: CFrame, -- where the model goes (on the ground, facing the right way)
 	Sign: BasePart,
 	Label: TextLabel,
@@ -991,7 +991,7 @@ local function buildSites()
 				gui.Size = UDim2.fromOffset(300, 96)
 				label = gui:FindFirstChildOfClass("TextLabel") :: TextLabel
 			end
-			newSite("GameTrail", `Trail_{i}`, if rich then "buffalo range" else "Warrior Lands", cf, sign :: BasePart, label, rich)
+			newSite("GameTrail", `Trail_{i}`, if rich then "buffalo range" else Config.Factions.Warriors.AreaName, cf, sign :: BasePart, label, rich)
 		end
 	end
 

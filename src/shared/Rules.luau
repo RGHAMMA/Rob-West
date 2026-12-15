@@ -23,7 +23,7 @@ end
 function Rules.GetCounts(): { [string]: number }
 	local counts = {}
 	for _, name in Config.FactionOrder do
-		local team = Teams:FindFirstChild(name)
+		local team = Teams:FindFirstChild(Config.Factions[name].DisplayName)
 		counts[name] = if team and team:IsA("Team") then #team:GetPlayers() else 0
 	end
 	return counts

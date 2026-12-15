@@ -123,9 +123,25 @@ local function moveVector(): Vector3
 		controls = if ok then module else false
 	end
 	if controls then
-		return controls:GetMoveVector()
+		local ok, vector = pcall(function()
+			return controls:GetMoveVector()
+		end)
+		if ok and typeof(vector) == "Vector3" and vector.Magnitude > 0.05 then
+			return vector
+		end
 	end
-	return Vector3.zero
+	-- fallback: read WASD / the arrow keys straight from the keyboard
+	if UserInputService:GetFocusedTextBox() then
+		return Vector3.zero
+	end
+	local function down(a: Enum.KeyCode, b: Enum.KeyCode): number
+		return if UserInputService:IsKeyDown(a) or UserInputService:IsKeyDown(b) then 1 else 0
+	end
+	return Vector3.new(
+		down(Enum.KeyCode.D, Enum.KeyCode.Right) - down(Enum.KeyCode.A, Enum.KeyCode.Left),
+		0,
+		down(Enum.KeyCode.S, Enum.KeyCode.Down) - down(Enum.KeyCode.W, Enum.KeyCode.Up)
+	)
 end
 
 local function stopFlying()
@@ -155,7 +171,7 @@ local function startFlying(): (boolean, string)
 	local velocity = Ui.new("LinearVelocity", {
 		Name = "AdminFlyVelocity",
 		Attachment0 = attachment,
-		MaxForce = math.huge,
+		MaxForce = 1e7, -- plenty (an endless force can upset the physics)
 		RelativeTo = Enum.ActuatorRelativeTo.World,
 		VectorVelocity = Vector3.zero,
 		Parent = root,
@@ -164,7 +180,7 @@ local function startFlying(): (boolean, string)
 		Name = "AdminFlyOrientation",
 		Mode = Enum.OrientationAlignmentMode.OneAttachment,
 		Attachment0 = attachment,
-		MaxTorque = math.huge,
+		MaxTorque = 1e7,
 		Responsiveness = 60,
 		CFrame = root.CFrame.Rotation,
 		Parent = root,
@@ -255,7 +271,16 @@ local function runLocal(name: string, args: { string }): (boolean?, string?)
 			stopFlying()
 			return true, "Stopped flying."
 		end
-		return startFlying()
+		local ok, message = startFlying()
+		if ok then
+			-- Close the console so the keys fly you instead of typing into the
+			-- command bar (it used to stay open and swallow WASD, Space and
+			-- Shift, so you hovered in the flying pose and couldn't move).
+			panel.Visible = false
+			input:ReleaseFocus()
+			message ..= " (Console closed so your keys fly you: press ` to open it again.)"
+		end
+		return ok, message
 	elseif name == "noclip" then
 		setNoclip(not noclip)
 		return true, if noclip then "Noclip on: you walk through walls (and the ground, if you fly down)." else "Noclip off."
@@ -487,11 +512,11 @@ local function build()
 	addButton(spawnPage, "Wild Mustang", "wildhorse mustang")
 	addButton(spawnPage, "Wild Quarter Horse", "wildhorse quarterhorse")
 	addButton(spawnPage, "Wild Appaloosa", "wildhorse appaloosa")
-	addButton(spawnPage, "3 Warrior bots", "bot warriors 3")
+	addButton(spawnPage, "3 Braves bots", "bot braves 3")
 	addButton(spawnPage, "3 Settler bots", "bot settlers 3")
 	addButton(spawnPage, "3 Outlaw bots", "bot outlaws 3")
 	addButton(spawnPage, "Outlaw outfits", "outfits outlaws")
-	addButton(spawnPage, "Warrior outfits", "outfits warriors")
+	addButton(spawnPage, "Braves outfits", "outfits braves")
 	addButton(spawnPage, "Settler outfits", "outfits settlers")
 	addButton(spawnPage, "3 Bandits", "bandit 3")
 	addButton(spawnPage, "3 Ghost outlaws", "ghost 3")
@@ -596,7 +621,7 @@ local function build()
 	addButton(mePage, "Speed x4", "speed 4")
 	addButton(mePage, "Normal speed", "speed 1")
 	addButton(mePage, "Fly fast (200)", "fly 200")
-	addButton(mePage, "Join Warriors", "faction warriors")
+	addButton(mePage, "Join Braves", "faction braves")
 	addButton(mePage, "Join Settlers", "faction settlers")
 	addButton(mePage, "Join Outlaws", "faction outlaws")
 

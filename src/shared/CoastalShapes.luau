@@ -20,8 +20,8 @@
 	  - The wheat sea south of the lake, sagebrush flats down the middle, the
 	    Painted Desert in the east and the Red Rock Badlands (the Outlaws) in the
 	    south-east.
-	  - Creeks: Falls Creek and Snowmelt Run into the lake, Cedar Creek and
-	    Coyote Creek into the river.
+	  - Creeks: Falls Creek and Snowmelt Run into the lake, Cedar Creek (from
+	    Cedar Inlet, the Braves' cove) and Coyote Creek into the river.
 
 	Gameplay positions (camps, mines, depots, camps, trails, wharves) are in
 	Config's "Coastal map" section. This file is only the shapes.
@@ -620,6 +620,22 @@ return function(H: Helpers)
 	-- Creeks: narrow streams, a few studs of water (wade or swim across). Width is
 	-- bank to bank; Depth is the bed below the banks (the water's surface is 4 down).
 	-- They wind (meander); the mountain ones less, since they run in valleys.
+	-- Cedar Creek's lower reach, from the Braves' woods down to the river.
+	local cedarLower = meander(
+		smoothPath(pts({ { -1554, -1150 }, { -1250, -950 }, { -946, -714 }, { -640, -540 }, { -420, -420 }, { -310, -390 } }), 6),
+		48,
+		300,
+		1.3,
+		480 -- straight where the railway, the trail and the Braves' road cross it
+	)
+	-- Its upper reach: out of Cedar Inlet (the Braves' cove) to where the creek
+	-- used to start, so boats can paddle up the creek from the sea. Built on its
+	-- own so the lower reach keeps exactly the bends it had.
+	local cedarUpper = meander(smoothPath(pts({ { -1790, -1312 }, { -1715, -1252 }, { -1635, -1196 }, { -1554, -1150 } }), 6), 26, 240, 0.6, 120)
+	local cedarPoints = table.clone(cedarUpper)
+	table.remove(cedarPoints) -- (the same point as the lower reach's first)
+	table.move(cedarLower, 1, #cedarLower, #cedarPoints + 1, cedarPoints)
+
 	C.Creeks = {
 		{
 			Name = "Falls Creek",
@@ -637,13 +653,7 @@ return function(H: Helpers)
 			Name = "Cedar Creek",
 			Width = 20,
 			Depth = 9,
-			Points = meander(
-				smoothPath(pts({ { -1554, -1150 }, { -1250, -950 }, { -946, -714 }, { -640, -540 }, { -420, -420 }, { -310, -390 } }), 6),
-				48,
-				300,
-				1.3,
-				480 -- straight where the railway, the trail and the Warriors' road cross it
-			),
+			Points = cedarPoints,
 		},
 		{
 			Name = "Coyote Creek",

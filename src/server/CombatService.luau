@@ -133,7 +133,7 @@ local function applyHit(attacker: Player, target: Target, damage: number, kind: 
 			local last = wagonWarned[attacker]
 			if not last or os.clock() - last > 5 then
 				wagonWarned[attacker] = os.clock()
-				Notify.Send(attacker, `{faction} don't attack supply wagons. Press T next to one to trade.`, "error")
+				Notify.Send(attacker, `{Config.Factions[faction].DisplayName} don't attack supply wagons. Press T next to one to trade.`, "error")
 			end
 			return false
 		end
