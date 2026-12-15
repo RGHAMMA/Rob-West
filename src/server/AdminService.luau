@@ -845,6 +845,21 @@ add("rescenery", "rescenery", "Swap all the scenery for the latest: the forest a
 	return true, "Scenery refreshed. Every new tree can be chopped."
 end, { "refreshscenery", "scenery" })
 
+add("horizon", "horizon [on|off]", "Rebuild the backdrop past the map's edges (sea, forest, desert; coastal map only), or take it away with 'off' to compare how the game runs without it", function(_, args)
+	if not Config.Map.Horizon then
+		return false, "Only the Coastal map has a backdrop past its edges."
+	end
+	local word = string.lower(args[1] or "on")
+	local n = MapBuilder.SetHorizon(word ~= "off")
+	if n == nil then
+		return false, "There's no map."
+	end
+	if word == "off" then
+		return true, "The backdrop past the edges is gone until you run 'horizon' again (or the map is rebuilt)."
+	end
+	return true, `Rebuilt the backdrop past the edges: {n} parts.`
+end, { "backdrop" })
+
 local showingTraderSpots = false
 add("traderspots", "traderspots", "Show or hide where the future trader NPCs will stand in each building", function()
 	showingTraderSpots = not showingTraderSpots

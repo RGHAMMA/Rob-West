@@ -600,6 +600,38 @@ end
 -- The station: on the railway, at the point closest to town
 Landscape.StationDistance = Landscape.RailwayDistanceAlong(0, 0)
 
+-- A wagon route with FollowRailway runs beside the track (Config.Wagons.Routes):
+-- its Start and Via are worked out here, Offset studs to the town side of the
+-- rails (east of them going south, north of them going east), from where the
+-- track comes onto the map to the point on it nearest Until. From there it heads
+-- straight for End. The flattened strip for the rails and the trail together
+-- make the gap through the mountains wide enough for both.
+for _, route in Config.Wagons.Routes do
+	local follow = route.FollowRailway
+	if not follow then
+		continue
+	end
+	local from = 0
+	while from < Landscape.RailwayLength do
+		local q = Landscape.RailwayAt(from)
+		if Landscape.InBounds(q.X, q.Z, (follow.EdgeMargin or 15) + follow.Offset) then
+			break
+		end
+		from += 4
+	end
+	local to = Landscape.RailwayDistanceAlong(follow.Until.X, follow.Until.Z)
+	local spacing = follow.Spacing or 40
+	local path = {}
+	local d = from
+	while d <= to do
+		local q, dir = Landscape.RailwayAt(d)
+		table.insert(path, q + Vector3.new(dir.Z, 0, -dir.X) * follow.Offset)
+		d += spacing
+	end
+	route.Start = table.remove(path, 1)
+	route.Via = path
+end
+
 -- Roads: dirt roads from town to each faction's camp, and the wagon trails off each side of the map.
 -- The faction roads leave from whichever end of the town's main street faces the camp.
 Landscape.Roads = {}
@@ -797,8 +829,8 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 	if Coast then
 		for _, creek in Landscape.Creeks do
 			local points = creek.Points
-			for i = 1, #points - 1, 2 do
-				local a, b = points[i], points[math.min(#points, i + 2)]
+			for i = 1, #points - 1, 4 do -- (the points are about 12 studs apart)
+				local a, b = points[i], points[math.min(#points, i + 4)]
 				if math.min(a.Z, b.Z) < Coast.MountainFootZ((a.X + b.X) / 2) + 350 then
 					table.insert(l, { A = a, B = b, HalfWidth = creek.Width / 2 + 8 })
 				end

@@ -106,15 +106,38 @@ return function(H: Helpers)
 	local SOUTH = {
 		{ -2800, 1550 }, { -2300, 1600 }, { -2000, 1760 }, { -1700, 1800 }, { -1300, 1900 }, { -900, 1980 },
 		{ -700, 2080 }, { -620, 2160 }, { -500, 2050 }, { -350, 1980 }, { -150, 1960 }, { 0, 2010 },
-		{ 200, 1960 }, { 500, 1930 }, { 800, 1900 }, { 1100, 1880 }, { 1250, 1820 }, { 1300, 1760 },
-		{ 1380, 1830 }, { 1650, 1930 }, { 2000, 1990 }, { 2300, 1960 }, { 2800, 1980 },
+		{ 200, 1960 }, { 500, 1930 }, { 800, 1900 }, { 1100, 1880 }, { 1250, 1880 }, { 1400, 1890 },
+		{ 1650, 1930 }, { 2000, 1990 }, { 2300, 1960 }, { 2800, 1980 },
 	}
-	-- Cedar Inlet: a bay cut into the Warrior Lands (two overlapping ovals; the
-	-- second one opens it to the sea).
+	-- Smuggler's Cove: a round, sheltered bay behind the badlands coast, ringed
+	-- by rock outcrops. A narrow channel between two rocky headlands lets the
+	-- sea in, and from the land the only way down to the cove's beach is a
+	-- slot through the rocks on its north side. Basin = the water; Walls = the
+	-- ring the rocks stand on; PassageAngle = where the slot through them is
+	-- (radians round the ring, -pi/2 = due north).
+	C.Cove = {
+		Name = "Smuggler's Cove",
+		X = 1320,
+		Z = 1680,
+		Basin = { RX = 125, RZ = 92 },
+		Walls = { RX = 225, RZ = 168 },
+		PassageAngle = -math.pi / 2 - 0.25,
+		PassageWidth = 18, -- studs of open ground between the rocks
+		Channel = { { 1318, 1790 }, { 1322, 1850 }, { 1328, 1910 }, { 1334, 1975 } }, -- out to sea
+		ChannelWidth = 54,
+	}
+
+	-- Bays cut into the land: ovals that are sea. Cedar Inlet (two overlapping
+	-- ovals; the second opens it to the sea), then Smuggler's Cove's basin and
+	-- the narrow channel out of it (a chain of thin ovals).
 	C.Inlets = {
 		{ X = -1880, Z = -1340, RX = 170, RZ = 90 },
 		{ X = -2070, Z = -1335, RX = 140, RZ = 68 },
+		{ X = C.Cove.X, Z = C.Cove.Z, RX = C.Cove.Basin.RX, RZ = C.Cove.Basin.RZ },
 	}
+	for _, q in C.Cove.Channel do
+		table.insert(C.Inlets, { X = q[1], Z = q[2], RX = C.Cove.ChannelWidth / 2, RZ = 44 })
+	end
 
 	local function lerpList(list: { { number } }, q: number): number
 		if q <= list[1][1] then
@@ -257,10 +280,15 @@ return function(H: Helpers)
 			for i = 0, 96 do
 				local a = i / 96 * math.pi * 2
 				local q = p(e.X + math.cos(a) * e.RX, e.Z + math.sin(a) * e.RZ)
-				-- the part of this oval that's inside the other one (or the open sea) isn't shore
-				local other = C.Inlets[3 - k]
-				local u, v = (q.X - other.X) / other.RX, (q.Z - other.Z) / other.RZ
-				if u * u + v * v < 1 or q.X < C.CoastX(q.Z) then
+				-- the part of this oval that's inside another one (or the open sea) isn't shore
+				local wet = q.X < C.CoastX(q.Z) or q.Z > C.CoastZ(q.X)
+				for j, other in C.Inlets do
+					if j ~= k then
+						local u, v = (q.X - other.X) / other.RX, (q.Z - other.Z) / other.RZ
+						wet = wet or u * u + v * v < 1
+					end
+				end
+				if wet then
 					if #ring > 1 then
 						for j = 1, #ring - 1 do
 							addSegment(mainIndex, ring[j].X, ring[j].Z, ring[j + 1].X, ring[j + 1].Z)
@@ -461,6 +489,13 @@ return function(H: Helpers)
 		return x + wx, z + wz
 	end
 
+	-- How far round Smuggler's Cove (x, z) is: under 1 inside its ring of rocks.
+	local function coveRing(x: number, z: number): number
+		local cove = C.Cove
+		local u, v = (x - cove.X) / cove.Walls.RX, (z - cove.Z) / cove.Walls.RZ
+		return math.sqrt(u * u + v * v)
+	end
+
 	-- The biome before the beach is worked in.
 	local function inlandBiome(x: number, z: number): string
 		local wx, wz = warp(x, z)
@@ -503,6 +538,10 @@ return function(H: Helpers)
 			end
 			return biome
 		end
+		-- the cove's sheltered beach, inside its rocks
+		if coveRing(x, z) < 0.8 then
+			return "Beach"
+		end
 		biome = inlandBiome(x, z)
 		if land < C.BeachWidth and BEACHABLE[biome] then
 			return "Beach"
@@ -542,22 +581,80 @@ return function(H: Helpers)
 		},
 	}
 
+	--[[
+		Makes a creek wind about instead of running straight: walks the line
+		every 12 studs and swings it from side to side by up to `swing` studs,
+		two waves mixed so the bends aren't all the same. The swing fades out
+		near both ends, so the source and the mouth stay where they are; over
+		`calm` studs before the mouth (default 180) it runs straighter.
+	]]
+	local function meander(points: { Vector3 }, swing: number, wavelength: number, seed: number, calm: number?): { Vector3 }
+		local lengths = { 0 }
+		for i = 2, #points do
+			lengths[i] = lengths[i - 1] + (points[i] - points[i - 1]).Magnitude
+		end
+		local total = lengths[#points]
+		local count = math.max(2, math.floor(total / 12))
+		local out = {}
+		local i = 1
+		for k = 0, count do
+			local s = total * k / count
+			while i < #points - 1 and lengths[i + 1] < s do
+				i += 1
+			end
+			local a, b = points[i], points[i + 1]
+			local t = math.clamp((s - lengths[i]) / math.max(lengths[i + 1] - lengths[i], 0.001), 0, 1)
+			-- sideways, from the line's direction a little either side (smoother than one segment's)
+			local back, ahead = points[math.max(1, i - 2)], points[math.min(#points, i + 3)]
+			local dir = (ahead - back).Unit
+			local side = Vector3.new(-dir.Z, 0, dir.X)
+			local fade = math.clamp(math.min(s / 180, (total - s) / (calm or 180)), 0, 1)
+			fade = fade * fade * (3 - 2 * fade)
+			local phase = s / wavelength * math.pi * 2
+			local wave = (math.sin(phase + seed) + 0.35 * math.sin(phase * 2.3 + seed * 1.7)) / 1.35
+			table.insert(out, a:Lerp(b, t) + side * swing * fade * wave)
+		end
+		return out
+	end
+
 	-- Creeks: narrow streams, a few studs of water (wade or swim across). Width is
 	-- bank to bank; Depth is the bed below the banks (the water's surface is 4 down).
+	-- They wind (meander); the mountain ones less, since they run in valleys.
 	C.Creeks = {
-		{ Name = "Falls Creek", Width = 16, Depth = 8, Points = smoothPath(pts({ { -150, -2330 }, { -50, -2050 }, { 60, -1880 }, { 140, -1720 } }), 6) },
-		{ Name = "Snowmelt Run", Width = 16, Depth = 8, Points = smoothPath(pts({ { 1250, -2180 }, { 1050, -2000 }, { 900, -1850 }, { 720, -1690 } }), 6) },
+		{
+			Name = "Falls Creek",
+			Width = 16,
+			Depth = 8,
+			Points = meander(smoothPath(pts({ { -150, -2330 }, { -50, -2050 }, { 60, -1880 }, { 140, -1720 } }), 6), 22, 320, 0.4),
+		},
+		{
+			Name = "Snowmelt Run",
+			Width = 16,
+			Depth = 8,
+			Points = meander(smoothPath(pts({ { 1250, -2180 }, { 1050, -2000 }, { 900, -1850 }, { 720, -1690 } }), 6), 22, 320, 2.1),
+		},
 		{
 			Name = "Cedar Creek",
 			Width = 20,
 			Depth = 9,
-			Points = smoothPath(pts({ { -1554, -1150 }, { -1250, -950 }, { -946, -714 }, { -640, -540 }, { -420, -420 }, { -310, -390 } }), 6),
+			Points = meander(
+				smoothPath(pts({ { -1554, -1150 }, { -1250, -950 }, { -946, -714 }, { -640, -540 }, { -420, -420 }, { -310, -390 } }), 6),
+				48,
+				300,
+				1.3,
+				480 -- straight where the railway, the trail and the Warriors' road cross it
+			),
 		},
 		{
 			Name = "Coyote Creek",
 			Width = 20,
 			Depth = 9,
-			Points = smoothPath(pts({ { 820, 120 }, { 650, 380 }, { 450, 720 }, { 250, 930 }, { -50, 1040 }, { -350, 1060 }, { -560, 1020 }, { -600, 1010 } }), 6),
+			Points = meander(
+				smoothPath(pts({ { 820, 120 }, { 650, 380 }, { 450, 720 }, { 250, 930 }, { -50, 1040 }, { -350, 1060 }, { -560, 1020 }, { -600, 1010 } }), 6),
+				50,
+				300,
+				4.0
+			),
 		},
 	}
 
@@ -719,6 +816,10 @@ return function(H: Helpers)
 			})
 		end
 		for x = -120, 2560, 120 do
+			-- (not round Smuggler's Cove: its own rocks are there)
+			if math.abs(x - C.Cove.X) < C.Cove.Walls.RX + 120 then
+				continue
+			end
 			table.insert(C.EdgeHills, {
 				X = x + rng:NextNumber(-25, 25),
 				Z = C.CoastZ(x) - rng:NextNumber(70, 110),
@@ -749,6 +850,92 @@ return function(H: Helpers)
 		rock("Butte", 1450, 2700, 34, 80, "Twin Sisters"),
 		rock("Butte", 1620, 2780, 32, 70),
 	}
+
+	-- Smuggler's Cove: a wall of red rock outcrops round the cove, two rocky
+	-- headlands along the channel out to sea with a few sea stacks off its
+	-- mouth, and the slot through the rocks on the land side (PassageAngle).
+	do
+		local cove = C.Cove
+		local W = cove.Walls
+		local rng = Random.new(1760)
+		local centre = p(cove.X, cove.Z)
+		local slotDir = Vector3.new(math.cos(cove.PassageAngle) * W.RX, 0, math.sin(cove.PassageAngle) * W.RZ).Unit
+		-- the channel as a line, from the basin out past the coast
+		local channel = {}
+		for _, q in cove.Channel do
+			table.insert(channel, p(q[1], q[2]))
+		end
+		local function channelDistance(x: number, z: number): number
+			local best = math.huge
+			for i = 1, #channel - 1 do
+				best = math.min(best, segmentDistance(x, z, channel[i].X, channel[i].Z, channel[i + 1].X, channel[i + 1].Z))
+			end
+			return best
+		end
+		-- how far (x, z) is to the side of the slot's line (out from the middle of the cove)
+		local function slotDistance(x: number, z: number): number
+			local d = Vector3.new(x - cove.X, 0, z - cove.Z)
+			if d:Dot(slotDir) < 0 then
+				return math.huge
+			end
+			return (d - slotDir * d:Dot(slotDir)).Magnitude
+		end
+		-- a butte's body reaches about 1.1 times its radius
+		local function add(x: number, z: number, radius: number, height: number)
+			if slotDistance(x, z) < cove.PassageWidth / 2 + radius * 1.1 then
+				return
+			end
+			if channelDistance(x, z) < cove.ChannelWidth / 2 + radius * 1.1 then
+				return
+			end
+			table.insert(C.Rocks, rock("Butte", x, z, radius, height))
+		end
+		-- round the ring, a rock every 38 studs or so (they overlap into a wall)
+		local arc = 0
+		local last = nil
+		for i = 0, 720 do
+			local a = i / 720 * math.pi * 2
+			local q = p(cove.X + math.cos(a) * W.RX, cove.Z + math.sin(a) * W.RZ)
+			if last then
+				arc += (q - last).Magnitude
+			end
+			last = q
+			if arc >= 38 then
+				arc = 0
+				local jitter = rng:NextNumber(-8, 8)
+				local out = (q - centre).Unit
+				add(q.X + out.X * jitter, q.Z + out.Z * jitter, rng:NextNumber(24, 31), rng:NextNumber(42, 72))
+			end
+		end
+		-- a second row outside the ring either side of the slot, so it's a
+		-- narrow walk between the rocks and not just a gap
+		local side = Vector3.new(-slotDir.Z, 0, slotDir.X)
+		local gate = centre + Vector3.new(math.cos(cove.PassageAngle) * W.RX, 0, math.sin(cove.PassageAngle) * W.RZ)
+		for _, along in { -40, 0, 45, 85 } do
+			for _, s in { -1, 1 } do
+				local r = rng:NextNumber(24, 29)
+				local q = gate + slotDir * along + side * s * (cove.PassageWidth / 2 + r * 1.1 + 1)
+				add(q.X, q.Z, r, rng:NextNumber(46, 66))
+			end
+		end
+		-- the headlands along the channel, out into the sea, and sea stacks off its mouth
+		for i = 1, #channel - 1 do
+			local a, b = channel[i], channel[i + 1]
+			local dir = (b - a).Unit
+			local n = Vector3.new(-dir.Z, 0, dir.X)
+			for _, t in { 0, 0.5 } do
+				for _, s in { -1, 1 } do
+					local r = rng:NextNumber(22, 28)
+					local q = a:Lerp(b, t) + n * s * (cove.ChannelWidth / 2 + r * 1.1 + 2)
+					add(q.X, q.Z, r, rng:NextNumber(36, 58))
+				end
+			end
+		end
+		local mouth = channel[#channel]
+		for _, off in { { -95, 20, 20, 34 }, { 90, 35, 16, 26 }, { -60, 75, 12, 20 }, { 130, 70, 14, 24 } } do
+			add(mouth.X + off[1], mouth.Z + off[2], off[3], off[4])
+		end
+	end
 
 	-- Smoke Island's crater (MapBuilder digs it out of the volcano's top).
 	C.Crater = { X = 550, Z = 2900, Radius = 52, Floor = 64 }

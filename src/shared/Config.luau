@@ -1421,17 +1421,57 @@ if COASTAL then
 
 	local M = Config.Map
 	-- The coastal map's own layout number: bump it whenever the coastal layout changes.
-	M.LayoutVersion = 1
+	M.LayoutVersion = 2
 	M.Bounds = { MinX = -2520, MaxX = 2520, MinZ = -2520, MaxZ = 3240 } -- 5,040 x 5,760 studs (both divide by 180)
 	M.GroundSize = 5760 -- the longer side
 	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.
 	M.SafeZones = { { Name = "Port Landing", Center = p(0, 1940), Radius = 90 } }
+	-- The backdrop past the map's edges (Server/HorizonBuilder), so the world doesn't
+	-- just stop: endless sea off the coasts, a forest beyond the northern mountains
+	-- and the Painted Desert running on past the east edge. Nobody can get there (the
+	-- edge walls), so it's all cheap stand-ins with no collision, touch or shadows:
+	-- flat ground and sea, rounded tree crowns, dunes, mesas and a few big hills.
+	-- Where two backdrops meet they're blended: forest ends in a rocky headland into
+	-- the sea, desert in dunes and a sandy beach, forest and desert are split by a
+	-- mountain ridge, and desert and badlands by a few mesas.
+	M.Horizon = {
+		Version = 1, -- bump to rebuild just the backdrop on a kept map
+		Reach = 4000, -- how far past the edge it runs (the haze hides its far end)
+		-- What the dry land past each edge is. Wherever the edge is under water it's sea.
+		-- Desert next to the badlands takes their red colour.
+		Sides = { North = "Forest", West = "Forest", East = "Desert", South = "Desert" },
+		-- Tree crowns: this far apart near the edge, spreading out (and growing) further away
+		TreeSpacing = 46,
+		TreeSpacingGrowth = 0.14, -- extra studs of spacing per stud further out
+		TreeReach = 2200, -- crowns out to this far; past it only big forested hills
+		ForestHills = 16,
+		Dunes = 40,
+		Mesas = 14,
+		Looks = {
+			Sea = { Color = Color3.fromRGB(44, 88, 104), Material = Enum.Material.SmoothPlastic, Reflectance = 0.2 },
+			Forest = { Color = Color3.fromRGB(58, 86, 46), Material = Enum.Material.Grass },
+			Desert = { Color = Color3.fromRGB(222, 196, 140), Material = Enum.Material.Sand },
+			Badlands = { Color = Color3.fromRGB(186, 104, 64), Material = Enum.Material.Sandstone },
+			Beach = { Color = Color3.fromRGB(230, 210, 160), Material = Enum.Material.Sand },
+			Rock = { Color = Color3.fromRGB(104, 104, 94), Material = Enum.Material.Slate },
+			Peak = { Color = Color3.fromRGB(118, 112, 108), Material = Enum.Material.Slate },
+			Mesa = { Color = Color3.fromRGB(176, 96, 60), Material = Enum.Material.Sandstone },
+			Butte = { Color = Color3.fromRGB(196, 150, 100), Material = Enum.Material.Sandstone },
+		},
+		TreeColors = {
+			Color3.fromRGB(46, 74, 40),
+			Color3.fromRGB(56, 86, 44),
+			Color3.fromRGB(66, 96, 50),
+			Color3.fromRGB(52, 78, 52),
+			Color3.fromRGB(74, 100, 56),
+		},
+	}
 	-- Wharves and docks. Each is built on the shore nearest its spot, with a
 	-- pier out into the sea. Road = a dirt road from town.
 	M.Wharves = {
 		{ Key = "PortLanding", Name = "Port Landing", Position = p(0, 1940), Size = "Large", Road = true },
 		{ Key = "SettlerHarbor", Name = "Settler Harbor", Position = p(-1660, 1720) },
-		{ Key = "SmugglersCove", Name = "Smuggler's Cove", Position = p(1300, 1760) },
+		{ Key = "SmugglersCove", Name = "Smuggler's Cove", Position = p(1470, 1690) }, -- inside the cove (Shared/CoastalShapes)
 		{ Key = "CanoeLanding", Name = "Cedar Inlet canoe landing", Position = p(-1640, -1335), Size = "Small" },
 	}
 
@@ -1473,12 +1513,11 @@ if COASTAL then
 		{ Name = "Tumbleweed", Chance = 0.04 },
 		{ Name = "Wheat", Chance = 0.06, Patch = { 3, 6 }, Radius = 5 },
 	}
-	-- reeds (wheat), lone oaks and stunted spruce; the pools are in Shared/CoastalShapes
+	-- lone oaks and stunted spruce (no wheat in the swamp); the pools are in Shared/CoastalShapes
 	Sc.Biomes.Swamp = {
-		{ Name = "Wheat", Chance = 0.32, Patch = { 5, 10 }, Radius = 6 },
-		{ Name = "PrairieOak", Chance = 0.08 },
-		{ Name = "ShortSpruce", Chance = 0.06, Patch = { 1, 3 }, Radius = 18 },
-		{ Name = "FatSpruce", Chance = 0.03 },
+		{ Name = "PrairieOak", Chance = 0.1 },
+		{ Name = "ShortSpruce", Chance = 0.08, Patch = { 1, 3 }, Radius = 18 },
+		{ Name = "FatSpruce", Chance = 0.04 },
 	}
 	Sc.Biomes.WheatSea = { { Name = "Wheat", Chance = 0.4, Patch = { 6, 10 }, Radius = 7 } }
 	Sc.Biomes.Beach = {
@@ -1530,24 +1569,28 @@ if COASTAL then
 		p(-196, -561), p(-420, -70), p(-480, 930), p(-50, 985),
 	}
 
-	-- Mines: the Northern Diggings in the hill country, the Estuary Diggings in
-	-- the swamp, and two lone mountain mines. (No Eagle Rock Mine on this map.)
+	-- Mines: the Northern Diggings in the hill country, the Estuary Diggings east
+	-- of the river where the prairie, the badlands and the estuary swamp meet
+	-- (mostly on the prairie), and two lone mountain mines. (No Eagle Rock Mine on this map.)
 	Config.Mines.Areas = {
 		{ Key = "NorthDiggings", Name = "Northern Diggings", Center = p(-1600, -320), Radius = 160, Plots = 6, Hills = 7 },
-		{ Key = "SouthEastDiggings", Name = "Estuary Diggings", Center = p(-404, 1775), Radius = 150, Plots = 4, Hills = 7 },
+		{ Key = "SouthEastDiggings", Name = "Estuary Diggings", Center = p(-445, 1585), Radius = 150, Plots = 4, Hills = 7 },
 		{ Key = "WestMountainMine", Name = "Lost Cabin Mine", Center = p(-996, -2154), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 34 },
 		{ Key = "HiddenMine", Name = "Hidden Mine", Center = p(2046, -1760), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 34 },
 	}
 
 	-- Supply wagons: the East trail from the desert edge (toll booth sites) and
-	-- the North trail down through the mountain pass, west of the river, over
-	-- it and into town from the west. Via = the bends on the way into town.
+	-- the North trail, which runs alongside the railway (FollowRailway, Offset
+	-- studs to the town side of the rails) down through the mountain pass, west
+	-- of the river and over it beside the rail bridge, then leaves the track near
+	-- Until and heads into town. Its Start and Via are worked out in
+	-- Shared/Landscape from the railway, so moving the railway moves the trail.
 	Config.Wagons.Routes = {
 		{ Name = "East", Start = p(2500, -10), End = Vector3.new(26, 0, -2) },
 		{
 			Name = "North",
-			Start = p(-293, -2505),
-			Via = { p(-150, -2000), p(-50, -1564), p(-143, -989), p(-380, -640), p(-420, -300), p(-470, 330) },
+			Start = p(-366, -2505), -- replaced by the trail beside the railway
+			FollowRailway = { Offset = 38, Until = p(-250, 120), Spacing = 40 },
 			End = Vector3.new(-26, 0, 2),
 		},
 	}
