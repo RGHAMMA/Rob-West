@@ -28,7 +28,14 @@ local WeaponService = {}
 
 local owned: { [Player]: { [string]: boolean } } = {}
 
-local function makeTool(weaponName: string, starter: boolean): Tool
+-- Which skin tier a player's Blender gun wears (1 = standard). Tiers 2 and 3
+-- will be bought in game later; for now the admin command gunskin sets them.
+function WeaponService.SkinTier(player: Player?, weaponName: string): number
+	local tier = player and player:GetAttribute("SkinTier_" .. weaponName)
+	return if typeof(tier) == "number" then math.clamp(math.floor(tier), 1, 3) else 1
+end
+
+local function makeTool(weaponName: string, starter: boolean, player: Player?): Tool
 	local stats = Config.Weapons[weaponName]
 
 	local tool = Instance.new("Tool")
@@ -44,7 +51,7 @@ local function makeTool(weaponName: string, starter: boolean): Tool
 	local handle = WeaponLooks.MakeHandle(weaponName)
 	handle.Massless = true
 	handle.Parent = tool
-	WeaponLooks.AddExtras(weaponName, handle, tool, true)
+	WeaponLooks.AddExtras(weaponName, handle, tool, true, WeaponService.SkinTier(player, weaponName))
 
 	return tool
 end
@@ -67,8 +74,8 @@ function WeaponService.SetStarterKit(player: Player, factionName: string)
 			tool:Destroy()
 		end
 	end
-	makeTool("Knife", true).Parent = starterGear
-	makeTool(Config.Factions[factionName].RangedWeapon, true).Parent = starterGear
+	makeTool("Knife", true, player).Parent = starterGear
+	makeTool(Config.Factions[factionName].RangedWeapon, true, player).Parent = starterGear
 end
 
 function WeaponService.Owns(player: Player, weaponName: string): boolean
@@ -85,11 +92,11 @@ function WeaponService.Give(player: Player, weaponName: string): boolean
 	-- in StarterGear so it comes back after respawning, and in the backpack right now
 	local starterGear = player:FindFirstChild("StarterGear")
 	if starterGear then
-		makeTool(weaponName, false).Parent = starterGear
+		makeTool(weaponName, false, player).Parent = starterGear
 	end
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if backpack then
-		makeTool(weaponName, false).Parent = backpack
+		makeTool(weaponName, false, player).Parent = backpack
 	end
 	publishOwned(player)
 	return true
@@ -132,6 +139,24 @@ function WeaponService.TakeAll(player: Player): { string }
 	end
 	publishOwned(player)
 	return taken
+end
+
+-- Sets the skin tier a player's gun wears and swaps the gun they carry for
+-- one in the new skin (keeps whether it's a starter gun and its ammo).
+function WeaponService.SetSkinTier(player: Player, weaponName: string, tier: number)
+	player:SetAttribute("SkinTier_" .. weaponName, math.clamp(math.floor(tier), 1, 3))
+	for _, container in { player:FindFirstChild("StarterGear"), player:FindFirstChildOfClass("Backpack"), player.Character } do
+		if container then
+			for _, tool in container:GetChildren() do
+				if tool:IsA("Tool") and tool:GetAttribute("Weapon") == weaponName then
+					local fresh = makeTool(weaponName, tool:GetAttribute("Starter") == true, player)
+					fresh:SetAttribute("Ammo", tool:GetAttribute("Ammo"))
+					tool:Destroy()
+					fresh.Parent = container
+				end
+			end
+		end
+	end
 end
 
 function WeaponService.GetOwnedList(player: Player): { string }

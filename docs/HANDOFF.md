@@ -16,8 +16,8 @@ build up a base. Mostly placeholder blocks; the first store models are in
 | Faction | Home area | Resource | How they get it | Ranged weapon |
 | --- | --- | --- | --- | --- |
 | **Braves** (id `Warriors` in code and saves) | Braves' Lands, north-west forest | Meat and Hide | Hunting deer and buffalo, game traps on game trails | Bow |
-| **Settlers** | Settler Valley, prairie south of the river | Gold | Gold rocks, river gold, mines at the diggings | Six-shooter |
-| **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Six-shooter |
+| **Settlers** | Settler Valley, prairie south of the river | Gold | Gold rocks, river gold, mines at the diggings | Single Action (id `SixShooter`) |
+| **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Single Action (id `SixShooter`) |
 
 The neutral **Trading Post** in the middle is a no-fighting town: a western
 main street (east to west) with enterable buildings (layout in `Shared/Town`,
@@ -84,7 +84,7 @@ src/client/   Main.client starts the UI
 | Resources | `ResourceService` (gold rocks, river gold, kegs, deer, buffalo, game trail spots), `LumberService` (chopping trees, fallen trees), `GearService` (pickaxe), `Inventory` |
 | Properties | `PropertyService` (toll booths, game traps, mines: one shared system for sites, tiers, production, upkeep, repairs, trap resets, dynamite, claim jumping, offline catch-up, saving; numbers in `Config.Properties`), `PropertyModels` (looks and worker NPCs), `DirtProcessorService` (tier 2 base add-on, pay dirt into gold), `LongAction` (timed stand-still actions) |
 | Long actions | server `Progress` sets the bar; client `ProgressBar` draws it (also for hold prompts over 2 s); `GatherAnimation` poses (PickUp, Mine, Chop, Haul, Process) |
-| Combat | `CombatService`, `WeaponService`, `NpcGun`; client `WeaponController`, `AimController`, `CombatAnimation`, `Effects` |
+| Combat | `CombatService`, `WeaponService`, `NpcGun`; client `WeaponController`, `AimController`, `CombatAnimation`, `Effects`. Blender guns: `GunModels` (generated measurements), `WeaponLooks.FitGun`, `assets/guns` |
 | NPCs | `BotService`, `NpcOutfits`, `BanditService`, `GhostTownService`, `LawService`, `WagonService`, `TrainService` |
 | Animals and horses | `AnimalModels`, `ResourceService` (herds, spawn regions, flee and buffalo charge AI), `HorseService`; client `HorseControls`, `HorseAnimation` |
 | Bases and trade | `BaseService` (bases, land claims), `TradeService`, `LootService`, `ItemService` |
@@ -121,6 +121,8 @@ The README's "How the code is laid out" section has one line per file.
 | (fences and hay) | The place owner's fences, hay wagon and hay bales (`Server/Props`, `Config.Assets.Farm`, aliases in `Shared/Assets`; one bale copied out of the wagon by `Assets.FindBale`). Farmsteads and wheat hay on both maps, Settler barns/picket runs, Braves' stick-fence pen, Outlaw shack fences, town hay piles, tier 7 base fences per faction (old palisade when the models are missing). SceneryVersion 3 |
 | (wheat sea, rope bridges) | Coastal Wheat Sea moved up onto the high ground (region ends at the crest above the lake and river) and given golden-brown LeafyGrass; woods now share Grass (blades) with the prairie. Wheat grows on grazing ground and stampede lanes (`Landscape.PlantClearance`, `Grazing` flag on herd spots and stampede lanes). 8 rope bridges over badland gulches (`C.RopeBridges`, MapBuilder `buildRopeBridge`, admin `tp ropebridgeN`). Coastal LayoutVersion 5 |
 | (biome moves) | Coastal desert pulled back east (`DESERT` line), sagebrush is now everything east of the `SAGEBRUSH` line up to the desert (a band from the badlands to the mountains east of the lake), prairie west of it (town is on prairie). Wheat Sea moved west to straddle the river below the lake (river unchanged), table height 18. `C.Relief.HighPrairieMaxZ` keeps the raised east-bank prairie north of town only. Coastal LayoutVersion 6 |
+| (Blender guns) | Six guns built in Blender (`assets/guns`, scripts in `assets/guns/source`): Single Action (replaces the six-shooter; id still `SixShooter`, hammer-cocking wait via `Cooldown` 0.6), LeMat (5 pellets, tight spread, earlier falloff), Dragoon (heavy, slow), Winchester (lever action, rigged in Blender with `Fire` and `LeverReload` animations; in game the same moves are done in code), Sharps and Rolling Block (snipers, one shot then reload, `Attachments = { "Scope" }` and a `ScopeMount` spot for later). `Config.Weapons[...].Model` points at `GunModels`; WeaponLooks builds the frame from it (grip at the origin, sights where the model's are, an invisible Motor6D joint at each moving part's pivot) and `FitGun` turns, scales and welds the store model on (moving parts welded to their joints). `Action` (Hammer, Lever, FallingBlock, RollingBlock) drives CombatAnimation. Skins: tiers 1-3 per gun (`Config.Assets.GunSkins.Images`, TextureID swap), player attribute `SkinTier_<weapon>`, admin `gunskin`. Weapons menu scrolls now |
+
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,

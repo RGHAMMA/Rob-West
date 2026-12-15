@@ -16,7 +16,7 @@ local player = Players.LocalPlayer
 
 local FactionPicker = {}
 
-local WEAPON_NAMES = { Bow = "Bow", SixShooter = "Six-shooter" }
+local WEAPON_NAMES = { Bow = "Bow", SixShooter = "Single Action" }
 
 function FactionPicker.Start()
 	local gui = Ui.ScreenGui("FactionPicker", 10)

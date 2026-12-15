@@ -22,6 +22,11 @@ local ROLES = {
 	Shotgun = "Devastating up close.",
 	DoubleBarrel = "Two big blasts up close, then reload.",
 	Rifle = "Slow, but long range.",
+	LeMat = "Five balls of shot in a tight spread, nine shots.",
+	Dragoon = "A heavy revolver: slow, but hits hard.",
+	Winchester = "Lever-action repeater: eight quick, accurate shots.",
+	Sharps = "Sniper: one huge shot, then reload.",
+	RollingBlock = "Sniper: one huge shot, quick to reload.",
 }
 
 local function ownedSet(): { [string]: boolean }
@@ -63,10 +68,16 @@ function WeaponsMenu.Start()
 		Text = "X",
 		Parent = panel,
 	})
-	local list = Ui.new("Frame", {
+	-- scrolls: some factions can craft more weapons than fit
+	local list = Ui.new("ScrollingFrame", {
 		Position = UDim2.fromOffset(0, 46),
 		Size = UDim2.new(1, 0, 1, -46),
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 8,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		Parent = panel,
 	}, {
 		Ui.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
@@ -88,7 +99,7 @@ function WeaponsMenu.Start()
 			local weapon = Config.Weapons[name]
 			if weapon.CraftableBy and table.find(weapon.CraftableBy, faction) then
 				local row = Ui.new("Frame", {
-					Size = UDim2.new(1, 0, 0, 70),
+					Size = UDim2.new(1, -12, 0, 70),
 					BackgroundColor3 = Ui.Colors.PanelLight,
 					LayoutOrder = i,
 					Parent = list,

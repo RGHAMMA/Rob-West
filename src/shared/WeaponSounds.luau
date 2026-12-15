@@ -28,13 +28,18 @@ local PUMP = "rbxassetid://254833653" -- Shotgun Pump
 local SHELL = "rbxassetid://9113633463" -- Bullet Shell Eject 1 (SFX)
 local EXPLOSION = "rbxassetid://9114224800" -- Earthquake Explosion 2 (SFX)
 
--- Firing. Shotgun is the loudest boom, then the rifle, then the six-shooter.
+-- Firing. Shotgun is the loudest boom, then the snipers and rifles, then the revolvers.
 WeaponSounds.Fire = {
 	SixShooter = { Id = REVOLVER, Volume = 1.2, Speed = 1, Range = 350 },
 	Rifle = { Id = RIFLE, Volume = 1.8, Speed = 0.85, Range = 550 },
 	Shotgun = { Id = SHOTGUN, Volume = 2.5, Speed = 0.95, Range = 650, Cut = 0.55 }, -- loud, echo trimmed
 	DoubleBarrel = { Id = SHOTGUN, Volume = 2.7, Speed = 0.88, Range = 650, Cut = 0.6 }, -- a touch deeper
 	Bow = { Id = SWISH_WOOD, Volume = 1.1, Speed = 1.35, Range = 120 }, -- string snap and arrow whoosh
+	LeMat = { Id = REVOLVER, Volume = 1.5, Speed = 0.85, Range = 400 }, -- a fatter bang (five balls of shot)
+	Dragoon = { Id = REVOLVER, Volume = 1.8, Speed = 0.72, Range = 450 }, -- big and deep
+	Winchester = { Id = RIFLE, Volume = 1.6, Speed = 1, Range = 500 },
+	Sharps = { Id = RIFLE, Volume = 2.3, Speed = 0.68, Range = 850 }, -- the big buffalo gun
+	RollingBlock = { Id = RIFLE, Volume = 2.2, Speed = 0.74, Range = 850 },
 } :: { [string]: SoundSpec }
 
 -- Throwing (played as the weapon leaves the hand)
@@ -54,11 +59,18 @@ WeaponSounds.Swing = {
 -- Working the action between shots, and reloading
 WeaponSounds.Bolt = { Id = BOLT, Volume = 0.9, Speed = 1, Range = 80 } :: SoundSpec
 WeaponSounds.Pump = { Id = PUMP, Volume = 1.1, Speed = 1, Range = 90 } :: SoundSpec
+WeaponSounds.Lever = { Id = BOLT, Volume = 0.9, Speed = 1.2, Range = 80 } :: SoundSpec -- lever or breech worked
+WeaponSounds.Hammer = { Id = SHELL, Volume = 0.6, Speed = 1.7, Range = 40 } :: SoundSpec -- hammer cocked: a small click
 WeaponSounds.Reload = {
 	SixShooter = { Id = REVOLVER_RELOAD, Volume = 0.9, Speed = 1, Range = 70 },
 	Rifle = { Id = SHELL, Volume = 0.8, Speed = 1, Range = 70 }, -- each round pushed in
 	Shotgun = { Id = SHELL, Volume = 0.9, Speed = 0.85, Range = 70 }, -- each shell pushed in
 	DoubleBarrel = { Id = SHELL, Volume = 0.9, Speed = 0.8, Range = 70 }, -- two shells into the open breech
+	LeMat = { Id = REVOLVER_RELOAD, Volume = 0.9, Speed = 0.9, Range = 70 },
+	Dragoon = { Id = REVOLVER_RELOAD, Volume = 0.9, Speed = 0.85, Range = 70 },
+	Winchester = { Id = SHELL, Volume = 0.8, Speed = 1.1, Range = 70 }, -- each round through the gate
+	Sharps = { Id = SHELL, Volume = 0.9, Speed = 0.8, Range = 70 },
+	RollingBlock = { Id = SHELL, Volume = 0.9, Speed = 0.85, Range = 70 },
 } :: { [string]: SoundSpec }
 
 -- Dynamite and nitroglycerin blowing up
