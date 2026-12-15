@@ -108,7 +108,7 @@ local function buildTrack()
 	end
 	for d = 0, Landscape.RailwayLength, 16 do
 		local cf = trackCFrame(d, 0.25)
-		if math.max(math.abs(cf.Position.X), math.abs(cf.Position.Z)) < half then
+		if Landscape.InBounds(cf.Position.X, cf.Position.Z, -40) then
 			Parts.Block({
 				Name = "Tie",
 				Size = Vector3.new(7, 0.3, 1.2),
