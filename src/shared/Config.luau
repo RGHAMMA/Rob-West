@@ -189,7 +189,7 @@ Config.Map = {
 	LayoutVersion = 11,
 	-- Bump to swap the scenery, town and camp decorations on a map that is kept
 	-- (KeepCustomMap ticked) without rebuilding the ground.
-	SceneryVersion = 2,
+	SceneryVersion = 3,
 	-- The invisible walls round the map's edge (MapBuilder) and the server's
 	-- safety net behind them (Server/EdgeGuard). Roblox parts can't be longer
 	-- than 2,048 studs, so each side is built from several pieces that overlap
@@ -238,6 +238,12 @@ Config.Assets = {
 		FatSpruce = { Sink = 0.5 },
 		-- town and camps
 		Campfire = {},
+		-- Roy's fences, hay wagon and hay bales (Server/Props, as he made them)
+		PicketFence = { Sink = 0.3 },
+		DarkFence = { Sink = 0.3 },
+		StickFence = { Sink = 0.3 },
+		HayWagon = { Sink = 0.2 },
+		HayBale = { Sink = 0.1 },
 		Crates = {},
 		HitchingPost = { Yaw = 90 }, -- the rail runs along X once placed
 		-- Warrior base teepees (Config.Bases.WarriorTeepees), sized so their doors
@@ -378,6 +384,27 @@ Config.Assets = {
 			Spacing = 3.2,
 			Yaw = 20, -- degrees the rows are turned
 		},
+	},
+
+	-- Roy's fences, hay wagon and hay bales (Server/Props).
+	Farm = {
+		Overlap = 0.04, -- share of a fence piece laid over the next one, so the end posts meet
+		FallbackLength = 8, -- studs per fence piece when the model is missing (post and rail)
+		-- which fence each faction uses (camp decorations and the tier 7 base fence)
+		Fences = { Settlers = "PicketFence", Warriors = "StickFence", Outlaws = "DarkFence" },
+		Paddock = "DarkFence", -- round the barns
+		-- Farmsteads out on the open farm land: a barn, a paddock fence on two
+		-- sides, the hay wagon and a stack of bales. Count is times the map scale.
+		Farmsteads = 6,
+		FarmBiomes = { "Prairie", "WheatSea" },
+		-- loose hay bales and stacks dropped in the wheat (wheat sea and the big field)
+		WheatBales = 10,
+		-- the faction camps
+		SettlerFences = 8, -- picket fence runs, each 2 to 4 pieces
+		SettlerWagons = 2, -- hay wagons parked by the barns
+		SettlerHay = 10, -- bale stacks
+		BraveCorral = { Distance = 55, Radius = 14 }, -- stick-fence horse pen beside the camp
+		OutlawFences = true, -- a short darkwood fence off the side of each hideout shack
 	},
 }
 

@@ -47,6 +47,12 @@ Assets.Aliases = {
 	Tumbleweed = { "Tumbleweed", "Tumble Weed" },
 	Pickaxe = { "Pickaxe", "Pick Axe", "PickAxe" },
 	Wheat = { "Wheat" },
+	-- fences, the hay wagon and its bales (Server/Props)
+	PicketFence = { "PicketFence", "fence 3-post lightwood picket", "Fence 3 Post Lightwood Picket", "Lightwood Picket Fence" },
+	DarkFence = { "DarkFence", "fence 5-post darkwood", "Fence 5 Post Darkwood", "Darkwood Fence" },
+	StickFence = { "StickFence", "stick fence" },
+	HayWagon = { "HayWagon", "wagon with hay bales", "Hay Wagon", "Wagon With Hay" },
+	HayBale = { "HayBale", "Hay Bale", "Bale" }, -- also taken out of the hay wagon (see below)
 	-- trees (Roy keeps the originals in Workspace > ChoppableTrees)
 	PrairieOak = { "PrairieOak", "Oak Tree Prairie", "OakTreePrairie", "Prairie Oak" },
 	HugeOak = { "HugeOak", "Huge Oak Tree", "HugeOakTree" },
@@ -250,6 +256,19 @@ function Assets.Collect(quiet: boolean?)
 		end
 	end
 
+	-- Roy's fences and hay wagon may sit in a folder in Workspace: look one
+	-- folder down for those (only those, so nothing else in a folder moves)
+	local FOLDER_OK = { PicketFence = true, DarkFence = true, StickFence = true, HayWagon = true }
+	for _, f in Workspace:GetChildren() do
+		if f:IsA("Folder") and f.Name ~= "Map" then
+			for _, inst in f:GetChildren() do
+				if FOLDER_OK[lookup[lower(inst.Name)] or ""] then
+					table.insert(candidates, inst)
+				end
+			end
+		end
+	end
+
 	local found: { [string]: boolean } = {}
 	for _, inst in candidates do
 		local name = lookup[lower(inst.Name)]
@@ -268,6 +287,29 @@ function Assets.Collect(quiet: boolean?)
 			print(`[Assets] {name} <- moved in ({removed} scripts removed)`)
 		end
 	end
+	-- One hay bale out of Roy's hay wagon (its bales are separate pieces), so
+	-- the game can use bales on their own and stack them.
+	local wagon = target:FindFirstChild("HayWagon")
+	if wagon and not target:FindFirstChild("HayBale") then
+		local bale = Assets.FindBale(wagon)
+		if bale then
+			local copy = bale:Clone()
+			copy.Name = "HayBale"
+			-- drop welds that tied it to the rest of the wagon
+			for _, d in copy:GetDescendants() do
+				if d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+					local a, b = (d :: any).Part0, (d :: any).Part1
+					if not (a and b and (a == copy or a:IsDescendantOf(copy)) and (b == copy or b:IsDescendantOf(copy))) then
+						d:Destroy()
+					end
+				end
+			end
+			copy.Parent = target
+			found.HayBale = true
+			print(`[Assets] HayBale <- copied from the hay wagon's {bale:GetFullName()}`)
+		end
+	end
+
 	for name in Assets.Aliases do
 		if not target:FindFirstChild(name) and not quiet then
 			warn(`[Assets] {name} not found`)
@@ -276,6 +318,37 @@ function Assets.Collect(quiet: boolean?)
 	if not quiet or next(found) then
 		print("[Assets] Done. Press Ctrl+S to save the place.")
 	end
+end
+
+-- The piece of the hay wagon that is one bale: a part or model named
+-- something with "hay" or "bale" in it that has no other such piece inside
+-- (so a "Hay Bales" group gives up one of its bales), the biggest of those
+-- (so a bale's twine doesn't win). Nil if there's none.
+function Assets.FindBale(wagon: Instance): Instance?
+	local function isHay(inst: Instance): boolean
+		local n = string.lower(inst.Name)
+		return (inst:IsA("Model") or inst:IsA("BasePart")) and (string.find(n, "hay") ~= nil or string.find(n, "bale") ~= nil)
+	end
+	local best, bestVolume = nil, 0
+	for _, d in wagon:GetDescendants() do
+		if isHay(d) then
+			local inner = false
+			for _, e in d:GetDescendants() do
+				if isHay(e) then
+					inner = true
+					break
+				end
+			end
+			if not inner then
+				local size = if d:IsA("BasePart") then d.Size else select(2, (d :: Model):GetBoundingBox())
+				local volume = size.X * size.Y * size.Z
+				if volume > bestVolume then
+					best, bestVolume = d, volume
+				end
+			end
+		end
+	end
+	return best
 end
 
 -- Called before the map is built: if the folder doesn't exist yet but the

@@ -242,7 +242,21 @@ local function crate(parent: Instance, cf: CFrame, size: number?)
 	solid(parent, "Crate", Vector3.new(s, s, s), cf * CFrame.new(0, s / 2, 0), Color3.fromRGB(156, 116, 70), Enum.Material.WoodPlanks)
 end
 
+-- Roy's hay bale (from his hay wagon) sized to the town's 3.6-stud bales,
+-- or a plain block when it isn't in the place.
 local function hayBale(parent: Instance, cf: CFrame)
+	local copy = Assets.Clone("HayBale")
+	if copy then
+		local size = Assets.Size(copy)
+		local longest = math.max(size.X, size.Z)
+		if longest > 0 then
+			copy:ScaleTo(copy:GetScale() * 3.6 / longest)
+		end
+		copy:PivotTo(cf * (if size.Z > size.X then CFrame.Angles(0, math.pi / 2, 0) else CFrame.identity))
+		Assets.SetFlags(copy, { Anchored = true, CanTouch = false })
+		copy.Parent = parent
+		return
+	end
 	solid(parent, "HayBale", Vector3.new(3.6, 1.8, 2.2), cf * CFrame.new(0, 0.9, 0), STRAW, Enum.Material.Fabric)
 end
 

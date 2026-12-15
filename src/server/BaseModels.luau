@@ -10,7 +10,8 @@
 	Tier 3+ a dwelling behind the camp that grows with each tier
 	Tier 4+ a supply box (upkeep)
 	Tier 6+ a barn or second lodge
-	Tier 7+ a fence or palisade around the camp
+	Tier 6+ Settlers: a stack of hay bales
+	Tier 7+ a fence around the camp (Roy's picket, stick or darkwood fence, Server/Props)
 	Tier 8  a faction banner
 
 	Layout around the origin (it faces the player who placed it, so -Z is the
@@ -26,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
+local Props = require(script.Parent.Props)
 
 local B = Config.Bases
 
@@ -195,6 +197,12 @@ local function tipi(model: Instance, cf: CFrame, radius: number, height: number,
 end
 
 local function fenceRing(model: Instance, origin: CFrame, radius: number, faction: string)
+	-- Roy's fences: picket (Settlers), stick (Braves), darkwood (Outlaws)
+	local fence = Config.Assets.Farm.Fences[faction]
+	if fence and Assets.Has(fence) then
+		Props.FenceRing(model, fence, origin, radius, 12)
+		return
+	end
 	local palisade = faction ~= "Settlers"
 	local n = math.floor(2 * math.pi * radius / (if palisade then 1.6 else 6))
 	for i = 0, n - 1 do
@@ -318,7 +326,13 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 		end
 	end
 
-	-- Tier 7 up: fence (Settlers) or palisade (Warriors, Outlaws) with the front open
+	-- Settlers keep hay by the barn (tier 6 up)
+	if tier >= 6 and faction == "Settlers" then
+		Props.HayStack(model, (origin * CFrame.new(-11, 0, 13)).Position, Random.new(tier), 3)
+	end
+
+	-- Tier 7 up: a fence round the camp with the front open (Roy's fences;
+	-- a plain fence or palisade when they're not in the place)
 	if tier >= 7 then
 		fenceRing(model, origin, if teepees then 36 else 21, faction)
 	end
