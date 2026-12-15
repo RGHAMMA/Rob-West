@@ -37,6 +37,7 @@ local Zones = require(ReplicatedStorage.Shared.Zones)
 local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Parts = require(script.Parent.Parts)
 local TownBuilder = require(script.Parent.TownBuilder)
+local HorizonBuilder = require(script.Parent.HorizonBuilder)
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local TreeShape = require(ReplicatedStorage.Shared.TreeShape)
 
@@ -101,6 +102,20 @@ end
 type Bump = { X: number, Z: number, R: number, H: number, Material: Enum.Material? }
 
 -- Flat ground, hills, rubble slopes and the water channels, written as voxels.
+-- Where the terrain actually ends. It's written in whole chunks, so it runs a
+-- little past the edge walls on every side.
+local function terrainExtent(): { MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+	local bounds = Config.Map.Bounds
+	local startX = math.floor(bounds.MinX / CHUNK) * CHUNK
+	local startZ = math.floor(bounds.MinZ / CHUNK) * CHUNK
+	return {
+		MinX = startX,
+		MaxX = startX + math.ceil((bounds.MaxX - startX) / CHUNK) * CHUNK,
+		MinZ = startZ,
+		MaxZ = startZ + math.ceil((bounds.MaxZ - startZ) / CHUNK) * CHUNK,
+	}
+end
+
 local function buildGroundTerrain(terrain: Terrain)
 	-- Chunks start on a whole number of chunks from 0, so every chunk sits on the
 	-- 4-stud voxel grid (4,500 / 2 = 2,250 isn't a multiple of 4, which once made
@@ -1342,6 +1357,15 @@ local function buildCoast(map: Folder)
 	end
 end
 
+-- The backdrop past the map's edges (coastal map only): see HorizonBuilder.
+local function buildHorizon(map: Instance)
+	local old = map:FindFirstChild("Horizon")
+	if old then
+		old:Destroy()
+	end
+	HorizonBuilder.Build(map, terrainExtent())
+end
+
 local function setUpLighting()
 	Lighting.ClockTime = 15.5
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 130, 110)
@@ -1480,6 +1504,8 @@ function MapBuilder.Build()
 		if sameLayout and (version == Config.Map.LayoutVersion or existing:GetAttribute("KeepCustomMap") == true) then
 			if existing:GetAttribute("SceneryVersion") ~= Config.Map.SceneryVersion then
 				MapBuilder.RefreshScenery()
+			elseif MapBuilder.HorizonOutOfDate() then
+				buildHorizon(existing) -- a kept map gets the latest backdrop by itself
 			end
 			return existing
 		end
@@ -1512,6 +1538,7 @@ function MapBuilder.Build()
 	buildLandmarkSigns(map)
 	buildCoast(map)
 	buildScenery(map)
+	buildHorizon(map)
 	print(`[Map] Built the {Config.Map.Layout} map.`)
 	return map
 end
@@ -1567,9 +1594,53 @@ function MapBuilder.RefreshScenery(): boolean
 	end
 	MapBuilder.RebuildTown()
 	buildScenery(map :: Folder)
+	buildHorizon(map)
 	map:SetAttribute("SceneryVersion", Config.Map.SceneryVersion)
 	print(string.format("[Map] Scenery refreshed in %.1f seconds.", os.clock() - started))
 	return true
+end
+
+-- True if the saved map's backdrop past the edges is missing or older than
+-- Config.Map.Horizon.Version (or there's one but this map has none).
+function MapBuilder.HorizonOutOfDate(): boolean
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return false
+	end
+	local horizon = map:FindFirstChild("Horizon")
+	local H = Config.Map.Horizon
+	if not H then
+		return horizon ~= nil
+	end
+	return horizon == nil or horizon:GetAttribute("Version") ~= H.Version
+end
+
+-- Admin console: builds the backdrop past the map's edges again (on = true or
+-- nil), or takes it away (on = false) to compare how the game runs without it.
+-- Returns how many parts it's made of (0 if none), or nil if there's no map.
+function MapBuilder.SetHorizon(on: boolean?): number?
+	local map = Workspace:FindFirstChild("Map")
+	if not map then
+		return nil
+	end
+	if on == false then
+		local old = map:FindFirstChild("Horizon")
+		if old then
+			old:Destroy()
+		end
+		return 0
+	end
+	buildHorizon(map)
+	local horizon = map:FindFirstChild("Horizon")
+	local n = 0
+	if horizon then
+		for _, d in horizon:GetDescendants() do
+			if d:IsA("BasePart") then
+				n += 1
+			end
+		end
+	end
+	return n
 end
 
 -- Edit mode helper: throws away the saved map and terrain and builds a fresh one.

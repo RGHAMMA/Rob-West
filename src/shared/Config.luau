@@ -1426,6 +1426,46 @@ if COASTAL then
 	M.GroundSize = 5760 -- the longer side
 	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.
 	M.SafeZones = { { Name = "Port Landing", Center = p(0, 1940), Radius = 90 } }
+	-- The backdrop past the map's edges (Server/HorizonBuilder), so the world doesn't
+	-- just stop: endless sea off the coasts, a forest beyond the northern mountains
+	-- and the Painted Desert running on past the east edge. Nobody can get there (the
+	-- edge walls), so it's all cheap stand-ins with no collision, touch or shadows:
+	-- flat ground and sea, rounded tree crowns, dunes, mesas and a few big hills.
+	-- Where two backdrops meet they're blended: forest ends in a rocky headland into
+	-- the sea, desert in dunes and a sandy beach, forest and desert are split by a
+	-- mountain ridge, and desert and badlands by a few mesas.
+	M.Horizon = {
+		Version = 1, -- bump to rebuild just the backdrop on a kept map
+		Reach = 4000, -- how far past the edge it runs (the haze hides its far end)
+		-- What the dry land past each edge is. Wherever the edge is under water it's sea.
+		-- Desert next to the badlands takes their red colour.
+		Sides = { North = "Forest", West = "Forest", East = "Desert", South = "Desert" },
+		-- Tree crowns: this far apart near the edge, spreading out (and growing) further away
+		TreeSpacing = 46,
+		TreeSpacingGrowth = 0.14, -- extra studs of spacing per stud further out
+		TreeReach = 2200, -- crowns out to this far; past it only big forested hills
+		ForestHills = 16,
+		Dunes = 40,
+		Mesas = 14,
+		Looks = {
+			Sea = { Color = Color3.fromRGB(44, 88, 104), Material = Enum.Material.SmoothPlastic, Reflectance = 0.2 },
+			Forest = { Color = Color3.fromRGB(58, 86, 46), Material = Enum.Material.Grass },
+			Desert = { Color = Color3.fromRGB(222, 196, 140), Material = Enum.Material.Sand },
+			Badlands = { Color = Color3.fromRGB(186, 104, 64), Material = Enum.Material.Sandstone },
+			Beach = { Color = Color3.fromRGB(230, 210, 160), Material = Enum.Material.Sand },
+			Rock = { Color = Color3.fromRGB(104, 104, 94), Material = Enum.Material.Slate },
+			Peak = { Color = Color3.fromRGB(118, 112, 108), Material = Enum.Material.Slate },
+			Mesa = { Color = Color3.fromRGB(176, 96, 60), Material = Enum.Material.Sandstone },
+			Butte = { Color = Color3.fromRGB(196, 150, 100), Material = Enum.Material.Sandstone },
+		},
+		TreeColors = {
+			Color3.fromRGB(46, 74, 40),
+			Color3.fromRGB(56, 86, 44),
+			Color3.fromRGB(66, 96, 50),
+			Color3.fromRGB(52, 78, 52),
+			Color3.fromRGB(74, 100, 56),
+		},
+	}
 	-- Wharves and docks. Each is built on the shore nearest its spot, with a
 	-- pier out into the sea. Road = a dirt road from town.
 	M.Wharves = {

@@ -76,7 +76,7 @@ Every command is checked on the server.
 - **Command bar:** type a command and press Enter; Up/Down repeats old ones.
   `help` lists them all. A few examples:
   `give all 500`, `give game 50` (meat and hide), `give metal 20`, `wagon east`, `wagon west`, `wagonbreak` (kills the guard on the nearest wagon so you can loot it), `tp brokenwagon`, `wagontrade` (jumps you to the nearest wagon and opens its trade window; Settlers or Warriors), `wagonfill` (refills the nearest wagon), `wagoninfo` (its load and who has traded with it), `wagonforget` (raiding wagons you traded with is no crime again), `give dynamite 10`, `kegs 2`, `wildhorse appaloosa`,
-  `pickaxe`, `pickaxe off`, `goldpiece 3`, `give lumber 20`, `weapon axe`, `tree` (one of Roy's trees to chop; `tree oak 3`, `tree redpine`, `tree spruce` pick by part of the name), `rescenery` (swaps the scenery, town and faction decorations for the latest without rebuilding the ground), `asset list` (which store models are in ReplicatedStorage > Assets), `asset desertcactus 3` (place store models in front of you; `asset desertrock 1 2` is twice the size: any of Cactuses, Campfire, Crates, DesertCactus, HitchingPost, DesertRock, Deer, DoubleBarrelShotgun, Dynamite, LargeTeepee, Revolver, OpenTeepee, Shotgun, SpikeCactus, SmallTeepee, Teepee, WinchesterRepeater, Buffalo, Horse, Repeater, Tumbleweed, Pickaxe, Wheat), `weapon doublebarrel`,, `fallentree 2`, `regrowtrees`, `refilllogs`, `fastlumber` (chopping and gathering take 3 seconds), `tp fallentree`, `tp forest`, `refillgold`, `refillrocks`, `railcheck` (checks the whole railway for ground over the track and takes you to the first bad spot), `tollbooth 1` / `tollbooth 2`, `trap 1` / `trap 2`, `mine 1` / `mine 2` (a free one, that tier, on the nearest free site), `prop list`, `prop ff 5` (fast-forward production, upkeep and wear 5 hours; add `toll`, `trap` or `mine` for just one kind), `prop fill`, `prop stock`, `prop empty`, `prop break`, `prop spring`, `prop wreck`, `prop fix`, `prop upgrade`, `prop release`, `prop tp mine`, `basetier 2` (any tier 1 to 8), `base` (status), `stash` (fill your stash), `supplies 0` / `supplies 7` (empty or fill the supply box), `basebust`, `baseloot`, `baseoffline on` / `baseoffline off` (offline raid rules), `give dynamite 5`, `processor`, `give paydirt 10`, `tp tollsiteeast`, `tp gametrail`, `tp mytollbooth`, `tp mytrap`, `tp mymine`, `tp myprocessor`, `tp northdiggings`, `testclaim`, `claimtier 3`, `tp rivergold`, `tp pickaxeshop`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `rangedummies`, `horse mustang`,
+  `pickaxe`, `pickaxe off`, `goldpiece 3`, `give lumber 20`, `weapon axe`, `tree` (one of Roy's trees to chop; `tree oak 3`, `tree redpine`, `tree spruce` pick by part of the name), `rescenery` (swaps the scenery, town and faction decorations for the latest without rebuilding the ground), `horizon` / `horizon off` (rebuilds or removes the backdrop past the coastal map's edges), `asset list` (which store models are in ReplicatedStorage > Assets), `asset desertcactus 3` (place store models in front of you; `asset desertrock 1 2` is twice the size: any of Cactuses, Campfire, Crates, DesertCactus, HitchingPost, DesertRock, Deer, DoubleBarrelShotgun, Dynamite, LargeTeepee, Revolver, OpenTeepee, Shotgun, SpikeCactus, SmallTeepee, Teepee, WinchesterRepeater, Buffalo, Horse, Repeater, Tumbleweed, Pickaxe, Wheat), `weapon doublebarrel`,, `fallentree 2`, `regrowtrees`, `refilllogs`, `fastlumber` (chopping and gathering take 3 seconds), `tp fallentree`, `tp forest`, `refillgold`, `refillrocks`, `railcheck` (checks the whole railway for ground over the track and takes you to the first bad spot), `tollbooth 1` / `tollbooth 2`, `trap 1` / `trap 2`, `mine 1` / `mine 2` (a free one, that tier, on the nearest free site), `prop list`, `prop ff 5` (fast-forward production, upkeep and wear 5 hours; add `toll`, `trap` or `mine` for just one kind), `prop fill`, `prop stock`, `prop empty`, `prop break`, `prop spring`, `prop wreck`, `prop fix`, `prop upgrade`, `prop release`, `prop tp mine`, `basetier 2` (any tier 1 to 8), `base` (status), `stash` (fill your stash), `supplies 0` / `supplies 7` (empty or fill the supply box), `basebust`, `baseloot`, `baseoffline on` / `baseoffline off` (offline raid rules), `give dynamite 5`, `processor`, `give paydirt 10`, `tp tollsiteeast`, `tp gametrail`, `tp mytollbooth`, `tp mytrap`, `tp mymine`, `tp myprocessor`, `tp northdiggings`, `testclaim`, `claimtier 3`, `tp rivergold`, `tp pickaxeshop`, `weapon rifle`, `weapon tomahawk`, `dummy 3`, `rangedummies`, `horse mustang`,
   `bot outlaws 5`, `bandit 4`, `animal buffalo 3`, `charge` (the nearest buffalo charges you), `animals` (how many deer and buffalo are in each area, and how many are asleep because nobody is near), `tp buffalohills`, `tp ghosttown`, `tp camp2`,
   `tp <player>`, `bring <player>`, `fly 150`, `speed 3`, `god`, `event stampede`,
   `train`, `clear` (removes everything you spawned), `map` (open the map),
@@ -213,6 +213,18 @@ What's on the coastal map:
 - **Mines:** the **Northern Diggings** (6 plots) and **Estuary Diggings** (4
   plots), plus two lone mines, **Lost Cabin Mine** and the **Hidden Mine**.
   There is no Eagle Rock Mine on this map.
+- **Past the edges:** the world doesn't just stop at the edge walls. The sea
+  runs on to the horizon off the west and south coasts, a forest stretches away
+  beyond the northern mountains (and on past the Cedar Woods in the north-west
+  corner), and the desert carries on past the east edge, red beside the
+  badlands. Where two meet they're blended: the forest ends in a rocky headland
+  into the sea, the desert in dunes and a sandy beach, a mountain ridge splits
+  forest from desert in the north-east and a few mesas split the desert from the
+  badlands. It's all cheap stand-ins (flat ground and sea, rounded tree crowns,
+  dunes, mesas, about 900 parts with no collision or shadows) that every player
+  gets when they join. `horizon` rebuilds it and `horizon off` takes it away to
+  compare (also **Rebuild horizon** / **Horizon off** on the World tab). The
+  numbers are in `Config.Map.Horizon`.
 - **Wagon trails:** one from the east edge and one from the **north** edge down
   past the lake (the classic west trail isn't on this map).
 - Everything else (train, gold, kegs, depots, bandit camps, ghost town, herds,
@@ -268,6 +280,7 @@ src/shared/            ReplicatedStorage.Shared   (used by server and client)
 src/server/            ServerScriptService.Server
   Main.server.luau       starts everything, handles joining and respawning
   MapBuilder.luau        builds the map (terrain, faction areas, town, scenery from the store models)
+  HorizonBuilder.luau    the backdrop past the coastal map's edges (endless sea, forest, desert)
   TownBuilder.luau       builds the Trading Post: street, boardwalks, buildings with walls, doors, windows and furniture
   FactionService.luau    teams and the faction choice
   ResourceService.luau   gold rocks, river gold pieces, powder kegs, deer and buffalo

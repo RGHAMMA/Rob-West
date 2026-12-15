@@ -114,6 +114,7 @@ The README's "How the code is laid out" section has one line per file.
 | 25, 26 | Toll booths (Outlaws, sites by both wagon trails), game traps (rabbits processed with a knife), mines making pay dirt, the dirt processor add-on, one shared upkeep/repair/storage system with offline catch-up; replaced the old collectors and gold-making mines |
 | (coastal batch) | Second map, **Coastal**, from Roy's draft 3: sea west and south, islands, wharves (Port Landing is a safe zone), creeks, swamp pools, Hill Country, Wheat Sea, new faction homes, North wagon trail, no Eagle Rock Mine; switch with the Workspace attribute `MapLayout`; `mapinfo` admin command; saved bases re-placed on the other map |
 | 28 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
+| (horizon) | Backdrop past the coastal map's edges: endless sea, forest past the north mountains, desert past the east edge, blended corners |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
@@ -214,6 +215,13 @@ first required, so after changing it Studio must reopen the place before
   `Landscape.RoutePath(route)` gives the legs.
 - **Saved bases** remember their map (`Layout` in the save); joining the other map
   asks the player to place their base again and keeps everything else.
+- **Past the edges** (`HorizonBuilder`, numbers in `Config.Map.Horizon`, coastal
+  only): flat sea and ground slabs, rounded crowns, dunes, mesas, edge slopes
+  where the terrain is cut off high, and seam pieces where backdrops meet. One
+  Persistent-streaming Model (`Map > Horizon`, about 900 parts, no collision,
+  touch, raycasts or shadows). It reads what's past each edge from the terrain
+  itself, so it follows coast changes. Kept maps get it by themselves when
+  `Horizon.Version` changes; admin `horizon` / `horizon off`.
 - **Not built yet on the coast:** boats, fishing, a rail spur to Port Landing,
   anything to do on the islands besides walking about.
 - **Checking it:** a Lune harness (run the shared modules with stubbed `game`,
