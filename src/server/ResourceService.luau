@@ -1140,7 +1140,7 @@ function ResourceService.Init()
 	for _ = 1, G.GoldSettlerNodes do
 		createGoldRock(Zones.RandomPointInFaction("Settlers", rng), false, true)
 	end
-	-- fixed spots Roy placed on the map (some high up in the mountains)
+	-- fixed spots the place owner placed on the map (some high up in the mountains)
 	for _, spot in G.GoldRockSpots or {} do
 		createGoldRock(Vector3.new(spot.X, Landscape.HeightAt(spot.X, spot.Z), spot.Z), false, true)
 	end

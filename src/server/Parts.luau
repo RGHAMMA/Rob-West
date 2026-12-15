@@ -129,7 +129,7 @@ function Parts.Label(adornee: BasePart, text: string, color: Color3?, maxDistanc
 	return gui
 end
 
--- A lit bundle of dynamite at cf (Roy's Dynamite model, its fuse already
+-- A lit bundle of dynamite at cf (the place owner's Dynamite model, its fuse already
 -- burning; a red stick with sparks if the model isn't in the place).
 -- Destroy what it returns when it goes off.
 function Parts.PlantedDynamite(cf: CFrame, parent: Instance): Instance

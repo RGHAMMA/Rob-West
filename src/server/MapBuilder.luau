@@ -40,6 +40,7 @@ local TownBuilder = require(script.Parent.TownBuilder)
 local HorizonBuilder = require(script.Parent.HorizonBuilder)
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local TreeShape = require(ReplicatedStorage.Shared.TreeShape)
+local Props = require(script.Parent.Props)
 
 local MapBuilder = {}
 
@@ -509,7 +510,7 @@ local function makeChoppable(model: Model)
 	CollectionService:AddTag(model, Config.Lumber.TreeTag)
 end
 
--- One of Roy's store models (Shared/Assets) standing on the ground at pos,
+-- One of the place owner's store models (Shared/Assets) standing on the ground at pos,
 -- turned a random way. Returns nil if the model isn't in the place.
 local function placeAsset(parent: Instance, name: string, pos: Vector3, scale: number?): Model?
 	local info = Config.Assets.Scenery.Props[name] or {}
@@ -534,19 +535,30 @@ local function placeAsset(parent: Instance, name: string, pos: Vector3, scale: n
 	return model
 end
 
-local function buildHayBale(parent: Instance, pos: Vector3)
+-- Hay bales (the place owner's, from the hay wagon): one, a pair or a stack.
+local function buildHayBale(parent: Instance, pos: Vector3, count: number?)
 	pos = onGround(pos)
-	Parts.Block({
-		Name = "HayBale",
-		Size = Vector3.new(4, 3, 6),
-		CFrame = CFrame.new(pos + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
-		Color = Color3.fromRGB(222, 190, 100),
-		Material = Enum.Material.Fabric,
-		Parent = parent,
-	})
+	occupy(pos, 5)
+	Props.HayStack(parent, pos, rng, count)
 end
 
-local function buildBarn(parent: Instance, pos: Vector3)
+-- A short straight fence of `pieces` pieces starting at `start`, turned a random way.
+local function buildFenceRun(parent: Instance, name: string, start: Vector3, pieces: number, yaw: number?)
+	local a = yaw or rng:NextNumber(0, math.pi * 2)
+	local length = Props.FenceLength(name) * (1 - Config.Assets.Farm.Overlap) * pieces
+	local finish = start + Vector3.new(math.cos(a), 0, math.sin(a)) * length
+	occupy((start + finish) / 2, length / 2 + 2)
+	Props.FenceRun(parent, name, start, finish, groundYAt)
+end
+
+-- The place owner's hay wagon on the ground at pos, turned `yaw` (random if nil).
+local function buildHayWagon(parent: Instance, pos: Vector3, yaw: number?)
+	pos = onGround(pos)
+	occupy(pos, 9)
+	Props.HayWagon(parent, CFrame.new(pos) * CFrame.Angles(0, yaw or rng:NextNumber(0, math.pi * 2), 0))
+end
+
+local function buildBarn(parent: Instance, pos: Vector3): (CFrame, Vector3)
 	pos = onGround(pos)
 	occupy(pos, 16)
 	local yaw = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
@@ -567,6 +579,32 @@ local function buildBarn(parent: Instance, pos: Vector3)
 		Material = Enum.Material.Wood,
 		Parent = parent,
 	})
+	return CFrame.new(pos) * yaw, size
+end
+
+-- A barn with a little farm round it: a paddock fence on two sides behind it,
+-- the hay wagon parked at one side and a stack of bales at the other.
+local function buildFarm(parent: Instance, pos: Vector3, wagon: boolean)
+	local farm = folder("Farm", parent)
+	local frame, size = buildBarn(farm, pos)
+	local F = Config.Assets.Farm
+	local fence = F.Paddock
+	-- paddock behind the barn (+Z): out from the back corners, then across
+	local depth = Props.FenceLength(fence) * (1 - F.Overlap) * 2
+	local back = size.Z / 2 + 1
+	local left = frame * Vector3.new(-size.X / 2 - 2, 0, back)
+	local right = frame * Vector3.new(size.X / 2 + 2, 0, back)
+	local farLeft = frame * Vector3.new(-size.X / 2 - 2, 0, back + depth)
+	local farRight = frame * Vector3.new(size.X / 2 + 2, 0, back + depth)
+	Props.FenceRun(farm, fence, left, farLeft, groundYAt)
+	Props.FenceRun(farm, fence, farLeft, farRight, groundYAt)
+	Props.FenceRun(farm, fence, farRight, right, groundYAt)
+	occupy(frame * Vector3.new(0, 0, back + depth / 2), math.max(size.X, depth) / 2 + 4)
+	local yaw = select(2, frame:ToOrientation())
+	if wagon then
+		buildHayWagon(farm, frame * Vector3.new(size.X / 2 + 11, 0, -size.Z / 4), yaw)
+	end
+	buildHayBale(farm, frame * Vector3.new(-size.X / 2 - 6, 0, -size.Z / 4))
 end
 
 -- A random point inside a faction's area that's off the roads, rails and camp
@@ -779,7 +817,7 @@ local function buildDecor(area: Instance, name: string)
 	local center = faction.Center
 	local decor = folder("Decor", area)
 	if name == "Warriors" then
-		-- Roy's medium teepee (sized so a player fits through the door), in a
+		-- The place owner's medium teepee (sized so a player fits through the door), in a
 		-- loose ring round the camp with the doors turned towards the fire
 		for i = 1, 6 do
 			local a = (i / 6) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
@@ -796,23 +834,43 @@ local function buildDecor(area: Instance, name: string)
 				teepee.Parent = decor
 			end
 		end
+		-- a stick-fence horse pen beside the camp
+		local pen = Config.Assets.Farm.BraveCorral
+		local fence = Config.Assets.Farm.Fences.Warriors
+		for _ = 1, 12 do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local p = center + Vector3.new(math.cos(a), 0, math.sin(a)) * pen.Distance
+			if not (Landscape.IsNearGameplay(p, pen.Radius) or Landscape.IsOnFeature(p, pen.Radius, true) or isOccupied(p, pen.Radius)) then
+				local ground = onGround(p)
+				occupy(ground, pen.Radius + 2)
+				local ring = folder("Corral", decor)
+				local n = math.max(6, math.ceil(2 * math.pi * pen.Radius / (Props.FenceLength(fence) * (1 - Config.Assets.Farm.Overlap))))
+				for i = 0, n - 1 do
+					if i ~= 0 then -- a gap for the gate
+						local a1, a2 = i / n * math.pi * 2, (i + 1) / n * math.pi * 2
+						Props.FenceRun(
+							ring,
+							fence,
+							ground + Vector3.new(math.cos(a1), 0, math.sin(a1)) * pen.Radius,
+							ground + Vector3.new(math.cos(a2), 0, math.sin(a2)) * pen.Radius,
+							groundYAt
+						)
+					end
+				end
+				buildHayBale(ring, ground, 2)
+				break
+			end
+		end
 	elseif name == "Settlers" then
-		for _ = 1, 14 do
+		local F = Config.Assets.Farm
+		for _ = 1, F.SettlerHay do
 			buildHayBale(decor, sceneryPointInFaction(name, 3))
 		end
-		for _ = 1, 4 do
-			buildBarn(decor, sceneryPointInFaction(name, 18))
+		for i = 1, 4 do
+			buildFarm(decor, sceneryPointInFaction(name, 18), i <= F.SettlerWagons)
 		end
-		for _ = 1, 8 do -- fence runs
-			local start = onGround(sceneryPointInFaction(name, 14))
-			Parts.Block({
-				Name = "Fence",
-				Size = Vector3.new(24, 3, 0.4),
-				CFrame = CFrame.new(start + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
-				Color = WOOD,
-				Material = Enum.Material.Wood,
-				Parent = decor,
-			})
+		for _ = 1, F.SettlerFences do -- picket fence runs
+			buildFenceRun(decor, F.Fences.Settlers, onGround(sceneryPointInFaction(name, 14)), rng:NextInteger(2, 4))
 		end
 	elseif name == "Outlaws" then
 		for _ = 1, 4 do -- hideout shacks
@@ -827,6 +885,11 @@ local function buildDecor(area: Instance, name: string)
 				Material = Enum.Material.WoodPlanks,
 				Parent = decor,
 			})
+			-- a darkwood fence off one side of the shack
+			if Config.Assets.Farm.OutlawFences then
+				local side = yaw * Vector3.new(9, 0, -5.5)
+				buildFenceRun(decor, Config.Assets.Farm.Fences.Outlaws, p + side, rng:NextInteger(1, 2), select(2, yaw:ToOrientation()) * -1)
+			end
 		end
 	end
 end
@@ -1022,7 +1085,7 @@ local function randomScenerySpot(margin: number, biomeWanted: string?): Vector3?
 	return nil
 end
 
--- The pine forest: Roy's grey and red pines on a jittered grid over the
+-- The pine forest: the place owner's grey and red pines on a jittered grid over the
 -- Forest biome, with clearings here and there and the trails kept clear.
 -- (The coastal map's spruce stands use the same code: F.Biome names the biome.)
 local function buildForest(parent: Instance, F)
@@ -1138,6 +1201,34 @@ local function buildWheatSea(parent: Instance)
 	print(`[Map] Grew {count} wheat in the wheat sea.`)
 end
 
+-- Farmsteads out on the farm land (barn, paddock, hay wagon, bales) and loose
+-- hay in the wheat (Config.Assets.Farm). Runs before the wheat is planted.
+local function buildFarmland(parent: Instance)
+	local F = Config.Assets.Farm
+	local farms = folder("Farmsteads", parent)
+	for i = 1, math.floor(F.Farmsteads * Config.Map.Scale + 0.5) do
+		local biome = F.FarmBiomes[(i - 1) % #F.FarmBiomes + 1]
+		local p = randomScenerySpot(24, if Landscape.Biomes[biome] then biome else "Prairie")
+		if p and isClear(p, 24) and not isOccupied(p, 40) then
+			buildFarm(farms, p, true)
+		end
+	end
+	local hay = folder("Hay", parent)
+	local field = Config.Assets.Scenery.WheatField
+	for _ = 1, F.WheatBales do
+		local p: Vector3?
+		if Landscape.Biomes.WheatSea then
+			p = randomScenerySpot(4, "WheatSea")
+		elseif field then -- the Classic map's big wheat field
+			local half = field.Size / 2
+			p = field.Center + Vector3.new(rng:NextNumber(-half.X, half.X), 0, rng:NextNumber(-half.Z, half.Z))
+		end
+		if p and isClear(p, 4) then
+			buildHayBale(hay, p)
+		end
+	end
+end
+
 local function buildScenery(map: Folder)
 	local decor = folder("Scenery", map)
 	local scale = Config.Map.Scale
@@ -1150,6 +1241,7 @@ local function buildScenery(map: Folder)
 		end
 	end
 	local S = Config.Assets.Scenery
+	buildFarmland(decor)
 	buildWheatField(decor, S.WheatField)
 	for _, field in S.WheatFields or {} do
 		buildWheatField(decor, field)
@@ -1623,7 +1715,7 @@ local function layoutChangedSinceLoad(): boolean
 end
 
 function MapBuilder.Build()
-	Assets.EnsureCollected() -- the store models Roy dropped into Workspace
+	Assets.EnsureCollected() -- the store models the place owner dropped into Workspace
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then
 		local version = existing:GetAttribute("LayoutVersion")

@@ -52,7 +52,7 @@ local ALONG_Z = CFrame.Angles(0, -math.pi / 2, 0) -- turns a part's X axis to ru
 
 local rng = Random.new(1876)
 
--- A copy of one of Roy's store models standing at cf (nil if it isn't in the place).
+-- A copy of one of the place owner's store models standing at cf (nil if it isn't in the place).
 local function asset(parent: Instance, name: string, cf: CFrame): Model?
 	local copy = Assets.Clone(name)
 	if not copy then
@@ -64,7 +64,7 @@ local function asset(parent: Instance, name: string, cf: CFrame): Model?
 	return copy
 end
 
--- A hitching post with its rail along cf's X (Roy's model, or posts and a rail).
+-- A hitching post with its rail along cf's X (the place owner's model, or posts and a rail).
 local function hitchingPost(parent: Instance, cf: CFrame, width: number)
 	if asset(parent, "HitchingPost", cf) then
 		return
@@ -242,7 +242,21 @@ local function crate(parent: Instance, cf: CFrame, size: number?)
 	solid(parent, "Crate", Vector3.new(s, s, s), cf * CFrame.new(0, s / 2, 0), Color3.fromRGB(156, 116, 70), Enum.Material.WoodPlanks)
 end
 
+-- The place owner's hay bale (from the hay wagon) sized to the town's 3.6-stud bales,
+-- or a plain block when it isn't in the place.
 local function hayBale(parent: Instance, cf: CFrame)
+	local copy = Assets.Clone("HayBale")
+	if copy then
+		local size = Assets.Size(copy)
+		local longest = math.max(size.X, size.Z)
+		if longest > 0 then
+			copy:ScaleTo(copy:GetScale() * 3.6 / longest)
+		end
+		copy:PivotTo(cf * (if size.Z > size.X then CFrame.Angles(0, math.pi / 2, 0) else CFrame.identity))
+		Assets.SetFlags(copy, { Anchored = true, CanTouch = false })
+		copy.Parent = parent
+		return
+	end
 	solid(parent, "HayBale", Vector3.new(3.6, 1.8, 2.2), cf * CFrame.new(0, 0.9, 0), STRAW, Enum.Material.Fabric)
 end
 
@@ -1273,7 +1287,7 @@ function TownBuilder.Build(map: Instance): Folder
 	buildArch(extras, -Town.EntranceX)
 	buildArch(extras, Town.EntranceX)
 	buildWaterTower(extras, Vector3.new(118, 0, -36))
-	-- hitching posts along the street in front of the shops (Roy's model)
+	-- hitching posts along the street in front of the shops (the place owner's model)
 	for _, key in { "GeneralStore", "Bank", "SheriffOffice", "PostOffice", "Hotel", "AssayOffice", "AuctionHouse", "Gunsmith", "TradingCompany" } do
 		local b = Town.Get(key)
 		if b then

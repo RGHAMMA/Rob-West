@@ -17,7 +17,7 @@ local Config = {}
 	Attributes add (or change) the text attribute MapLayout:
 	    Classic  the original square map (what you get if MapLayout isn't set)
 	    Coastal  the coastal map: sea to the west and south, islands, swamp,
-	             hill country and the wheat sea (Roy's draft 3)
+	             hill country and the wheat sea (the place owner's draft 3)
 	Then save, close and reopen the place, and run Rebuild() in the Command Bar
 	(see the README). Everything about the coastal map that differs from the
 	classic one is in the "Coastal map" section at the bottom of this file;
@@ -93,7 +93,7 @@ Config.Factions = {
 		Center = at(-900, -760),
 		AreaRadius = 260 * MAP_SCALE,
 		AreaSeed = 1.3,
-		-- Extra land added to the round area (Roy's blue lines): out to the north and west map edges.
+		-- Extra land added to the round area (the place owner's blue lines): out to the north and west map edges.
 		Extend = {
 			at(-1210, -1210), at(-701, -1210), at(-701, -1164), at(-700, -1115), at(-691, -1068), at(-682, -1018),
 			at(-661, -969), at(-640, -924), at(-643, -875), at(-645, -839), at(-900, -760),
@@ -116,7 +116,7 @@ Config.Factions = {
 		Center = at(-830, 450),
 		AreaRadius = 290 * MAP_SCALE,
 		AreaSeed = 2.1,
-		-- Extra land added to the round area (Roy's blue lines): out to the west edge and further south.
+		-- Extra land added to the round area (the place owner's blue lines): out to the west edge and further south.
 		Extend = {
 			at(-1210, 325), at(-1189, 322), at(-1177, 323), at(-1166, 326), at(-1153, 334), at(-1142, 344),
 			at(-1131, 352), at(-1122, 354), at(-830, 450),
@@ -140,7 +140,7 @@ Config.Factions = {
 		Center = at(860, 640),
 		AreaRadius = 260 * MAP_SCALE,
 		AreaSeed = 0.4,
-		-- Extra land added to the round area (Roy's blue lines): out to the east edge.
+		-- Extra land added to the round area (the place owner's blue lines): out to the east edge.
 		Extend = {
 			at(945, 382), at(968, 382), at(1001, 395), at(1031, 417), at(1065, 429), at(1096, 439),
 			at(1128, 441), at(1162, 438), at(1183, 432), at(1210, 432), at(1210, 1006),
@@ -189,7 +189,7 @@ Config.Map = {
 	LayoutVersion = 11,
 	-- Bump to swap the scenery, town and camp decorations on a map that is kept
 	-- (KeepCustomMap ticked) without rebuilding the ground.
-	SceneryVersion = 2,
+	SceneryVersion = 3,
 	-- The invisible walls round the map's edge (MapBuilder) and the server's
 	-- safety net behind them (Server/EdgeGuard). Roblox parts can't be longer
 	-- than 2,048 studs, so each side is built from several pieces that overlap
@@ -213,7 +213,7 @@ Config.Map = {
 }
 
 ---------------------------------------------------------------------------
--- Store models (Shared/Assets): the models Roy added in Studio, kept in
+-- Store models (Shared/Assets): the models the place owner added in Studio, kept in
 -- ReplicatedStorage > Assets and copied wherever they're needed.
 ---------------------------------------------------------------------------
 
@@ -223,14 +223,14 @@ Config.Assets = {
 	-- folder); Length instead scales it so its longest side is that many studs;
 	-- Sink pushes it into the ground a little so it doesn't float on slopes.
 	Models = {
-		-- scenery (sizes as Roy set them in Studio)
+		-- scenery (sizes as the place owner set them in Studio)
 		Cactuses = { Sink = 0.3 },
 		DesertCactus = { Sink = 0.4 },
 		SpikeCactus = { Sink = 0.2 },
 		DesertRock = { Scale = 0.6, Sink = 1 }, -- the model is a big 27 x 32 formation
 		Tumbleweed = { Sink = 0.3 },
 		Wheat = { Sink = 0.05 },
-		-- trees (all choppable). The pines are 30-65 studs tall as Roy made them.
+		-- trees (all choppable). The pines are 30-65 studs tall as the place owner made them.
 		PrairieOak = { Sink = 0.5 },
 		TallSpruce = { Sink = 0.5 },
 		MediumSpruce = { Sink = 0.5 },
@@ -238,6 +238,12 @@ Config.Assets = {
 		FatSpruce = { Sink = 0.5 },
 		-- town and camps
 		Campfire = {},
+		-- The place owner's fences, hay wagon and hay bales (Server/Props, sizes as made)
+		PicketFence = { Sink = 0.3 },
+		DarkFence = { Sink = 0.3 },
+		StickFence = { Sink = 0.3 },
+		HayWagon = { Sink = 0.2 },
+		HayBale = { Sink = 0.1 },
 		Crates = {},
 		HitchingPost = { Yaw = 90 }, -- the rail runs along X once placed
 		-- Warrior base teepees (Config.Bases.WarriorTeepees), sized so their doors
@@ -277,7 +283,7 @@ Config.Assets = {
 		},
 		-- gun skins: muzzle towards -Z. Each is stretched to the length of the
 		-- gun it replaces. SightLine: how high the top of the barrel is above
-		-- the model's lowest point (studs, as Roy's model is) - it's lined up
+		-- the model's lowest point (studs, as the place owner's model is) - it's lined up
 		-- with the gun's sights so it sits right in the hand and when aiming.
 		-- Offset (studs, x y z) nudges it further.
 		Revolver = { Yaw = 90 },
@@ -354,7 +360,7 @@ Config.Assets = {
 			FatSpruce = { MinScale = 0.85, MaxScale = 1.15, Solid = true, Tree = true, Room = 10 },
 		},
 
-		-- The pine forest: Roy's grey and red pines on a jittered grid, every
+		-- The pine forest: the place owner's grey and red pines on a jittered grid, every
 		-- Spacing studs, with the odd clearing (Clearings: 0 none .. 1 lots) and
 		-- the Warriors' trails (Landscape.ForestTrails) kept clear.
 		Forest = {
@@ -378,6 +384,27 @@ Config.Assets = {
 			Spacing = 3.2,
 			Yaw = 20, -- degrees the rows are turned
 		},
+	},
+
+	-- The place owner's fences, hay wagon and hay bales (Server/Props).
+	Farm = {
+		Overlap = 0.04, -- share of a fence piece laid over the next one, so the end posts meet
+		FallbackLength = 8, -- studs per fence piece when the model is missing (post and rail)
+		-- which fence each faction uses (camp decorations and the tier 7 base fence)
+		Fences = { Settlers = "PicketFence", Warriors = "StickFence", Outlaws = "DarkFence" },
+		Paddock = "DarkFence", -- round the barns
+		-- Farmsteads out on the open farm land: a barn, a paddock fence on two
+		-- sides, the hay wagon and a stack of bales. Count is times the map scale.
+		Farmsteads = 6,
+		FarmBiomes = { "Prairie", "WheatSea" },
+		-- loose hay bales and stacks dropped in the wheat (wheat sea and the big field)
+		WheatBales = 10,
+		-- the faction camps
+		SettlerFences = 8, -- picket fence runs, each 2 to 4 pieces
+		SettlerWagons = 2, -- hay wagons parked by the barns
+		SettlerHay = 10, -- bale stacks
+		BraveCorral = { Distance = 55, Radius = 14 }, -- stick-fence horse pen beside the camp
+		OutlawFences = true, -- a short darkwood fence off the side of each hideout shack
 	},
 }
 
@@ -511,7 +538,7 @@ Config.Gathering = {
 	PowderDepotSpots = { at(300, 500), at(600, 300), at(160, 860), at(560, 940), at(1060, 90) },
 	PowderDepotYield = 1,
 	-- Fixed gold rocks (on top of the river and Settler Valley ones), placed by
-	-- Roy on the map: five up in and by the Granite Mountains, three along the river.
+	-- the place owner on the map: five up in and by the Granite Mountains, three along the river.
 	GoldRockSpots = {
 		at(98, -1161), at(-254, -1077), at(611, -1038), at(469, -971), at(642, -714),
 		at(113, -449), at(-204, -83), at(-564, 65), -- (the last three sit on the river bank, just out of the water)
@@ -822,7 +849,7 @@ Config.Bases = {
 		},
 		StakeSpacing = 10, -- studs between the stakes around the claim
 	},
-	-- Warriors' teepee at each base tier (Roy's models). Each upgrade swaps the
+	-- Warriors' teepee at each base tier (the place owner's models). Each upgrade swaps the
 	-- old one for the new one; it stands behind the camp, door to the front.
 	WarriorTeepees = {
 		[2] = "SmallTeepee", [3] = "SmallTeepee",
@@ -1415,7 +1442,7 @@ Config.Trading = {
 -- Everything in this section replaces the classic value above when the
 -- coastal map is picked. Positions here are plain studs (X runs east, Z runs
 -- south, the town is at 0, 0): the same numbers tpmap uses and the grid on
--- Roy's draft 3 map shows. The shapes (coast, islands, river, creeks, biomes,
+-- the place owner's draft 3 map shows. The shapes (coast, islands, river, creeks, biomes,
 -- hills, mountains, railway) are in Shared/CoastalShapes.
 ---------------------------------------------------------------------------
 

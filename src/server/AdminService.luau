@@ -318,7 +318,7 @@ local function buildPlaces()
 			return spot + Vector3.new(0, 0, 25)
 		end)
 	end
-	-- the fixed gold rocks Roy placed (mountains and river)
+	-- the fixed gold rocks the place owner placed (mountains and river)
 	for i, spot in Config.Gathering.GoldRockSpots or {} do
 		addPlace(`GoldSpot{i}`, function()
 			return spot + Vector3.new(6, 0, 6)
@@ -746,7 +746,7 @@ add("goldpiece", "goldpiece [count]", "Drop small river gold pieces in front of 
 	return true, `Dropped {n} gold piece{if n == 1 then "" else "s"}.`
 end, { "nugget", "nuggets" })
 
-add("tree", "tree [name] [count]", "Plant choppable trees in front of you: Roy's store trees (name picks one by part of its name, e.g. tree oak, tree redpine, tree spruce)", function(player, args)
+add("tree", "tree [name] [count]", "Plant choppable trees in front of you: the place owner's store trees (name picks one by part of its name, e.g. tree oak, tree redpine, tree spruce)", function(player, args)
 	local root = rootOf(player)
 	if not root then
 		return false, "You need to be alive."

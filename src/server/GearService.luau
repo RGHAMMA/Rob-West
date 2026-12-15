@@ -63,7 +63,7 @@ local function makePickaxeTool(): Tool
 	weld.Part1 = head
 	weld.Parent = head
 
-	-- Roy's pickaxe model over the block one (which stays, invisible, as the handle)
+	-- The place owner's pickaxe model over the block one (which stays, invisible, as the handle)
 	local mesh = Assets.Clone("Pickaxe")
 	if mesh then
 		local box = mesh:GetBoundingBox()

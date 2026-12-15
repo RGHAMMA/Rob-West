@@ -85,7 +85,7 @@ local RIDER_HEIGHT = 2.15
 -- can animate the walk, trot and gallop (see client HorseAnimation). The
 -- server never moves the joints, so the horse looks still to it.
 local function buildHorseModel(breed: string, cf: CFrame): (Model, BasePart)
-	-- Roy's store horse (ReplicatedStorage > Assets > Horse), the same for every
+	-- The place owner's store horse (ReplicatedStorage > Assets > Horse), the same for every
 	-- breed for now. An invisible Body box does the work (riding, collisions,
 	-- prompts) and the rigged model is welded under it; HorseAnimation moves
 	-- its legs, neck and tail (Config.Assets.Models.Horse.Rig).

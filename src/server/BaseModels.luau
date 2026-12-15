@@ -1,7 +1,7 @@
 --[[
 	BaseModels: the look of a player's base at each tier (placeholder blocks).
 
-	Warriors use Roy's teepee models instead of the block tipis: a small
+	Warriors use the place owner's teepee models instead of the block tipis: a small
 	teepee at tier 2, the medium teepee at tier 4, the open teepee at tier 6 and
 	the large lodge at tier 8 (Config.Assets.Models sets their sizes).
 
@@ -10,7 +10,8 @@
 	Tier 3+ a dwelling behind the camp that grows with each tier
 	Tier 4+ a supply box (upkeep)
 	Tier 6+ a barn or second lodge
-	Tier 7+ a fence or palisade around the camp
+	Tier 6+ Settlers: a stack of hay bales
+	Tier 7+ a fence around the camp (the place owner's picket, stick or darkwood fence, Server/Props)
 	Tier 8  a faction banner
 
 	Layout around the origin (it faces the player who placed it, so -Z is the
@@ -26,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
+local Props = require(script.Parent.Props)
 
 local B = Config.Bases
 
@@ -95,7 +97,7 @@ local function aFrame(model: Instance, origin: CFrame, halfWidth: number, height
 	end
 end
 
--- A copy of one of Roy's store models standing at cf (nil if it isn't in the place).
+-- A copy of one of the place owner's store models standing at cf (nil if it isn't in the place).
 local function asset(model: Instance, name: string, cf: CFrame): Model?
 	local copy = Assets.Clone(name)
 	if not copy then
@@ -195,6 +197,12 @@ local function tipi(model: Instance, cf: CFrame, radius: number, height: number,
 end
 
 local function fenceRing(model: Instance, origin: CFrame, radius: number, faction: string)
+	-- The place owner's fences: picket (Settlers), stick (Braves), darkwood (Outlaws)
+	local fence = Config.Assets.Farm.Fences[faction]
+	if fence and Assets.Has(fence) then
+		Props.FenceRing(model, fence, origin, radius, 12)
+		return
+	end
 	local palisade = faction ~= "Settlers"
 	local n = math.floor(2 * math.pi * radius / (if palisade then 1.6 else 6))
 	for i = 0, n - 1 do
@@ -237,7 +245,7 @@ end
 function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: number, ownerName: string): Built
 	local look = LOOKS[faction] or LOOKS.Settlers
 
-	-- Warriors' teepees (Roy's models, Config.Bases.WarriorTeepees): each
+	-- Warriors' teepees (the place owner's models, Config.Bases.WarriorTeepees): each
 	-- upgrade swaps in a bigger one (small, medium, open, the big lodge).
 	local teepees = faction == "Warriors" and Assets.Has("SmallTeepee")
 
@@ -318,7 +326,13 @@ function BaseModels.Build(model: Model, origin: CFrame, faction: string, tier: n
 		end
 	end
 
-	-- Tier 7 up: fence (Settlers) or palisade (Warriors, Outlaws) with the front open
+	-- Settlers keep hay by the barn (tier 6 up)
+	if tier >= 6 and faction == "Settlers" then
+		Props.HayStack(model, (origin * CFrame.new(-11, 0, 13)).Position, Random.new(tier), 3)
+	end
+
+	-- Tier 7 up: a fence round the camp with the front open (the place owner's fences;
+	-- a plain fence or palisade when they're not in the place)
 	if tier >= 7 then
 		fenceRing(model, origin, if teepees then 36 else 21, faction)
 	end
