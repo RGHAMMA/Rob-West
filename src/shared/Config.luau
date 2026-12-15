@@ -1093,6 +1093,9 @@ Config.Horses = {
 		-- faster than a person on foot (Config.WalkSpeed); Speed is filled in below.
 		-- WildHealth is a wild horse's health, TamedHealth once someone owns it
 		-- (players have 100, a rifle shot does 45).
+		-- Skin is the uploaded image the store horse wears for this breed
+		-- ("rbxassetid://123..."); leave it "" to keep the horse's own photo.
+		-- The images are made from the horse's own texture layout (assets/horse-skins).
 		Common = {
 			DisplayName = "Common horse",
 			Tier = 1,
@@ -1100,6 +1103,7 @@ Config.Horses = {
 			WildHealth = 250,
 			TamedHealth = 400,
 			Color = Color3.fromRGB(120, 80, 50),
+			Skin = "",
 		},
 		Mustang = {
 			DisplayName = "Mustang",
@@ -1108,6 +1112,7 @@ Config.Horses = {
 			WildHealth = 350,
 			TamedHealth = 550,
 			Color = Color3.fromRGB(170, 110, 60),
+			Skin = "",
 		},
 		QuarterHorse = {
 			DisplayName = "Quarter Horse",
@@ -1116,6 +1121,7 @@ Config.Horses = {
 			WildHealth = 450,
 			TamedHealth = 750,
 			Color = Color3.fromRGB(48, 40, 38), -- glossy black
+			Skin = "",
 			Rare = true,
 		},
 		Appaloosa = {
@@ -1125,6 +1131,7 @@ Config.Horses = {
 			WildHealth = 600,
 			TamedHealth = 1000,
 			Color = Color3.fromRGB(225, 220, 210),
+			Skin = "",
 			Rare = true,
 		},
 	},

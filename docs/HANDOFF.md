@@ -154,6 +154,10 @@ gun skins use the models. Mesh animals and horses keep an invisible `Body` box f
 logic; `HorseAnimation` drives Bones or Motor6Ds through the `Rig` map. The deer isn't rigged
 yet. Guns keep their block frame invisible (grip, sights, joints) with the skin stretched
 over it. New weapon: `DoubleBarrel` (2 shots, 7 pellets). The wagon's draft horse is still blocks.
+Horse skins: one image per breed in `assets/horse-skins` (bay Common, dun Mustang, black
+Quarter Horse with blaze, leopard Appaloosa), repainted from the store horse's own photo
+layout. Upload them and paste the ids into `Skin` in `Config.Horses.Breeds`; `HorseService`
+puts them on every part (empty = original photo).
 
 Store models round 2: the place owner's tree models (grey pines 1-5, red pines 1-6, birches, spruces,
 prairie oak...) are collected from Workspace > ChoppableTrees into Assets too. MapBuilder
