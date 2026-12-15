@@ -64,9 +64,11 @@ return function(H: Helpers)
 	local FOREST_GREEN = Color3.fromRGB(78, 112, 58)
 	local SAND = Color3.fromRGB(222, 196, 140)
 	C.Biomes = {
-		Forest = { DisplayName = "Cedar Woods", Material = Enum.Material.Grass, Color = FOREST_GREEN },
-		Spruce = { DisplayName = "Spruce Point", Material = Enum.Material.Grass, Color = FOREST_GREEN, MapColor = Color3.fromRGB(80, 132, 96) },
-		Prairie = { DisplayName = "Sweetwater Prairie", Material = Enum.Material.LeafyGrass, Color = Color3.fromRGB(150, 160, 86) },
+		-- the forest floor is leafy grass; the prairie has the grass that grows
+		-- blades (Roblox only grows them on Grass, and each material has one colour)
+		Forest = { DisplayName = "Cedar Woods", Material = Enum.Material.LeafyGrass, Color = FOREST_GREEN },
+		Spruce = { DisplayName = "Spruce Point", Material = Enum.Material.LeafyGrass, Color = FOREST_GREEN, MapColor = Color3.fromRGB(80, 132, 96) },
+		Prairie = { DisplayName = "Sweetwater Prairie", Material = Enum.Material.Grass, Color = Color3.fromRGB(150, 160, 86) },
 		WheatSea = { DisplayName = "Wheat Sea", Material = Enum.Material.Salt, Color = Color3.fromRGB(204, 170, 82), MapColor = Color3.fromRGB(234, 200, 92) },
 		Hills = { DisplayName = "Hill Country", Material = Enum.Material.Limestone, Color = Color3.fromRGB(150, 138, 92), MapColor = Color3.fromRGB(178, 166, 108) },
 		Swamp = { DisplayName = "Swamp", Material = Enum.Material.Mud, Color = Color3.fromRGB(86, 90, 56), MapColor = Color3.fromRGB(98, 112, 72) },
@@ -190,6 +192,7 @@ return function(H: Helpers)
 	local function inMainSea(x: number, z: number): boolean
 		return x < C.CoastX(z) or z > C.CoastZ(x) or inInlet(x, z)
 	end
+	C.InMainSea = inMainSea
 
 	-- A grid of short coast segments, so the nearest stretch of shore is quick to find.
 	local CELL = 100
@@ -496,6 +499,8 @@ return function(H: Helpers)
 		return math.sqrt(u * u + v * v)
 	end
 
+	C.CoveRing = coveRing
+
 	-- The biome before the beach is worked in.
 	local function inlandBiome(x: number, z: number): string
 		local wx, wz = warp(x, z)
@@ -522,6 +527,9 @@ return function(H: Helpers)
 		end
 		return "Prairie"
 	end
+
+	-- The biome at (x, z) as if there were no sea or beach (for shaping the land).
+	C.InlandBiome = inlandBiome
 
 	-- A key of C.Biomes.
 	function C.BiomeAt(x: number, z: number): string
@@ -789,7 +797,8 @@ return function(H: Helpers)
 			local far = (Vector3.new(x, 0, z) - digs.Center).Magnitude > digs.Radius * 1.35
 			if inRegion(R.Hills, x, z) and far then
 				made += 1
-				table.insert(C.Hills, hill(x, z, rng:NextNumber(70, 130), rng:NextNumber(18, 44)))
+				-- (half as tall again as they first were, so the diggings feel tucked away)
+				table.insert(C.Hills, hill(x, z, rng:NextNumber(80, 150), rng:NextNumber(18, 44) * 1.5))
 			end
 		end
 	end
@@ -947,6 +956,56 @@ return function(H: Helpers)
 		end
 	end
 
+	-----------------------------------------------------------------------
+	-- Lie of the land (Shared/Relief works it out from these numbers).
+	-- The land climbs gently from the sea up to the mountains; every river,
+	-- creek, lake and the sea cut their valleys back down to the water's edge
+	-- (the water is all at one level), and each biome has its own shape on
+	-- top. All heights are studs above the river banks. Gameplay spots, roads
+	-- and the railway sit on level ground at whatever height the land is there.
+	-----------------------------------------------------------------------
+	C.Relief = {
+		-- How high each biome's land sits, before the valleys are cut in. The
+		-- edges between biomes are blended over Blend studs.
+		Table = {
+			Swamp = 1, Beach = 3, Prairie = 12, WheatSea = 30, Scrub = 16, Desert = 24,
+			Forest = 30, Spruce = 26, Hills = 24, Mountains = 42, Badlands = 0, Sea = 0,
+		},
+		HighPrairie = 32, -- the prairie east of the river: a bench above the Sweetwater Bluffs
+		Blend = 96,
+		-- The Red Rock Plateau: the badlands stand this much higher, behind a cliff edge
+		Plateau = { Height = 52, Blend = 40 },
+		-- The whole land tilts up from the south coast to the mountains, and a little to the east
+		Tilt = { North = 22, FromZ = 1500, ToZ = -1800, East = 8, EastX = 2500 },
+		-- The valleys. Start = flat ground this far from the water's edge before
+		-- the land starts to rise; Width = how far it takes to get all the way up.
+		River = { Terrace = { Start = 30, Width = 50, Share = 0.35 }, Bluff = { Start = 150, Width = 90 } },
+		Creek = { Start = 8, Width = 140 },
+		Canyon = { Start = 6, Width = 26 }, -- creeks through the plateau cut canyons
+		Sea = { Start = 10, Width = 280 },
+		Cliff = { Start = 10, Width = 36 }, -- where the woods, the mountains and the badlands meet the sea
+		CliffBiomes = { Forest = true, Mountains = true, Badlands = true },
+		-- The Trading Post sits on low ground where the trails meet
+		TownBasin = { Start = 180, Width = 260 },
+		-- Smuggler's Cove's beach stays down at the water, inside its ring of rocks
+		CoveBeach = { Inner = 0.8, Outer = 1.25 },
+		-- Shapes on top of each biome. Size = how big the shapes are (studs);
+		-- Height = how tall (or deep).
+		Swells = { Biome = "WheatSea", Height = 10, Size = 740 }, -- long gentle waves in the wheat
+		Rolls = { Biome = "Prairie", Height = 7, Size = 530 },
+		Washes = { Biome = "Scrub", Depth = 9, Size = 580, Width = 0.12, Bumps = 3, BumpSize = 320 }, -- dry gullies
+		Dunes = { Biome = "Desert", Height = 22, Spacing = 240, Angle = 0.6, Wander = 1.6, WanderSize = 740, Patchy = 470 },
+		Gulches = { Share = 0.85, Size = 470, Width = 0.16, SmallSize = 265, SmallWidth = 0.1 }, -- cut into the plateau
+		Ridges = { Height = 14, Size = 420, Ravine = 10, RavineSize = 370, RavineWidth = 0.12 }, -- the woods
+		Foothills = { Height = 18, Size = 265, Reach = 160 },
+		Seed = 7.3,
+		-- The railway and the roads follow the land, smoothed over Smooth studs
+		-- either way and never steeper than Grade (studs up per stud along):
+		-- cuttings through the rises, embankments over the dips.
+		Railway = { Smooth = 300, Grade = 0.025 },
+		Roads = { Smooth = 110, Grade = 0.08 },
+	}
+
 	-- Smoke Island's crater (MapBuilder digs it out of the volcano's top).
 	C.Crater = { X = 550, Z = 2900, Radius = 52, Floor = 64 }
 	-- The lighthouse on Lantern Rock.
@@ -991,6 +1050,10 @@ return function(H: Helpers)
 		{ Name = "Cedar Marsh", Position = p(-2150, -1750), Region = true },
 		{ Name = "Spruce Point", Position = p(-2050, 1250), Region = true },
 		{ Name = "Mountain Pass", Position = p(-330, -2350) },
+		-- the lie of the land (C.Relief)
+		{ Name = "Sweetwater Bluffs", Position = p(-90, -620) },
+		{ Name = "Coyote Canyon", Position = p(345, 891) },
+		{ Name = "Red Rock Plateau", Position = p(1250, 760) },
 		{ Name = "Estuary", Position = p(-560, 2080) },
 		{ Name = "Gull Island", Position = p(-2230, 1700), Island = true },
 		{ Name = "Driftwood Key", Position = p(-180, 2380), Island = true },

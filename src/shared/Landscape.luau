@@ -183,6 +183,7 @@ Landscape.RockColor = Color3.fromRGB(122, 112, 104)
 Landscape.TowerMaterial = Enum.Material.Basalt
 Landscape.TowerColor = Color3.fromRGB(104, 92, 84)
 Landscape.ButteMaterial = Enum.Material.Sandstone -- same red rock as the badlands
+Landscape.SteepSlope = 1.1 -- coastal map: ground steeper than this (studs up per stud across) is bare rock
 Landscape.BankMaterial = Enum.Material.Mud
 Landscape.BankColor = Color3.fromRGB(112, 92, 66)
 
@@ -345,6 +346,12 @@ for _, creek in Landscape.Creeks do
 	end
 	creek.MinX, creek.MaxX, creek.MinZ, creek.MaxZ = minX, maxX, minZ, maxZ
 end
+
+-- The lie of the land on the coastal map (heights, valleys, the plateau...):
+-- see Shared/Relief. nil on the classic map, where the land is flat but for
+-- its hills.
+local Relief = if Coast and Coast.Relief then require(script.Parent.Relief)(Landscape, Coast, Config) else nil
+Landscape.Relief = Relief
 
 -- Cumulative length along the river, for working out how wide it is where
 Landscape.River.Lengths = {}
@@ -559,8 +566,8 @@ do
 	Landscape.RailwayLength = total
 end
 
--- Position and direction of travel at `distance` studs along the railway.
-function Landscape.RailwayAt(distance: number): (Vector3, Vector3)
+-- Position (flat, y = 0) and direction of travel at `distance` studs along the railway.
+local function railwayFlatAt(distance: number): (Vector3, Vector3)
 	local points, lengths = Landscape.Railway, Landscape.RailwayLengths
 	local n = #points
 	if distance <= 0 then
@@ -582,6 +589,102 @@ function Landscape.RailwayAt(distance: number): (Vector3, Vector3)
 	local a, b = points[lo], points[hi]
 	local t = (distance - lengths[lo]) / math.max(lengths[hi] - lengths[lo], 0.001)
 	return a:Lerp(b, t), (b - a).Unit
+end
+
+-- Smooths a line of heights `step` studs apart: averaged over `smooth` studs
+-- either way, pulled to any pins ({ index, height }) near them, never steeper
+-- than `grade` and never below the river banks.
+local function gradeProfile(raw: { number }, step: number, smooth: number, grade: number, pins: { { number } }?): { number }
+	local n = #raw
+	local half = math.max(1, math.floor(smooth / step))
+	local prefix = { 0 }
+	for i = 1, n do
+		prefix[i + 1] = prefix[i] + raw[i]
+	end
+	local out = table.create(n, 0)
+	for i = 1, n do
+		local a, b = math.max(1, i - half), math.min(n, i + half)
+		out[i] = (prefix[b + 1] - prefix[a]) / (b - a + 1)
+	end
+	for _, pin in pins or {} do
+		local index, height = pin[1], pin[2]
+		local delta = height - out[index]
+		for i = 1, n do
+			local t = math.abs(i - index) / half
+			if t < 1 then
+				out[i] += delta * (1 - t * t * (3 - 2 * t))
+			end
+		end
+	end
+	local rise = grade * step
+	for i = 2, n do
+		out[i] = math.clamp(out[i], out[i - 1] - rise, out[i - 1] + rise)
+	end
+	for i = n - 1, 1, -1 do
+		out[i] = math.clamp(out[i], out[i + 1] - rise, out[i + 1] + rise)
+	end
+	for i = 1, n do
+		out[i] = math.max(out[i], 0)
+	end
+	return out
+end
+Landscape.GradeProfile = gradeProfile
+
+-- Height of the railway (the ground under its bed) every PROFILE_STEP studs
+-- along it. On the coastal map it follows the land (Relief), smoothed and
+-- graded; on the classic map it's level at 0. Worked out the first time it's needed.
+local PROFILE_STEP = 16
+local railHeights: { number }? = nil
+local function railwayHeights(): { number }
+	if railHeights then
+		return railHeights
+	end
+	local n = math.floor(Landscape.RailwayLength / PROFILE_STEP) + 2
+	local raw = table.create(n, 0)
+	if Relief then
+		for i = 1, n do
+			local q = railwayFlatAt((i - 1) * PROFILE_STEP)
+			raw[i] = Relief.Base(q.X, q.Z)
+		end
+		local settings = Coast.Relief.Railway
+		raw = gradeProfile(raw, PROFILE_STEP, settings.Smooth, settings.Grade)
+	end
+	railHeights = raw
+	return raw
+end
+
+-- Height of the railway's ground `distance` studs along it.
+function Landscape.RailwayY(distance: number): number
+	if not Relief then
+		return 0
+	end
+	local heights = railwayHeights()
+	local f = math.clamp(distance / PROFILE_STEP, 0, #heights - 1.001)
+	local i = math.floor(f)
+	return heights[i + 1] + (heights[i + 2] - heights[i + 1]) * (f - i)
+end
+
+-- Position (at the height of the ground under the track bed) and direction of
+-- travel at `distance` studs along the railway.
+function Landscape.RailwayAt(distance: number): (Vector3, Vector3)
+	local p, dir = railwayFlatAt(distance)
+	if Relief then
+		p = Vector3.new(p.X, Landscape.RailwayY(distance), p.Z)
+	end
+	return p, dir
+end
+
+-- The railway's points (Landscape.Railway) at the height of the ground under the track.
+local railway3D: { Vector3 }? = nil
+function Landscape.Railway3D(): { Vector3 }
+	if not railway3D then
+		local list = {}
+		for i, q in Landscape.Railway do
+			table.insert(list, Vector3.new(q.X, Landscape.RailwayY(Landscape.RailwayLengths[i]), q.Z))
+		end
+		railway3D = list
+	end
+	return railway3D :: { Vector3 }
 end
 
 function Landscape.RailwayDistance(x: number, z: number): number
@@ -613,7 +716,7 @@ for _, route in Config.Wagons.Routes do
 	end
 	local from = 0
 	while from < Landscape.RailwayLength do
-		local q = Landscape.RailwayAt(from)
+		local q = railwayFlatAt(from)
 		if Landscape.InBounds(q.X, q.Z, (follow.EdgeMargin or 15) + follow.Offset) then
 			break
 		end
@@ -624,7 +727,7 @@ for _, route in Config.Wagons.Routes do
 	local path = {}
 	local d = from
 	while d <= to do
-		local q, dir = Landscape.RailwayAt(d)
+		local q, dir = railwayFlatAt(d)
 		table.insert(path, q + Vector3.new(dir.Z, 0, -dir.X) * follow.Offset)
 		d += spacing
 	end
@@ -763,8 +866,10 @@ end
 -- Gameplay spots that must stay flat and clear
 ---------------------------------------------------------------------------
 
-type Spot = { X: number, Z: number, Radius: number, Scale: number }
-type Lane = { A: Vector3, B: Vector3, HalfWidth: number, Scale: number? }
+-- Target: the height the spot is levelled to (coastal map; default the land's base there).
+type Spot = { X: number, Z: number, Radius: number, Scale: number, Target: (() -> number)?, Y: number? }
+-- Level: a lane levelled to one height (Target) instead of following the land under it.
+type Lane = { A: Vector3, B: Vector3, HalfWidth: number, Scale: number?, Target: (() -> number)?, Follow: boolean?, Rail: boolean?, Road: boolean? }
 
 local spots: { Spot }? = nil
 local lanes: { Lane }? = nil
@@ -788,9 +893,12 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 		addSpot(s, Config.Factions[name].Center, Config.Map.FactionCampRadius + 60)
 	end
 	for _, road in Landscape.Roads do
-		table.insert(l, { A = road.A, B = road.B, HalfWidth = road.Width / 2 + 10 })
+		table.insert(l, { A = road.A, B = road.B, HalfWidth = road.Width / 2 + 10, Road = true })
 	end
-	addSpot(s, (Landscape.RailwayAt(Landscape.StationDistance)), 60)
+	addSpot(s, (railwayFlatAt(Landscape.StationDistance)), 60)
+	s[#s].Target = function()
+		return Landscape.RailwayY(Landscape.StationDistance)
+	end
 	for _, p in Config.Bandits.CampSpots do
 		addSpot(s, p, 55)
 	end
@@ -812,11 +920,14 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 				B = plot.Position - plot.Facing * Config.Mines.LoneTrailLength,
 				HalfWidth = 8,
 				Scale = (Landscape.FlatBlend * S) / 14,
+				Target = function()
+					return if Relief then Relief.Base(plot.Position.X, plot.Position.Z) else 0
+				end,
 			})
 		end
 	end
 	for _, lane in Config.Events.StampedeLanes do
-		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22 })
+		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22, Follow = true })
 	end
 	-- no-fighting zones (the coastal map's wharf) and the wharves themselves
 	for _, zone in Config.Map.SafeZones do
@@ -832,7 +943,7 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 			for i = 1, #points - 1, 4 do -- (the points are about 12 studs apart)
 				local a, b = points[i], points[math.min(#points, i + 4)]
 				if math.min(a.Z, b.Z) < Coast.MountainFootZ((a.X + b.X) / 2) + 350 then
-					table.insert(l, { A = a, B = b, HalfWidth = creek.Width / 2 + 8 })
+					table.insert(l, { A = a, B = b, HalfWidth = creek.Width / 2 + 8, Follow = true })
 				end
 			end
 		end
@@ -865,6 +976,197 @@ function Landscape.Keepouts(): ({ Spot }, { Lane })
 		table.insert(segments, { A = rail[i], B = rail[i + 1], HalfWidth = Config.Train.TrackClearance + 6, Rail = true })
 	end
 	return s, segments
+end
+
+---------------------------------------------------------------------------
+-- Coastal map: the roads follow the land, and every flat spot is levelled to
+-- its own height (see Shared/Relief).
+---------------------------------------------------------------------------
+
+-- Each road as a line of points every PROFILE_STEP studs, at the height of its
+-- ground: { Name, Width, Points } (the faction roads, the wharf road and each
+-- wagon route in one piece). Worked out the first time it's needed.
+type RoadLine = { Name: string, Width: number, Points: { Vector3 } }
+local roadLines: { RoadLine }? = nil
+function Landscape.RoadLines(): { RoadLine }
+	if roadLines then
+		return roadLines
+	end
+	local lines: { RoadLine } = {}
+	local settings = if Coast and Coast.Relief then Coast.Relief.Roads else nil
+	-- a road through `path`, its height following the land (or the railway, where it runs beside it)
+	local function add(name: string, width: number, path: { Vector3 }, follow)
+		local flat: { Vector3 } = {}
+		for i = 1, #path - 1 do
+			local a, b = path[i] * Vector3.new(1, 0, 1), path[i + 1] * Vector3.new(1, 0, 1)
+			local steps = math.max(1, math.ceil((b - a).Magnitude / PROFILE_STEP))
+			for k = 0, steps - 1 do
+				table.insert(flat, a:Lerp(b, k / steps))
+			end
+		end
+		table.insert(flat, path[#path] * Vector3.new(1, 0, 1))
+		local heights = table.create(#flat, 0)
+		if Relief and settings then
+			for i, q in flat do
+				local h = Relief.Base(q.X, q.Z)
+				if follow and Landscape.RailwayDistance(q.X, q.Z) < follow.Offset + 12 then
+					h = Landscape.RailwayY(Landscape.RailwayDistanceAlong(q.X, q.Z))
+				end
+				heights[i] = h
+			end
+			local pins = { { 1, heights[1] }, { #flat, heights[#flat] } }
+			heights = gradeProfile(heights, PROFILE_STEP, settings.Smooth, settings.Grade, pins)
+		end
+		local points = {}
+		for i, q in flat do
+			table.insert(points, Vector3.new(q.X, heights[i], q.Z))
+		end
+		table.insert(lines, { Name = name, Width = width, Points = points })
+	end
+	for _, name in Config.FactionOrder do
+		local camp = Config.Factions[name].Center
+		add("Road", 14, { Town.GateToward(camp), camp })
+	end
+	for _, wharf in Config.Map.Wharves do
+		if wharf.Road then
+			add("Road", 14, { Town.GateToward(wharf.Position), wharf.Position })
+		end
+	end
+	for _, route in Config.Wagons.Routes do
+		add("WagonTrail", 12, Landscape.RoutePath(route), route.FollowRailway)
+	end
+	roadLines = lines
+	return lines
+end
+
+-- Every spot and lane the land is levelled to, with the height it's levelled
+-- to: circles { X, Z, Radius, Scale, Y } and segments { A, B, HalfWidth,
+-- Scale, Follow } (A.Y and B.Y are the heights at each end; Follow = level
+-- the shapes out but keep the land's own height). The roads and the railway
+-- come as short pieces along their graded lines.
+local flatCircles: { Spot }? = nil
+local flatSegments: { Lane }? = nil
+function Landscape.FlatTargets(): ({ Spot }, { Lane })
+	if flatCircles and flatSegments then
+		return flatCircles, flatSegments
+	end
+	local s, l = gameplaySpots()
+	local circles: { Spot } = {}
+	for _, spot in s do
+		local y = if spot.Target then spot.Target() elseif Relief then Relief.Base(spot.X, spot.Z) else 0
+		table.insert(circles, { X = spot.X, Z = spot.Z, Radius = spot.Radius, Scale = spot.Scale, Y = y })
+	end
+	local segments: { Lane } = {}
+	for _, lane in l do
+		if lane.Road then
+			continue -- (replaced by the graded road lines below)
+		end
+		local copy = table.clone(lane)
+		if lane.Target then
+			local y = lane.Target()
+			copy.A = Vector3.new(lane.A.X, y, lane.A.Z)
+			copy.B = Vector3.new(lane.B.X, y, lane.B.Z)
+		end
+		table.insert(segments, copy)
+	end
+	for _, line in Landscape.RoadLines() do
+		local points = line.Points
+		for i = 1, #points - 1 do
+			table.insert(segments, { A = points[i], B = points[i + 1], HalfWidth = line.Width / 2 + 10 })
+		end
+	end
+	local rail = Landscape.Railway3D()
+	for i = 1, #rail - 1 do
+		table.insert(segments, { A = rail[i], B = rail[i + 1], HalfWidth = Config.Train.TrackClearance + 6, Rail = true })
+	end
+	flatCircles, flatSegments = circles, segments
+	return circles, segments
+end
+
+--[[
+	Levels the ground at (x, z) towards the flat spots and lanes near it: h is
+	the land's own height there and base its smooth base (Relief); circles and
+	segments are the ones from FlatTargets that might reach it. Inside a spot
+	the ground is exactly its height; it blends back to the land over
+	FlatBlend studs (less for spots with a Scale over 1). Where two overlap the
+	closer one counts for more.
+]]
+function Landscape.Level(h: number, base: number, x: number, z: number, circles: { Spot }, segments: { Lane }): number
+	local blend = Landscape.FlatBlend * S
+	local strongest, weights, total = 0, 0, 0
+	for _, c in circles do
+		local dx, dz = x - c.X, z - c.Z
+		local clearance = (math.sqrt(dx * dx + dz * dz) - c.Radius) * c.Scale
+		if clearance < blend then
+			local t = math.clamp(clearance / blend, 0, 1)
+			local w = 1 - t * t * (3 - 2 * t)
+			local ww = w * w * w + 1e-6
+			weights += ww
+			total += ww * (c.Y or base)
+			strongest = math.max(strongest, w)
+		end
+	end
+	for _, seg in segments do
+		local a, b = seg.A, seg.B
+		local abx, abz = b.X - a.X, b.Z - a.Z
+		local lengthSq = abx * abx + abz * abz
+		local u = if lengthSq > 0 then math.clamp(((x - a.X) * abx + (z - a.Z) * abz) / lengthSq, 0, 1) else 0
+		local px, pz = a.X + abx * u - x, a.Z + abz * u - z
+		local clearance = (math.sqrt(px * px + pz * pz) - seg.HalfWidth) * (seg.Scale or 1)
+		if clearance < blend then
+			local t = math.clamp(clearance / blend, 0, 1)
+			local w = 1 - t * t * (3 - 2 * t)
+			local ww = w * w * w + 1e-6
+			weights += ww
+			total += ww * (if seg.Follow then base else a.Y + (b.Y - a.Y) * u)
+			strongest = math.max(strongest, w)
+		end
+	end
+	if strongest <= 0 then
+		return h
+	end
+	return h + (total / weights - h) * strongest
+end
+
+-- The flat targets sorted into squares, so HeightAt only looks at the ones near it.
+local LEVEL_CELL = 128
+local levelIndex: { [number]: { Circles: { Spot }, Segments: { Lane } } }? = nil
+local function levelKey(cx: number, cz: number): number
+	return (cx + 512) * 1024 + (cz + 512)
+end
+local function levelTargetsNear(x: number, z: number): ({ Spot }, { Lane })
+	if not levelIndex then
+		local index = {}
+		local circles, segments = Landscape.FlatTargets()
+		local blend = Landscape.FlatBlend * S
+		local function put(item, minX: number, maxX: number, minZ: number, maxZ: number, kind: string)
+			for cx = math.floor(minX / LEVEL_CELL), math.floor(maxX / LEVEL_CELL) do
+				for cz = math.floor(minZ / LEVEL_CELL), math.floor(maxZ / LEVEL_CELL) do
+					local key = levelKey(cx, cz)
+					local entry = index[key]
+					if not entry then
+						entry = { Circles = {}, Segments = {} }
+						index[key] = entry
+					end
+					table.insert(entry[kind], item)
+				end
+			end
+		end
+		for _, c in circles do
+			local r = c.Radius + blend / c.Scale
+			put(c, c.X - r, c.X + r, c.Z - r, c.Z + r, "Circles")
+		end
+		for _, seg in segments do
+			local r = seg.HalfWidth + blend / (seg.Scale or 1)
+			put(seg, math.min(seg.A.X, seg.B.X) - r, math.max(seg.A.X, seg.B.X) + r, math.min(seg.A.Z, seg.B.Z) - r, math.max(seg.A.Z, seg.B.Z) + r, "Segments")
+		end
+		levelIndex = index
+	end
+	local entry = (levelIndex :: any)[levelKey(math.floor(x / LEVEL_CELL), math.floor(z / LEVEL_CELL))]
+	if entry then
+		return entry.Circles, entry.Segments
+	end
+	return {}, {}
 end
 
 -- True if (position) is on or near a gameplay spot, road, the railway or a stampede lane.
@@ -1122,10 +1424,22 @@ function Landscape.HeightAt(x: number, z: number): number
 			h = math.max(h, Landscape.BumpHeight(math.sqrt(dx * dx + dz * dz), b.R, b.H))
 		end
 	end
+	if Relief then
+		-- coastal map: the lie of the land under the hills, everything levelled to its own height
+		local lift, base = Relief.Lift(x, z)
+		local circles, segments = levelTargetsNear(x, z)
+		return Landscape.CarveWater(Landscape.Level(h + lift, base, x, z, circles, segments), x, z)
+	end
 	if h > 0 then
 		h *= Landscape.FlatMask(Landscape.GameplayClearance(x, z))
 	end
 	return Landscape.CarveWater(h, x, z)
+end
+
+-- `p` moved up or down onto the ground (Landscape.HeightAt, so it works before
+-- the terrain is built and ignores parts). For things placed at a Config spot.
+function Landscape.SurfaceAt(p: Vector3): Vector3
+	return Vector3.new(p.X, Landscape.HeightAt(p.X, p.Z), p.Z)
 end
 
 --[[
@@ -1365,8 +1679,13 @@ function Landscape.GroundY(x: number, z: number, fromY: number?): number
 	params.FilterDescendantsInstances = include
 	params.IgnoreWater = true
 	local top = fromY or 400
+	if Relief and fromY then
+		-- (callers start just above where they expect the ground; on the coastal
+		-- map it can be well above y = 0, and a ray that starts inside the ground misses it)
+		top = math.max(top, Landscape.HeightAt(x, z) + 3)
+	end
 	local hit = Workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, -(top + 50), 0), params)
-	return if hit then hit.Position.Y else 0
+	return if hit then hit.Position.Y elseif Relief then Landscape.HeightAt(x, z) else 0
 end
 
 -- A random spot on flat open ground that passes `accept` (or nil if none is found).
@@ -1443,7 +1762,8 @@ local function crossings(path: { Vector3 }): { Crossing }
 					if t >= 0 and t <= 1 and u >= 0 and u <= 1 then
 						local p = a + r * t
 						-- how long a bridge has to be: the river's width here, more if it crosses at a slant
-						local sine = math.abs(r.Unit.X * s.Unit.Z - r.Unit.Z * s.Unit.X)
+						local flat = (r * Vector3.new(1, 0, 1)).Unit
+						local sine = math.abs(flat.X * s.Unit.Z - flat.Z * s.Unit.X)
 						local width = water.Width or Landscape.RiverWidthAt(p.X, p.Z)
 						table.insert(result, { Position = p, Along = r.Unit, Width = width, Span = width / math.max(sine, 0.35), Water = water.Name })
 					end
@@ -1454,12 +1774,22 @@ local function crossings(path: { Vector3 }): { Crossing }
 	return result
 end
 
+-- (Position is at the height of the ground under the track bed.)
 function Landscape.RiverTrackCrossings(): { Crossing }
-	return crossings(Landscape.Railway)
+	return crossings(Landscape.Railway3D())
 end
 
+-- (Position is at the road's height.)
 function Landscape.RiverRoadCrossings(): { Crossing }
 	local result = {}
+	if Relief then
+		for _, line in Landscape.RoadLines() do
+			for _, c in crossings(line.Points) do
+				table.insert(result, c)
+			end
+		end
+		return result
+	end
 	for _, road in Landscape.Roads do
 		for _, c in crossings({ road.A, road.B }) do
 			table.insert(result, c)
@@ -1499,7 +1829,7 @@ do
 			add(h.Name, Vector3.new(h.X, 0, h.Z), true)
 		end
 	end
-	for _, crossing in Landscape.RiverTrackCrossings() do
+	for _, crossing in crossings(Landscape.Railway) do
 		if crossing.Water == Landscape.River.Name then
 			add("River Bridge", crossing.Position)
 			break

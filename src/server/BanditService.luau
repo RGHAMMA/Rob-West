@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Zones = require(ReplicatedStorage.Shared.Zones)
+local Landscape = require(ReplicatedStorage.Shared.Landscape)
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Parts = require(script.Parent.Parts)
 local LootService = require(script.Parent.LootService)
@@ -401,7 +402,7 @@ function BanditService.Init()
 	for _, spot in B.CampSpots do
 		BanditService.AddCamp({
 			Name = "Bandit Camp",
-			Position = spot,
+			Position = Landscape.SurfaceAt(spot), -- on its level ground (up on the land on the coastal map)
 			Count = B.BanditsPerCamp,
 			Health = B.Health,
 			Damage = B.Damage,

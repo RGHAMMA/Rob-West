@@ -232,6 +232,22 @@ What's on the coastal map:
   gets when they join. `horizon` rebuilds it and `horizon off` takes it away to
   compare (also **Rebuild horizon** / **Horizon off** on the World tab). The
   numbers are in `Config.Map.Horizon`.
+- **Hills and valleys:** the coastal land isn't flat any more. It climbs from
+  the sea (a few studs up at the beaches, cliffs where forest, mountains or
+  badlands meet the sea) to the mountains, about 40 studs higher in the north.
+  Each biome has its own shape: low foothills under the mountains, forest
+  ridges with ravines, big rolling swells in the **Wheat Sea**, gentle rolls on
+  the prairie, dry washes in the sagebrush, a dune sea in the desert, and the
+  **Red Rock Plateau** (about 50 studs up) in the badlands, cut by gulches and
+  **Coyote Canyon**. The river and creeks cut valleys down to the water, with
+  **Sweetwater Bluffs** and a terrace above the river below the lake; Settler
+  Valley and the estuary stay low. The railway and roads climb gently (rail no
+  steeper than 2.5 in 100, roads 8 in 100) with cuttings and embankments, and
+  every camp, mine, depot, herd and town sits on a flat pad at its own height.
+  Steep slopes turn to rock. Ground textures: grass with blades on the prairie,
+  leafy grass in the forests. New Travel places: `tp sweetwaterbluffs`,
+  `tp coyotecanyon`, `tp redrockplateau`. All the numbers are in `C.Relief` in
+  `CoastalShapes.luau`.
 - **Wagon trails:** one from the east edge and one from the **north** edge down
   past the lake (the classic west trail isn't on this map).
 - Everything else (train, gold, kegs, depots, bandit camps, ghost town, herds,
@@ -278,6 +294,7 @@ src/shared/            ReplicatedStorage.Shared   (used by server and client)
   Config.luau            all tunable numbers
   Landscape.luau         biomes, spawn areas, hills, buttes, the river, railway (map shape)
   CoastalShapes.luau     the coastal map's shapes (coast, sea, islands, creeks, biomes); Landscape uses it when MapLayout = Coastal
+  Relief.luau            coastal hills and valleys (heights per biome, valleys cut down to water, biome shapes)
   Town.luau              the Trading Post's layout: main street, every building, named spots (counters, trader spots)
   Zones.luau             which area a position is in
   Rules.luau             faction population balancing
