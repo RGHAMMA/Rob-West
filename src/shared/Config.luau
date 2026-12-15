@@ -1103,7 +1103,7 @@ Config.Horses = {
 			WildHealth = 250,
 			TamedHealth = 400,
 			Color = Color3.fromRGB(120, 80, 50),
-			Skin = "rbxassetid://140114931596340",
+			Skin = "rbxassetid://138250551849117",
 		},
 		Mustang = {
 			DisplayName = "Mustang",
@@ -1112,7 +1112,7 @@ Config.Horses = {
 			WildHealth = 350,
 			TamedHealth = 550,
 			Color = Color3.fromRGB(170, 110, 60),
-			Skin = "rbxassetid://89592849057558",
+			Skin = "rbxassetid://109405549089942",
 		},
 		QuarterHorse = {
 			DisplayName = "Quarter Horse",
@@ -1121,7 +1121,7 @@ Config.Horses = {
 			WildHealth = 450,
 			TamedHealth = 750,
 			Color = Color3.fromRGB(48, 40, 38), -- glossy black
-			Skin = "rbxassetid://124975125596649",
+			Skin = "rbxassetid://70866856947042",
 			Rare = true,
 		},
 		Appaloosa = {
@@ -1131,7 +1131,7 @@ Config.Horses = {
 			WildHealth = 600,
 			TamedHealth = 1000,
 			Color = Color3.fromRGB(225, 220, 210),
-			Skin = "rbxassetid://134135417609905",
+			Skin = "rbxassetid://88956586169053",
 			Rare = true,
 		},
 	},

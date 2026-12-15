@@ -25,6 +25,8 @@ u0 = np.arange(w0)[None, :] / w0
 t0 = np.arange(h0)[:, None] / h0
 halter = (u0 > 0.80) & (t0 < 0.40) & (src[..., 2] / (src[..., 0] + 1e-3) > 0.55) & (lum0 > 0.10) & ~white0
 halter = nd.binary_dilation(halter, iterations=2) & ~white0
+EYE = (0.900, 0.148)  # centre of the eye in the photo (u across, t down)
+halter &= ((u0 - EYE[0]) * w0 / 7) ** 2 + ((t0 - EYE[1]) * h0 / 5) ** 2 > 1  # never paint out the eye
 
 
 def fill(img, known, rounds=80, sigma=1.5):
@@ -139,6 +141,30 @@ spots *= smooth(below_top, 8, 18)  # none along the topline (it smears over the 
 appaloosa = paint((0.86, 0.84, 0.79), (0.93, 0.91, 0.87), (0.20, 0.17, 0.15),
                   [(spots, (0.16, 0.12, 0.10)), (muzzle * 0.8, (0.55, 0.45, 0.43)),
                    (lower_legs * 0.5, (0.45, 0.40, 0.37))], sheen=0.05, shade_amt=0.7)
+
+def add_eye(img, rim):
+    """A dark, glossy eye with a soft lid ring and a small highlight, on both sides
+    of the head (the photo is shared by both)."""
+    ex, ey = EYE[0] * W, EYE[1] * H
+    a = np.radians(-18)
+    dx, dy = xs - ex, ys - ey
+    rx_, ry_ = dx * np.cos(a) - dy * np.sin(a), dx * np.sin(a) + dy * np.cos(a)
+    d = np.sqrt((rx_ / 19) ** 2 + (ry_ / 11.5) ** 2)
+    lid = smooth(d, 1.55, 1.15) * (1 - smooth(d, 1.15, 0.95))
+    ball = smooth(d, 1.05, 0.85)
+    shine = smooth(np.hypot(xs - (ex + 5), ys - (ey - 4)), 4.0, 2.0)
+    img = img * (1 - lid[..., None] * 0.8) + col(rim) * (lid[..., None] * 0.8)
+    grad = smooth(d, 0.0, 1.0)[..., None]
+    eyecol = col((0.10, 0.06, 0.04)) * (1 - grad) + col((0.03, 0.02, 0.015)) * grad
+    img = img * (1 - ball[..., None]) + eyecol * ball[..., None]
+    img = img * (1 - shine[..., None] * 0.85) + col((0.95, 0.95, 0.95)) * (shine[..., None] * 0.85)
+    return img
+
+
+common = add_eye(common, (0.10, 0.06, 0.04))
+mustang = add_eye(mustang, (0.16, 0.11, 0.07))
+quarter = add_eye(quarter, (0.32, 0.30, 0.29))
+appaloosa = add_eye(appaloosa, (0.85, 0.80, 0.76))  # appaloosas show white around the eye
 
 for name, img in (("Common", common), ("Mustang", mustang), ("QuarterHorse", quarter), ("Appaloosa", appaloosa)):
     Image.fromarray((img.clip(0, 1) * 255).astype("uint8")).save(os.path.join(OUT, f"horse_{name}.png"))
