@@ -199,7 +199,9 @@ What's on the coastal map:
   crater), the **Twin Sisters** and **Wreck Reef** with a shipwreck. You can swim
   out; boats aren't in yet.
 - **Wharves:** **Port Landing** south of town (a no-fighting zone like the
-  Trading Post), **Settler Harbor**, **Smuggler's Cove** in the Outlaw south,
+  Trading Post), **Settler Harbor**, **Smuggler's Cove** in the Outlaw south (a bay
+  ringed by rock outcrops, reached by a narrow channel from the sea or a slot
+  through the rocks on foot),
   and a small **canoe landing** in Cedar Inlet.
 - **Factions:** Warriors in the **Cedar Woods** in the north-west, Settlers in
   **Settler Valley** along the south-west coast, Outlaws in the badlands in the
@@ -209,9 +211,12 @@ What's on the coastal map:
   Swamp** and **Cedar Marsh** (mud and pools), spruce stands and beaches.
 - **Water:** the Sweetwater River runs from the lake south-west to an estuary on
   the south coast, with **Cedar Creek**, **Coyote Creek**, **Falls Creek** and
-  **Snowmelt Run** feeding it. Roads and the railway cross on bridges.
+  **Snowmelt Run** feeding it (they wind). Roads and the railway cross on bridges.
+- **North wagon trail:** runs right beside the railway, down through the
+  mountain pass (wide enough for both) and over the river by the rail bridge.
 - **Mines:** the **Northern Diggings** (6 plots) and **Estuary Diggings** (4
-  plots), plus two lone mines, **Lost Cabin Mine** and the **Hidden Mine**.
+  plots, on the prairie east of the river where it meets the badlands and the
+  swamp), plus two lone mines, **Lost Cabin Mine** and the **Hidden Mine**.
   There is no Eagle Rock Mine on this map.
 - **Past the edges:** the world doesn't just stop at the edge walls. The sea
   runs on to the horizon off the west and south coasts, a forest stretches away

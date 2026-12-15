@@ -1421,7 +1421,7 @@ if COASTAL then
 
 	local M = Config.Map
 	-- The coastal map's own layout number: bump it whenever the coastal layout changes.
-	M.LayoutVersion = 1
+	M.LayoutVersion = 2
 	M.Bounds = { MinX = -2520, MaxX = 2520, MinZ = -2520, MaxZ = 3240 } -- 5,040 x 5,760 studs (both divide by 180)
 	M.GroundSize = 5760 -- the longer side
 	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.
@@ -1471,7 +1471,7 @@ if COASTAL then
 	M.Wharves = {
 		{ Key = "PortLanding", Name = "Port Landing", Position = p(0, 1940), Size = "Large", Road = true },
 		{ Key = "SettlerHarbor", Name = "Settler Harbor", Position = p(-1660, 1720) },
-		{ Key = "SmugglersCove", Name = "Smuggler's Cove", Position = p(1300, 1760) },
+		{ Key = "SmugglersCove", Name = "Smuggler's Cove", Position = p(1470, 1690) }, -- inside the cove (Shared/CoastalShapes)
 		{ Key = "CanoeLanding", Name = "Cedar Inlet canoe landing", Position = p(-1640, -1335), Size = "Small" },
 	}
 
@@ -1513,12 +1513,11 @@ if COASTAL then
 		{ Name = "Tumbleweed", Chance = 0.04 },
 		{ Name = "Wheat", Chance = 0.06, Patch = { 3, 6 }, Radius = 5 },
 	}
-	-- reeds (wheat), lone oaks and stunted spruce; the pools are in Shared/CoastalShapes
+	-- lone oaks and stunted spruce (no wheat in the swamp); the pools are in Shared/CoastalShapes
 	Sc.Biomes.Swamp = {
-		{ Name = "Wheat", Chance = 0.32, Patch = { 5, 10 }, Radius = 6 },
-		{ Name = "PrairieOak", Chance = 0.08 },
-		{ Name = "ShortSpruce", Chance = 0.06, Patch = { 1, 3 }, Radius = 18 },
-		{ Name = "FatSpruce", Chance = 0.03 },
+		{ Name = "PrairieOak", Chance = 0.1 },
+		{ Name = "ShortSpruce", Chance = 0.08, Patch = { 1, 3 }, Radius = 18 },
+		{ Name = "FatSpruce", Chance = 0.04 },
 	}
 	Sc.Biomes.WheatSea = { { Name = "Wheat", Chance = 0.4, Patch = { 6, 10 }, Radius = 7 } }
 	Sc.Biomes.Beach = {
@@ -1570,24 +1569,28 @@ if COASTAL then
 		p(-196, -561), p(-420, -70), p(-480, 930), p(-50, 985),
 	}
 
-	-- Mines: the Northern Diggings in the hill country, the Estuary Diggings in
-	-- the swamp, and two lone mountain mines. (No Eagle Rock Mine on this map.)
+	-- Mines: the Northern Diggings in the hill country, the Estuary Diggings east
+	-- of the river where the prairie, the badlands and the estuary swamp meet
+	-- (mostly on the prairie), and two lone mountain mines. (No Eagle Rock Mine on this map.)
 	Config.Mines.Areas = {
 		{ Key = "NorthDiggings", Name = "Northern Diggings", Center = p(-1600, -320), Radius = 160, Plots = 6, Hills = 7 },
-		{ Key = "SouthEastDiggings", Name = "Estuary Diggings", Center = p(-404, 1775), Radius = 150, Plots = 4, Hills = 7 },
+		{ Key = "SouthEastDiggings", Name = "Estuary Diggings", Center = p(-445, 1585), Radius = 150, Plots = 4, Hills = 7 },
 		{ Key = "WestMountainMine", Name = "Lost Cabin Mine", Center = p(-996, -2154), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 34 },
 		{ Key = "HiddenMine", Name = "Hidden Mine", Center = p(2046, -1760), Lone = true, Facing = Vector3.new(0, 0, -1), Plots = 1, Hills = 0, Radius = 34 },
 	}
 
 	-- Supply wagons: the East trail from the desert edge (toll booth sites) and
-	-- the North trail down through the mountain pass, west of the river, over
-	-- it and into town from the west. Via = the bends on the way into town.
+	-- the North trail, which runs alongside the railway (FollowRailway, Offset
+	-- studs to the town side of the rails) down through the mountain pass, west
+	-- of the river and over it beside the rail bridge, then leaves the track near
+	-- Until and heads into town. Its Start and Via are worked out in
+	-- Shared/Landscape from the railway, so moving the railway moves the trail.
 	Config.Wagons.Routes = {
 		{ Name = "East", Start = p(2500, -10), End = Vector3.new(26, 0, -2) },
 		{
 			Name = "North",
-			Start = p(-293, -2505),
-			Via = { p(-150, -2000), p(-50, -1564), p(-143, -989), p(-380, -640), p(-420, -300), p(-470, 330) },
+			Start = p(-366, -2505), -- replaced by the trail beside the railway
+			FollowRailway = { Offset = 38, Until = p(-250, 120), Spacing = 40 },
 			End = Vector3.new(-26, 0, 2),
 		},
 	}
