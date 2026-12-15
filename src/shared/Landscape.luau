@@ -867,9 +867,9 @@ end
 ---------------------------------------------------------------------------
 
 -- Target: the height the spot is levelled to (coastal map; default the land's base there).
-type Spot = { X: number, Z: number, Radius: number, Scale: number, Target: (() -> number)?, Y: number? }
+type Spot = { X: number, Z: number, Radius: number, Scale: number, Target: (() -> number)?, Y: number?, Grazing: boolean? }
 -- Level: a lane levelled to one height (Target) instead of following the land under it.
-type Lane = { A: Vector3, B: Vector3, HalfWidth: number, Scale: number?, Target: (() -> number)?, Follow: boolean?, Rail: boolean?, Road: boolean? }
+type Lane = { A: Vector3, B: Vector3, HalfWidth: number, Scale: number?, Target: (() -> number)?, Follow: boolean?, Rail: boolean?, Road: boolean?, Grazing: boolean? }
 
 local spots: { Spot }? = nil
 local lanes: { Lane }? = nil
@@ -909,6 +909,7 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 	addSpot(s, G.GoldVein, 40)
 	for _, herd in G.BuffaloHerds do
 		addSpot(s, herd, G.AnimalWanderRadius * 1.5 + 30)
+		s[#s].Grazing = true -- open grazing: wheat and grass may grow on it
 	end
 	-- a flat pad for each mine, cut into the diggings' hills
 	for _, plot in Landscape.MinePlots do
@@ -927,7 +928,7 @@ local function gameplaySpots(): ({ Spot }, { Lane })
 		end
 	end
 	for _, lane in Config.Events.StampedeLanes do
-		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22, Follow = true })
+		table.insert(l, { A = lane[1], B = lane[2], HalfWidth = 22, Follow = true, Grazing = true })
 	end
 	-- no-fighting zones (the coastal map's wharf) and the wharves themselves
 	for _, zone in Config.Map.SafeZones do
@@ -962,6 +963,24 @@ function Landscape.GameplayClearance(x: number, z: number): number
 	end
 	for _, lane in l do
 		best = math.min(best, (segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) - lane.HalfWidth) * (lane.Scale or 1))
+	end
+	return best
+end
+
+-- Like GameplayClearance, but the buffalo herds' grazing ground and the
+-- stampede lanes don't count: soft plants (wheat) may grow there.
+function Landscape.PlantClearance(x: number, z: number): number
+	local s, l = gameplaySpots()
+	local best = Landscape.RailwayDistance(x, z) - (Config.Train.TrackClearance + 6)
+	for _, spot in s do
+		if not spot.Grazing then
+			best = math.min(best, (flatDistance(x, z, spot.X, spot.Z) - spot.Radius) * spot.Scale)
+		end
+	end
+	for _, lane in l do
+		if not lane.Grazing then
+			best = math.min(best, (segmentDistance(x, z, lane.A.X, lane.A.Z, lane.B.X, lane.B.Z) - lane.HalfWidth) * (lane.Scale or 1))
+		end
 	end
 	return best
 end

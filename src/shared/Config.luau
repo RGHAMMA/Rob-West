@@ -1470,7 +1470,7 @@ if COASTAL then
 
 	local M = Config.Map
 	-- The coastal map's own layout number: bump it whenever the coastal layout changes.
-	M.LayoutVersion = 4
+	M.LayoutVersion = 5
 	M.Bounds = { MinX = -2520, MaxX = 2520, MinZ = -2520, MaxZ = 3240 } -- 5,040 x 5,760 studs (both divide by 180)
 	M.GroundSize = 5760 -- the longer side
 	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.
