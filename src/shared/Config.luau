@@ -76,9 +76,12 @@ Config.FactionOrder = { "Warriors", "Settlers", "Outlaws" }
 Config.ChoosingTeam = { Name = "Choosing faction", TeamColor = "Institutional white" }
 
 Config.Factions = {
+	-- The Braves. Their id in the code (and in players' saved data) is still
+	-- "Warriors", so nothing saved has to change; players only ever see the
+	-- DisplayName and AreaName.
 	Warriors = {
-		DisplayName = "Warriors",
-		AreaName = "Warrior Lands",
+		DisplayName = "Braves",
+		AreaName = "Braves' Lands",
 		Resource = "Meat", -- and Hide: deer and buffalo drop both
 		ResourceText = "Meat and Hide",
 		RangedWeapon = "Bow",
@@ -187,6 +190,25 @@ Config.Map = {
 	-- Bump to swap the scenery, town and camp decorations on a map that is kept
 	-- (KeepCustomMap ticked) without rebuilding the ground.
 	SceneryVersion = 2,
+	-- The invisible walls round the map's edge (MapBuilder) and the server's
+	-- safety net behind them (Server/EdgeGuard). Roblox parts can't be longer
+	-- than 2,048 studs, so each side is built from several pieces that overlap
+	-- at the corners. Bump Version to swap them on a saved map by themselves.
+	EdgeWalls = {
+		Version = 1,
+		Top = 800, -- well above the highest mountain at the edge (about 170)
+		Bottom = -150, -- well below the deepest sea floor (about -38)
+		Thickness = 8,
+		PieceLength = 1800,
+	},
+	-- Anyone found past the edge (or fallen under the map) is put back inside,
+	-- this far in from the edge, on top of the ground or water.
+	EdgeGuard = {
+		CheckEvery = 0.5, -- seconds
+		Slack = 6, -- studs past the edge allowed before it steps in
+		Inset = 24, -- put back this far inside the edge
+		LowestY = -120, -- below this counts as fallen under the map
+	},
 	-- Where each faction's home area is, and its shape, is in Config.Factions and Shared/Landscape.
 }
 
@@ -1421,7 +1443,7 @@ if COASTAL then
 
 	local M = Config.Map
 	-- The coastal map's own layout number: bump it whenever the coastal layout changes.
-	M.LayoutVersion = 2
+	M.LayoutVersion = 3
 	M.Bounds = { MinX = -2520, MaxX = 2520, MinZ = -2520, MaxZ = 3240 } -- 5,040 x 5,760 studs (both divide by 180)
 	M.GroundSize = 5760 -- the longer side
 	-- Port Landing, the neutral wharf on the south coast: no fighting, like the Trading Post.

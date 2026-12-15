@@ -34,6 +34,7 @@ local GhostTownService = require(script.Parent.GhostTownService)
 local BountyService = require(script.Parent.BountyService)
 local EventService = require(script.Parent.EventService)
 local AdminService = require(script.Parent.AdminService)
+local EdgeGuard = require(script.Parent.EdgeGuard)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -66,6 +67,7 @@ GhostTownService.Init()
 BountyService.Init()
 EventService.Init()
 AdminService.Init()
+EdgeGuard.Init() -- puts anyone who gets past the map's edge walls back inside
 
 -- Cosmetics are saved too
 SaveService.AddField(function(player, data)

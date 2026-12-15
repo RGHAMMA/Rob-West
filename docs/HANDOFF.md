@@ -4,7 +4,7 @@ Read this first. It's the short version of everything a fresh Claude thread
 needs to pick up Rob West without rereading old threads. The full player-facing
 feature list and setup steps are in the [README](../README.md).
 
-Last updated after the coastal map batch (December 2026).
+Last updated after the edges, fly, creek and Braves batch (December 2026).
 
 ## The game in one minute
 
@@ -15,7 +15,7 @@ build up a base. Mostly placeholder blocks; the first store models are in
 
 | Faction | Home area | Resource | How they get it | Ranged weapon |
 | --- | --- | --- | --- | --- |
-| **Warriors** | Warrior Lands, north-west forest | Meat and Hide | Hunting deer and buffalo, game traps on game trails | Bow |
+| **Braves** (id `Warriors` in code and saves) | Braves' Lands, north-west forest | Meat and Hide | Hunting deer and buffalo, game traps on game trails | Bow |
 | **Settlers** | Settler Valley, prairie south of the river | Gold | Gold rocks, river gold, mines at the diggings | Six-shooter |
 | **Outlaws** | Outlaw Badlands, south-east by the desert | Gunpowder | Powder kegs, powder depots, raiding wagons, toll booths | Six-shooter |
 
@@ -116,14 +116,15 @@ The README's "How the code is laid out" section has one line per file.
 | 28 | Map grown to 4,500 studs; faction areas extended to Roy's lines (`Extend` polygons in `Config.Factions`, map screen tints them); 4 bandit camps moved to Roy's spots; 8 fixed gold rocks (`Config.Gathering.GoldRockSpots`); 2 lone mountain mines up ravines (`Lone = true` in `Config.Mines.Areas`); toll booth sites on the East trail only (`Config.Properties.TollBooth.Routes`); property numbers confirmed (grace-period starting supplies above the cap, mine repairs) |
 | (horizon) | Backdrop past the coastal map's edges: endless sea, forest past the north mountains, desert past the east edge, blended corners |
 | (coastal fixes 2) | North wagon trail runs beside the railway through a wider mountain pass (`FollowRailway` on the route); creeks meander; Estuary Diggings moved north onto the prairie (touching the badlands and the swamp); no wheat in the swamp; Smuggler's Cove rebuilt as a rock-ringed bay with a narrow channel to the sea and a slot through the rocks from the land (`CoastalShapes` `C.Cove`) |
+| (edges, fly, creek, Braves) | Edge walls fixed on both maps: Roblox caps a part at 2,048 studs, so the old one-part-per-side walls left the corners open. Now a row of pieces per side running past the corners, in a Persistent `EdgeWalls` model (`Config.Map.EdgeWalls`, kept maps swap them by themselves when its Version changes), plus server `EdgeGuard` that puts anyone past the edge or under the map back inside (`Config.Map.EdgeGuard`). Admin `fly` closes the console (it kept the command bar focused, which swallowed WASD/Space/Shift). Coastal Cedar Creek now starts in Cedar Inlet (upper reach built separately so the lower creek is unchanged); coastal LayoutVersion 3. Warriors renamed **Braves** for players (DisplayName, AreaName "Braves' Lands", team names, admin commands take `braves`); the id in code and saves is still `Warriors` |
 
 Supply wagons: two routes (`Config.Wagons.Routes`, east and west), random load of
 gunpowder and **Metal** (Outlaw secondary, `Secondary = true` in `Config.ResourceInfo`,
 so bandits and random loot never drop it), raids take from the load, killing the
-guard breaks the wagon down for looting. Settlers (gold) and Warriors (hide)
+guard breaks the wagon down for looting. Settlers (gold) and Braves (hide)
 can trade with wagons (`Config.Wagons.Trade`, client `WagonTradeUi`, remote
 `WagonTrade`); the wagon stops while anyone trades. Settlers can't raid or shoot
-guards; Warriors who raid or shoot a wagon they traded with become wanted
+guards; Braves who raid or shoot a wagon they traded with become wanted
 (`WagonService.Betrayed`). Raids take 2-4 gunpowder and 1-2 metal; paid gold and
 hide sit in the wagon's load and drop when it's looted.
 
@@ -131,7 +132,7 @@ Base tiers 1 to 8 (`Config.Bases.Tiers`, `BaseService`, looks in `BaseModels`):
 costs double each tier (about 75 hours to max), perks per tier, property gates
 (`RequiresBaseTier` in `Config.Properties`), stash with per-tier caps and weapon
 slots (client `StashUi`, remote `StashAction`), meat and lumber upkeep from tier 4,
-bigger land claims for sale at the claim sign, tier 8 capstones (Warriors corral in
+bigger land claims for sale at the claim sign, tier 8 capstones (Braves corral in
 `HorseService`, Settlers second dirt processor, Outlaws hideout in `LawService`), and
 base raiding (dynamite busts, looting, repairs, offline caps; offline bases stay on
 the server where the owner left and loot is written into their save). Design doc:
@@ -145,7 +146,7 @@ Town: each town building has a `TraderSpot` part (tagged `TraderSpot`, behind it
 Store models (PR after 33): MapBuilder makes **no trees** any more (only Roy's hand-placed
 Workspace > ChoppableTrees, so lumber comes from those) and no rocks, grass, sagebrush or
 block cacti; scenery is cactus models, the desert rock (sparingly), tumbleweeds and wheat
-patches. Animals, horses, Warrior teepees (tiers 2/4/6/8), campfires, dynamite, pickaxe and
+patches. Animals, horses, Braves' teepees (tiers 2/4/6/8), campfires, dynamite, pickaxe and
 gun skins use the models. Mesh animals and horses keep an invisible `Body` box for the game
 logic; `HorseAnimation` drives Bones or Motor6Ds through the `Rig` map. The deer isn't rigged
 yet. Guns keep their block frame invisible (grip, sights, joints) with the skin stretched
@@ -160,7 +161,7 @@ plants the forest (`Config.Assets.Scenery.Forest`, jittered grid, clearings, avo
 trunk `Collider` (canopy doesn't collide). One `WheatField`. Faction border markers are
 themed models along the real area edge (grid scan of `Landscape.FactionAt`,
 `Config.Map.BorderMarkerSpacing`). Land claims are hexagons (`Zones.InHex`,
-`Zones.HexesOverlap`; ClaimRadius = centre to corner). Warrior bases show one teepee
+`Zones.HexesOverlap`; ClaimRadius = centre to corner). Braves' bases show one teepee
 (`Config.Bases.WarriorTeepees`). Gun skins line their barrel top (`SightLine`) up with
 the block gun's front-sight base; `Config.Assets.ShowSights` keeps the rifle's iron
 sights visible; ADS puts the eye on the line over the sight tops. HorseAnimation keeps

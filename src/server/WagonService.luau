@@ -426,7 +426,7 @@ local function launch(route: Route): Model
 			return
 		end
 		if not WagonService.CanRaid(faction) then
-			Notify.Send(player, `{faction} don't raid supply wagons. Press T to trade instead.`, "error")
+			Notify.Send(player, `{Config.Factions[faction].DisplayName} don't raid supply wagons. Press T to trade instead.`, "error")
 			return
 		end
 		if Zones.IsInTown(bed.Position) then

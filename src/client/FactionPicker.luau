@@ -143,7 +143,7 @@ function FactionPicker.Start()
 	end
 
 	for _, name in Config.FactionOrder do
-		local team = Teams:WaitForChild(name) :: Team
+		local team = Teams:WaitForChild(Config.Factions[name].DisplayName) :: Team
 		team.PlayerAdded:Connect(refresh)
 		team.PlayerRemoved:Connect(refresh)
 	end

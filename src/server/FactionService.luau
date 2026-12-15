@@ -33,7 +33,7 @@ function FactionService.Init()
 
 	for _, name in Config.FactionOrder do
 		local team = Instance.new("Team")
-		team.Name = name
+		team.Name = Config.Factions[name].DisplayName -- what players see in the player list
 		team.TeamColor = BrickColor.new(Config.Factions[name].TeamColor)
 		team.AutoAssignable = false
 		team.Parent = Teams
@@ -48,13 +48,13 @@ function FactionService.Init()
 			return -- already picked
 		end
 		if not Rules.CanJoin(Rules.GetCounts(), factionName) then
-			Notify.Send(player, `{factionName} is full right now. Pick a smaller faction.`, "error")
+			Notify.Send(player, `The {Config.Factions[factionName].DisplayName} are full right now. Pick a smaller faction.`, "error")
 			return
 		end
 
 		FactionService.Join(player, factionName)
 		player:LoadCharacter()
-		Notify.Send(player, `Welcome to the {factionName}! Gather {Config.Factions[factionName].ResourceText or Config.Factions[factionName].Resource} at home and trade for the rest.`)
+		Notify.Send(player, `Welcome to the {Config.Factions[factionName].DisplayName}! Gather {Config.Factions[factionName].ResourceText or Config.Factions[factionName].Resource} at home and trade for the rest.`)
 	end)
 end
 
