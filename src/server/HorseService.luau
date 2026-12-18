@@ -38,6 +38,7 @@ local Notify = require(script.Parent.Notify)
 local Movement = require(script.Parent.Movement)
 local FilteredPrompt = require(script.Parent.FilteredPrompt)
 local BaseService = require(script.Parent.BaseService)
+local SaddleService = require(script.Parent.SaddleService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local H = Config.Horses
@@ -476,21 +477,8 @@ end
 
 giveHorse = function(player: Player, breed: string, cf: CFrame): Horse
 	local model, body = buildHorseModel(breed, cf)
-	-- saddle in the owner's faction colour
-	local faction = player:GetAttribute("Faction")
-	local saddle = Parts.Block({
-		Name = "Saddle",
-		Size = Vector3.new(2.3, 0.4, 2),
-		CFrame = body.CFrame * CFrame.new(0, 1.4, 0),
-		Color = if faction then Config.Factions[faction].Color else Color3.fromRGB(90, 50, 30),
-		Material = Enum.Material.Leather,
-		CanCollide = false,
-		Parent = model,
-	})
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = body
-	weld.Part1 = saddle
-	weld.Parent = saddle
+	-- the owner's saddle, in their colours (SaddleService)
+	SaddleService.Dress(model, body, SaddleService.Get(player))
 
 	model:SetAttribute("Horse", true)
 	setHealth(model, H.Breeds[breed].TamedHealth)
@@ -894,6 +882,8 @@ function HorseService.MountNpc(npc: Model, breed: string): Model?
 		return nil
 	end
 	local model, body = buildHorseModel(breed, root.CFrame * CFrame.new(0, -RIDER_HEIGHT - BODY_HEIGHT, 0))
+	local lawSaddle = Config.Saddles.Lawman
+	SaddleService.Dress(model, body, lawSaddle.Saddle, lawSaddle.Main, lawSaddle.Accent)
 	model:SetAttribute("NpcHorse", true)
 	humanoid.HipHeight += H.MountedHipHeightBoost
 	root.CFrame += Vector3.new(0, H.MountedHipHeightBoost, 0)
@@ -930,6 +920,13 @@ function HorseService.Init()
 	BaseService.Changed:Connect(function(player)
 		if player.Parent then
 			refreshCorral(player)
+		end
+	end)
+	-- a new saddle or colours show on the player's horse straight away
+	SaddleService.Changed:Connect(function(player)
+		local h = horses[player]
+		if h and not h.Dead and h.Model.Parent then
+			SaddleService.Dress(h.Model, h.Body, SaddleService.Get(player))
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)

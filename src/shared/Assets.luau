@@ -43,6 +43,7 @@ Assets.Aliases = {
 	WinchesterRepeater = { "WinchesterRepeater", "Winchester Repeater", "Winchester" },
 	Buffalo = { "Buffalo", "Bison" },
 	Horse = { "Horse" },
+	Saddles = { "Saddles" }, -- one import of assets/saddles/Saddles.obj
 	Repeater = { "Repeater" },
 	Tumbleweed = { "Tumbleweed", "Tumble Weed" },
 	Pickaxe = { "Pickaxe", "Pick Axe", "PickAxe" },

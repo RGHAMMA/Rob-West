@@ -1184,6 +1184,81 @@ for _, breed in Config.Horses.Breeds do
 end
 
 ---------------------------------------------------------------------------
+-- Saddles (looks only). Made in Blender to fit the store horse; the models
+-- live in ReplicatedStorage > Assets > Saddles (one import of
+-- assets/saddles/Saddles.obj). Every saddle has two colours the player picks
+-- (Main and Accent); metal and sheepskin are fixed per saddle.
+-- Prices and a shop come later: for now saddles and colours are given with
+-- the admin console.
+---------------------------------------------------------------------------
+
+Config.Saddles = {
+	-- cheapest first
+	Order = { "Flat", "Trail", "Wade", "Roper", "Vaquero", "BarrelRacer", "Parade" },
+	Rarities = {
+		Common = { Rank = 1, Color = Color3.fromRGB(200, 200, 200) },
+		Uncommon = { Rank = 2, Color = Color3.fromRGB(110, 200, 110) },
+		Rare = { Rank = 3, Color = Color3.fromRGB(90, 150, 240) },
+		Epic = { Rank = 4, Color = Color3.fromRGB(180, 100, 230) },
+		Legendary = { Rank = 5, Color = Color3.fromRGB(240, 180, 50) },
+	},
+	-- Main / Accent: the colours it comes in (names from Colors below).
+	-- Metal: stirrup irons, conchos and rings.
+	Models = {
+		Flat = { DisplayName = "Flat Saddle", Rarity = "Common", Main = "Chestnut", Accent = "DarkBrown",
+			Metal = Color3.fromRGB(110, 112, 118) },
+		Trail = { DisplayName = "Trail Saddle", Rarity = "Common", Main = "SaddleTan", Accent = "Black",
+			Metal = Color3.fromRGB(150, 152, 158) },
+		Wade = { DisplayName = "Wade Saddle", Rarity = "Uncommon", Main = "Oxblood", Accent = "Roughout",
+			Metal = Color3.fromRGB(160, 165, 172) },
+		Roper = { DisplayName = "Ranch Roper", Rarity = "Rare", Main = "Buckskin", Accent = "Chocolate",
+			Metal = Color3.fromRGB(200, 202, 208) },
+		Vaquero = { DisplayName = "Old Vaquero", Rarity = "Rare", Main = "Mahogany", Accent = "Black",
+			Metal = Color3.fromRGB(200, 202, 208) },
+		BarrelRacer = { DisplayName = "Barrel Racer", Rarity = "Epic", Main = "Chocolate", Accent = "Turquoise",
+			Metal = Color3.fromRGB(196, 154, 84) },
+		Parade = { DisplayName = "Parade Saddle", Rarity = "Legendary", Main = "GoldenTan", Accent = "Black",
+			Metal = Color3.fromRGB(218, 178, 72), MetalMaterial = Enum.Material.Foil },
+	},
+	-- Colours players can own for Main and Accent. Starter = everyone has it.
+	ColorOrder = {
+		"SaddleTan", "Chestnut", "DarkBrown", "Black",
+		"Buckskin", "Roughout", "Mahogany", "Chocolate", "Oxblood", "GoldenTan", "Bone", "Grey",
+		"Turquoise", "Crimson", "RoyalBlue", "ForestGreen",
+		"Purple", "White",
+	},
+	Colors = {
+		SaddleTan = { DisplayName = "Saddle Tan", Color = Color3.fromRGB(196, 118, 62), Rarity = "Common", Starter = true },
+		Chestnut = { DisplayName = "Chestnut", Color = Color3.fromRGB(150, 78, 48), Rarity = "Common", Starter = true },
+		DarkBrown = { DisplayName = "Dark Brown", Color = Color3.fromRGB(92, 50, 32), Rarity = "Common", Starter = true },
+		Black = { DisplayName = "Black", Color = Color3.fromRGB(38, 32, 30), Rarity = "Common", Starter = true },
+		Buckskin = { DisplayName = "Buckskin", Color = Color3.fromRGB(176, 124, 80), Rarity = "Uncommon" },
+		Roughout = { DisplayName = "Roughout", Color = Color3.fromRGB(192, 152, 108), Rarity = "Uncommon" },
+		Mahogany = { DisplayName = "Mahogany", Color = Color3.fromRGB(105, 52, 30), Rarity = "Uncommon" },
+		Chocolate = { DisplayName = "Chocolate", Color = Color3.fromRGB(72, 42, 28), Rarity = "Uncommon" },
+		Oxblood = { DisplayName = "Oxblood", Color = Color3.fromRGB(92, 36, 32), Rarity = "Uncommon" },
+		GoldenTan = { DisplayName = "Golden Tan", Color = Color3.fromRGB(184, 104, 52), Rarity = "Uncommon" },
+		Bone = { DisplayName = "Bone", Color = Color3.fromRGB(222, 205, 175), Rarity = "Uncommon" },
+		Grey = { DisplayName = "Grey", Color = Color3.fromRGB(120, 120, 122), Rarity = "Uncommon" },
+		Turquoise = { DisplayName = "Turquoise", Color = Color3.fromRGB(58, 168, 162), Rarity = "Rare" },
+		Crimson = { DisplayName = "Crimson", Color = Color3.fromRGB(160, 30, 40), Rarity = "Rare" },
+		RoyalBlue = { DisplayName = "Royal Blue", Color = Color3.fromRGB(40, 70, 160), Rarity = "Rare" },
+		ForestGreen = { DisplayName = "Forest Green", Color = Color3.fromRGB(40, 90, 50), Rarity = "Rare" },
+		Purple = { DisplayName = "Purple", Color = Color3.fromRGB(100, 50, 120), Rarity = "Epic" },
+		White = { DisplayName = "White", Color = Color3.fromRGB(235, 232, 225), Rarity = "Epic" },
+	},
+	-- Every player owns these saddles from the start; new horses wear Default.
+	Starter = { "Trail" },
+	Default = "Trail",
+	-- Sheepskin lining, cinch and rope
+	Natural = Color3.fromRGB(176, 152, 118),
+	-- Lawmen's horses
+	Lawman = { Saddle = "Trail", Main = "DarkBrown", Accent = "Black" },
+	-- Studs (x right, y up, z back) to move every saddle on the horse, if the fit needs a nudge
+	Nudge = Vector3.new(0, 0, 0),
+}
+
+---------------------------------------------------------------------------
 -- The Nitro Express (design doc section 9)
 ---------------------------------------------------------------------------
 

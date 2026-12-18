@@ -30,6 +30,7 @@ local BotService = require(script.Parent.BotService)
 local WagonService = require(script.Parent.WagonService)
 local BanditService = require(script.Parent.BanditService)
 local CosmeticService = require(script.Parent.CosmeticService)
+local SaddleService = require(script.Parent.SaddleService)
 local GhostTownService = require(script.Parent.GhostTownService)
 local BountyService = require(script.Parent.BountyService)
 local EventService = require(script.Parent.EventService)
@@ -63,6 +64,7 @@ BotService.Init()
 WagonService.Init()
 BanditService.Init()
 CosmeticService.Init()
+SaddleService.Init()
 GhostTownService.Init()
 BountyService.Init()
 EventService.Init()
@@ -80,6 +82,13 @@ end, function(player, data)
 			end
 		end
 	end
+end)
+
+-- Saddles and saddle colours (owned and worn) are saved too
+SaveService.AddField(function(player, data)
+	data.Saddles = SaddleService.GetSaveData(player)
+end, function(player, data)
+	SaddleService.Restore(player, data.Saddles)
 end)
 
 -- Owned weapons are saved too

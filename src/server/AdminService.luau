@@ -41,6 +41,7 @@ local EventService = require(script.Parent.EventService)
 local WagonService = require(script.Parent.WagonService)
 local LootService = require(script.Parent.LootService)
 local CosmeticService = require(script.Parent.CosmeticService)
+local SaddleService = require(script.Parent.SaddleService)
 local BaseService = require(script.Parent.BaseService)
 local GearService = require(script.Parent.GearService)
 local PropertyService = require(script.Parent.PropertyService)
@@ -482,6 +483,65 @@ add("wildhorse", "wildhorse [breed] [count]", "Spawn wild horses in front of you
 		HorseService.AdminSpawnWild(spotInFront(root, 14 + i * 6), breed)
 	end
 	return true, `Spawned {n} wild horse{if n == 1 then "" else "s"}.`
+end)
+
+local SADDLES = Config.Saddles.Order
+local SADDLE_COLORS = Config.Saddles.ColorOrder
+
+add("saddle", "saddle <name|all> [main colour] [accent colour]", "Give yourself a saddle (and colours) and put it on your horse. Saddles: " .. table.concat(SADDLES, ", "), function(player, args)
+	if args[1] and string.lower(args[1]) == "all" then
+		for _, name in SADDLES do
+			SaddleService.GiveSaddle(player, name)
+		end
+		for _, id in SADDLE_COLORS do
+			SaddleService.GiveColor(player, id)
+		end
+		return true, `You now own all {#SADDLES} saddles and {#SADDLE_COLORS} colours.`
+	end
+	local name = match(args[1], SADDLES)
+	if not name then
+		return false, "Which saddle? " .. table.concat(SADDLES, ", ")
+	end
+	local main = args[2] and match(args[2], SADDLE_COLORS)
+	local accent = args[3] and match(args[3], SADDLE_COLORS)
+	if (args[2] and not main) or (args[3] and not accent) then
+		return false, "Colours: " .. table.concat(SADDLE_COLORS, ", ")
+	end
+	SaddleService.GiveSaddle(player, name)
+	local info = Config.Saddles.Models[name]
+	for _, id in { main or info.Main, accent or info.Accent } do
+		SaddleService.GiveColor(player, id)
+	end
+	return SaddleService.Equip(player, name, main, accent)
+end)
+
+add("saddlecolor", "saddlecolor <main colour> [accent colour]", "Give yourself saddle colours and put them on your saddle. Colours: " .. table.concat(SADDLE_COLORS, ", "), function(player, args)
+	local main = match(args[1], SADDLE_COLORS)
+	local accent = args[2] and match(args[2], SADDLE_COLORS)
+	if not main or (args[2] and not accent) then
+		return false, "Colours: " .. table.concat(SADDLE_COLORS, ", ")
+	end
+	SaddleService.GiveColor(player, main)
+	if accent then
+		SaddleService.GiveColor(player, accent)
+	end
+	return SaddleService.Equip(player, nil, main, accent)
+end, { "saddlecolour" })
+
+add("saddles", "saddles", "List the saddles and saddle colours you own, and what your horse wears", function(player)
+	local saddles, colors = {}, {}
+	for _, name in SADDLES do
+		if SaddleService.OwnsSaddle(player, name) then
+			table.insert(saddles, `{name} ({Config.Saddles.Models[name].Rarity})`)
+		end
+	end
+	for _, id in SADDLE_COLORS do
+		if SaddleService.OwnsColor(player, id) then
+			table.insert(colors, id)
+		end
+	end
+	local saddle, main, accent = SaddleService.Get(player)
+	return true, `Wearing {saddle} in {main} / {accent}. Saddles: {table.concat(saddles, ", ")}. Colours: {table.concat(colors, ", ")}.`
 end)
 
 add("bot", "bot <braves|settlers|outlaws> [count]", "Spawn faction bots in front of you (they fight other factions)", function(player, args)
