@@ -1103,7 +1103,7 @@ Config.Horses = {
 			WildHealth = 250,
 			TamedHealth = 400,
 			Color = Color3.fromRGB(120, 80, 50),
-			Skin = "rbxassetid://138250551849117",
+			Skin = "rbxassetid://109405549089942",
 		},
 		Mustang = {
 			DisplayName = "Mustang",
@@ -1112,7 +1112,7 @@ Config.Horses = {
 			WildHealth = 350,
 			TamedHealth = 550,
 			Color = Color3.fromRGB(170, 110, 60),
-			Skin = "rbxassetid://109405549089942",
+			Skin = "rbxassetid://138250551849117",
 		},
 		QuarterHorse = {
 			DisplayName = "Quarter Horse",

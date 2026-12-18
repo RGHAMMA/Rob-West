@@ -6,8 +6,8 @@ repaint of that photo's layout: same shape, new colours, halter removed.
 
 | File | Breed | Coat |
 | --- | --- | --- |
-| `horse_Common.png` | Common | Bay: red-brown, black legs, mane and tail, small white star |
-| `horse_Mustang.png` | Mustang | Dun: sandy, dark stripe down the back, faint leg bars |
+| `horse_Common.png` | Common | Dun: sandy, dark stripe down the back, faint leg bars |
+| `horse_Mustang.png` | Mustang | Bay: red-brown, black legs, mane and tail, small white star |
 | `horse_QuarterHorse.png` | Quarter Horse | Glossy black with a white blaze |
 | `horse_Appaloosa.png` | Appaloosa | Leopard: white with dark spots, pink-grey muzzle |
 

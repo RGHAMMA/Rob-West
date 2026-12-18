@@ -166,6 +166,7 @@ mustang = add_eye(mustang, (0.16, 0.11, 0.07))
 quarter = add_eye(quarter, (0.32, 0.30, 0.29))
 appaloosa = add_eye(appaloosa, (0.85, 0.80, 0.76))  # appaloosas show white around the eye
 
-for name, img in (("Common", common), ("Mustang", mustang), ("QuarterHorse", quarter), ("Appaloosa", appaloosa)):
+for name, img in (("Mustang", common), ("Common", mustang),  # bay is the Mustang, dun the Common
+                   ("QuarterHorse", quarter), ("Appaloosa", appaloosa)):
     Image.fromarray((img.clip(0, 1) * 255).astype("uint8")).save(os.path.join(OUT, f"horse_{name}.png"))
     print("painted", name)
